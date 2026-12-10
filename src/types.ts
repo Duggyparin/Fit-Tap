@@ -69,6 +69,7 @@ export type AuditAction =
   | 'billing_changed'
   | 'access_approved'
   | 'access_rejected'
+  | 'payment_details_changed'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
@@ -271,6 +272,17 @@ export interface CardBatch {
   payment_method: PaymentMethod | null
   payment_reference: string | null
   payment_sent_at: Timestamp | null
+  payment_proof_path: string | null // receipt picture in the payment-proofs bucket
+  proof_url?: string | null // signed link to show it (LIVE), or the picture (sample)
+}
+
+// Where gyms pay FitTap (set by the platform admin). Empty number = that
+// wallet is not offered.
+export interface PlatformPaymentDetails {
+  gcash_name: string
+  gcash_number: string
+  maya_name: string
+  maya_number: string
 }
 
 // One step in a card order's timeline.
@@ -301,6 +313,8 @@ export interface Membership {
   start_date: DateString
   end_date: DateString // the source of truth for access
   status: MembershipStatus
+  frozen_on?: DateString | null // set while frozen (#15)
+  frozen_reason?: string | null
   created_by: Uuid
 }
 

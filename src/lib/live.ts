@@ -31,13 +31,22 @@ import type {
   NfcCard,
   Payment,
   Plan,
+  PlatformPaymentDetails,
   RenewalReminder,
   Scanner,
   StaffInvite,
   WalkIn,
 } from '../types'
 import { friendly } from './errors'
-import { DEFAULT_SETTINGS, EMPTY_DB, db, update, type GymSettings, type QrMethod } from './store'
+import {
+  DEFAULT_SETTINGS,
+  EMPTY_DB,
+  NO_PLATFORM_PAYMENT,
+  db,
+  update,
+  type GymSettings,
+  type QrMethod,
+} from './store'
 import { LIVE, db as client } from './supabase'
 
 // ---------- Reading tables ----------
@@ -54,6 +63,7 @@ const OPTIONAL_TABLES = new Set([
   'notification',
   'renewal_reminder',
   'card_batch_event',
+  'platform_setting',
 ])
 
 function isMissingTable(error: { code?: string; message?: string }): boolean {
@@ -113,6 +123,7 @@ interface GymRow extends Gym {
 const PHOTOS = 'member-photos'
 const QR = 'payment-qr'
 const DESIGNS = 'card-designs'
+const PROOFS = 'payment-proofs'
 const LINK_SECONDS = 6 * 3600 // how long a signed link works
 const signedCache = new Map<string, { url: string; until: number }>()
 
@@ -156,7 +167,7 @@ export function qrPathOf(gymId: string, method: QrMethod): string | null {
 // Uploads a picture made by the website (a data: URL) as a new file in the
 // gym's folder and returns its path. Files are never overwritten.
 export async function uploadPicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs',
   gymId: string,
   dataUrl: string,
 ): Promise<string> {
@@ -172,7 +183,7 @@ export async function uploadPicture(
 
 // Best effort: a file left behind is removed later by the cleanup job.
 export async function removePicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs',
   path: string | null,
 ) {
   if (!path) return
@@ -205,6 +216,7 @@ export async function loadAll(): Promise<void> {
     notifications,
     renewalReminders,
     cardBatchEvents,
+    platformSettings,
   ] = await Promise.all([
     fetchAll<GymRow>('gym', 'created_at'),
     fetchAll<AppUser>('app_user', 'user_id'),
@@ -226,12 +238,14 @@ export async function loadAll(): Promise<void> {
     loadNotifications(),
     fetchAll<RenewalReminder>('renewal_reminder', 'sent_at'),
     fetchAll<CardBatchEvent>('card_batch_event', 'created_at'),
+    fetchAll<PlatformPaymentDetails>('platform_setting', 'updated_at'),
   ])
 
   await Promise.all([
     signLinks(PHOTOS, memberRows.map((m) => m.photo_url)),
     signLinks(QR, gymRows.flatMap((g) => [g.qr_gcash_path, g.qr_maya_path])),
     signLinks(DESIGNS, cardBatches.map((b) => b.logo_path)),
+    signLinks(PROOFS, cardBatches.map((b) => b.payment_proof_path)),
   ])
 
   photoPaths.clear()
@@ -259,8 +273,13 @@ export async function loadAll(): Promise<void> {
     plans,
     scanners,
     members: memberRows.map((m) => ({ ...m, photo_url: linkFor(PHOTOS, m.photo_url) })),
-    cardBatches: cardBatches.map((b) => ({ ...b, logo_url: linkFor(DESIGNS, b.logo_path) })),
+    cardBatches: cardBatches.map((b) => ({
+      ...b,
+      logo_url: linkFor(DESIGNS, b.logo_path),
+      proof_url: linkFor(PROOFS, b.payment_proof_path),
+    })),
     cardBatchEvents,
+    platformPayment: platformSettings[0] ?? NO_PLATFORM_PAYMENT,
     cards,
     memberships,
     payments,

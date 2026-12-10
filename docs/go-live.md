@@ -16,11 +16,10 @@ Do the dashboard steps at supabase.com/dashboard, in the Fit-Tap project.
    [schema-todo.md](schema-todo.md)):
 
    ```
-   npx supabase db dump --remote -f fittap-schema-YYYY-MM-DD.sql
-   npx supabase db dump --remote --data-only -f fittap-data-YYYY-MM-DD.sql
+   powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
    ```
 
-   Move both files to `Documents\FitTap-backups`.
+   It saves the database and the pictures to `Documents\FitTap-backups\<date_time>`.
 
 ## 2. Apply the new migration
 
@@ -46,6 +45,13 @@ It lists the migrations not applied yet. Answer `Y`.
   minutes (`fittap-scanner-offline`).
 - `20261210050000_card_order_requests.sql`: owners order cards (quote, payment,
   timeline), plus the `card-designs` storage folder for logos.
+- `20261210060000_payment_details_and_proof.sql`: your GCash/Maya details
+  (Admin > Settings) and the receipt picture owners must upload when they pay
+  for cards (`payment-proofs` storage folder).
+
+After pushing, open **Admin > Settings** on the website and enter your GCash
+and/or Maya number and account name. Until you do, owners see "FitTap has
+not added its GCash or Maya details yet" and cannot pay for cards.
 
 ## 3. Deploy the invite function
 

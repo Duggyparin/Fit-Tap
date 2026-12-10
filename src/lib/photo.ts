@@ -41,6 +41,27 @@ export async function qrFromFile(file: File): Promise<string> {
   return png.length * 0.75 <= 500 * 1024 ? png : canvas.toDataURL('image/jpeg', 0.92)
 }
 
+// A receipt screenshot must stay readable: keep up to 1600 px on the long
+// side, as JPEG, under about 1 MB (the bucket allows 2 MB).
+export async function receiptFromFile(file: File): Promise<string> {
+  const image = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  const scale = Math.min(1, 1600 / Math.max(image.width, image.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(image.width * scale)
+  canvas.height = Math.round(image.height * scale)
+  const context = canvas.getContext('2d')!
+  context.fillStyle = 'white'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  image.close()
+  let url = ''
+  for (const quality of [0.85, 0.75, 0.65, 0.55]) {
+    url = canvas.toDataURL('image/jpeg', quality)
+    if (url.length * 0.75 <= 1024 * 1024) break
+  }
+  return url
+}
+
 export async function photoFromFile(file: File): Promise<string> {
   // 'from-image' keeps phone photos the right way up.
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' })

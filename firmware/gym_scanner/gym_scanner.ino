@@ -162,6 +162,53 @@ void keepWifiAlive() {
 
 // ---------- Talking to the server ----------
 
+#ifdef TEST_SKIP_CERT_CHECK
+#include <mbedtls/x509_crt.h>
+// DIAGNOSIS ONLY (Wokwi): checks, once, the certificates the server really
+// sent against ca_roots.h, the same check a real scanner does during the
+// connection. Done after connecting, so a slow simulator cannot spoil it.
+void checkServerCertificate(WiFiClientSecure &client) {
+  static bool done = false;
+  if (done) return;
+  done = true;
+
+  const mbedtls_x509_crt *chain = client.getPeerCertificate();
+  if (!chain) {
+    Serial.println("Certificate check: the server's certificates are not available");
+    return;
+  }
+  char line[200];
+  int i = 0;
+  for (const mbedtls_x509_crt *c = chain; c; c = c->next, i++) {
+    mbedtls_x509_dn_gets(line, sizeof(line), &c->issuer);
+    Serial.printf("Server certificate %d issued by: %s\n", i, line);
+  }
+
+  mbedtls_x509_crt roots;
+  mbedtls_x509_crt_init(&roots);
+  int parsed = mbedtls_x509_crt_parse(&roots, (const unsigned char *)CA_ROOTS, strlen(CA_ROOTS) + 1);
+  if (parsed < 0) {
+    Serial.printf("Certificate check: ca_roots.h could not be read (%d)\n", parsed);
+    mbedtls_x509_crt_free(&roots);
+    return;
+  }
+
+  String host = String(CHECKIN_URL).substring(8);   // after "https://"
+  host = host.substring(0, host.indexOf('/'));
+  uint32_t flags = 0;
+  mbedtls_x509_crt_verify((mbedtls_x509_crt *)chain, &roots, NULL, host.c_str(), &flags, NULL, NULL);
+  // The simulator's clock is not set, so ignore "expired" and "not yet valid".
+  flags &= ~(MBEDTLS_X509_BADCERT_EXPIRED | MBEDTLS_X509_BADCERT_FUTURE);
+  if (flags == 0) {
+    Serial.println("Certificate check: PASS (ca_roots.h trusts this server; a real scanner will connect)");
+  } else {
+    mbedtls_x509_crt_verify_info(line, sizeof(line), "  ", flags);
+    Serial.printf("Certificate check: FAIL\n%s", line);
+  }
+  mbedtls_x509_crt_free(&roots);
+}
+#endif
+
 // POSTs a JSON body to the FitTap server over a checked HTTPS connection
 // and reads the JSON reply. Returns the HTTP status (0 = no connection).
 int postJson(const JsonDocument &request, JsonDocument &reply) {
@@ -185,6 +232,9 @@ int postJson(const JsonDocument &request, JsonDocument &reply) {
   serializeJson(request, body);
   int code = http.POST(body);
   if (code > 0) {
+#ifdef TEST_SKIP_CERT_CHECK
+    checkServerCertificate(client);
+#endif
     if (deserializeJson(reply, http.getString())) reply.clear();
   } else {
     // Negative codes are connection problems, e.g. a certificate that does
@@ -217,9 +267,11 @@ void sendHeartbeat() {
     revoked = false;
     linkWaiting = reply["pending_link"] | false;
     linkName = String(reply["name"] | "");
+    Serial.println(linkWaiting ? "Heartbeat: ok (link request waiting)" : "Heartbeat: ok");
   } else if (code == 401) {
     revoked = true;               // token wrong, rotated or revoked
     linkWaiting = false;
+    Serial.println("Heartbeat: token refused (wrong, rotated or revoked)");
   } else {
     Serial.printf("Heartbeat: no answer (%d)\n", code);   // try again later
   }
@@ -243,6 +295,13 @@ CheckResult checkOnline(const String &uid) {
     r.name     = String(reply["name"] | "");
     r.reason   = String(reply["reason"] | "");
     r.daysLeft = reply["days_left"] | 0;
+    if (r.mode == "link") {
+      Serial.println(r.linked ? "Linked to " + r.name : "Not linked: " + r.reason);
+    } else if (r.allowed) {
+      Serial.printf("Allowed: %s, %d days left\n", r.name.c_str(), r.daysLeft);
+    } else {
+      Serial.println("Denied: " + r.reason);
+    }
   } else if (r.httpCode > 0) {
     Serial.printf("Server answered %d\n", r.httpCode);
   }

@@ -10,9 +10,7 @@ import Icon from '../components/Icon'
 import KpiCard from '../components/KpiCard'
 import Modal from '../components/Modal'
 import PageHeader from '../components/PageHeader'
-import PaymentFields from '../components/PaymentFields'
 import SelectField from '../components/SelectField'
-import { FITTAP_PAYMENT_INFO } from '../lib/config'
 import {
   cancelCardOrder,
   LOW_CARD_STOCK,
@@ -22,10 +20,13 @@ import {
   useCardBatches,
   useCardStock,
   useIsOwner,
+  usePlatformPayment,
   useViewingGym,
 } from '../lib/data'
 import { formatPeso } from '../lib/format'
-import { NEW_PAYMENT, referenceError, type PaymentInput } from '../lib/payments'
+import { formatPhoneInput } from '../lib/members'
+import { NEW_PAYMENT } from '../lib/payments'
+import { receiptFromFile } from '../lib/photo'
 import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 import type { CardBatch } from '../types'
@@ -288,16 +289,39 @@ function OrderDialog({ onClose }: { onClose: () => void }) {
 function PayDialog({ batch, onClose }: { batch: CardBatch; onClose: () => void }) {
   const online = useOnline()
   const action = useAction()
-  const [payment, setPayment] = useState<PaymentInput>({ ...NEW_PAYMENT, method: 'gcash' })
+  const details = usePlatformPayment()
+  const wallets = (
+    [
+      { method: 'gcash', label: 'GCash', number: details.gcash_number, name: details.gcash_name },
+      { method: 'maya', label: 'Maya', number: details.maya_number, name: details.maya_name },
+    ] as const
+  ).filter((w) => w.number)
+  const [method, setMethod] = useState<'gcash' | 'maya' | null>(wallets[0]?.method ?? null)
+  const [reference, setReference] = useState('')
+  const [proof, setProof] = useState<string | null>(null)
+  const [proofError, setProofError] = useState<string | null>(null)
   const [tried, setTried] = useState(false)
-  const error = referenceError(payment)
+  const wallet = wallets.find((w) => w.method === method) ?? null
+  const referenceMissing = !reference.trim()
+
+  async function pickProof(file: File | undefined) {
+    setProofError(null)
+    setProof(null)
+    if (!file) return
+    if (!file.type.startsWith('image/')) return setProofError('Use a picture (a screenshot or photo).')
+    try {
+      setProof(await receiptFromFile(file))
+    } catch {
+      setProofError('That picture could not be read. Try a screenshot.')
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!online) return
-    if (error) return setTried(true)
+    if (!online || !method) return
+    if (referenceMissing || !proof) return setTried(true)
     void action.run(async () => {
-      await sendCardPayment(batch.batch_id, payment)
+      await sendCardPayment(batch.batch_id, { ...NEW_PAYMENT, method, referenceNo: reference }, proof)
       onClose()
     })
   }
@@ -309,10 +333,71 @@ function PayDialog({ batch, onClose }: { batch: CardBatch; onClose: () => void }
           {formatPeso(batch.price_centavos)} · {batch.quantity} cards
         </p>
         {batch.quote_note && <p className="text-sm">FitTap: {batch.quote_note}</p>}
-        <p className="rounded-xl border border-line bg-page p-3 text-sm">{FITTAP_PAYMENT_INFO}</p>
-        <PaymentFields value={payment} onChange={setPayment} error={tried ? error : null} />
+
+        {wallets.length === 0 ? (
+          <p role="alert" className="rounded-xl border border-warning bg-card p-3 text-sm">
+            FitTap has not added its GCash or Maya details yet. Contact FitTap before paying.
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-col gap-2" role="radiogroup" aria-label="Pay with">
+              <p className="text-sm font-semibold">1. Send {formatPeso(batch.price_centavos)} to FitTap</p>
+              {wallets.map((w) => (
+                <button
+                  key={w.method}
+                  type="button"
+                  role="radio"
+                  aria-checked={method === w.method}
+                  onClick={() => setMethod(w.method)}
+                  className={`flex min-h-14 items-center justify-between gap-3 rounded-xl border p-3 text-left ${
+                    method === w.method ? 'border-primary bg-page' : 'border-line bg-card'
+                  }`}
+                >
+                  <span>
+                    <span className="block font-semibold">{w.label}</span>
+                    <span className="text-sm text-ink-muted">{w.name}</span>
+                  </span>
+                  <span className="font-mono text-lg font-bold">{formatPhoneInput(w.number)}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-sm font-semibold">2. Tell FitTap you paid</p>
+            <Field
+              label={`${wallet?.label ?? 'GCash'} reference number`}
+              autoComplete="off"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              error={tried && referenceMissing ? 'Enter the reference number from the receipt.' : null}
+            />
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-semibold" htmlFor="payment-proof">
+                Picture of the receipt
+              </label>
+              <input
+                id="payment-proof"
+                type="file"
+                accept="image/*"
+                onChange={(e) => void pickProof(e.target.files?.[0])}
+                className="text-sm"
+              />
+              <p className="text-sm text-ink-muted">
+                A screenshot of the {wallet?.label ?? 'GCash'} receipt showing the amount and reference number.
+              </p>
+              {proof && (
+                <img src={proof} alt="Receipt preview" className="max-h-64 self-start rounded-lg border border-line" />
+              )}
+              {(proofError || (tried && !proof)) && (
+                <p className="text-sm font-medium">⚠ {proofError ?? 'Add a picture of the receipt.'}</p>
+              )}
+            </div>
+          </>
+        )}
         <ErrorNote message={action.error} />
-        <Button type="submit" loading={action.busy} disabled={!online}>
+        <Button
+          type="submit"
+          loading={action.busy}
+          disabled={!online || wallets.length === 0}
+        >
           {action.busy ? 'Sending…' : 'I have paid'}
         </Button>
         <Button variant="secondary" onClick={onClose}>

@@ -61,6 +61,21 @@ export default function BatchCard({
                 {batch.payment_sent_at && ` · ${formatDate(batch.payment_sent_at)}`}
               </p>
             )}
+            {showPrice && batch.proof_url && (
+              <a
+                href={batch.proof_url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex flex-col gap-1 text-sm font-semibold text-primary"
+              >
+                <img
+                  src={batch.proof_url}
+                  alt="Payment receipt"
+                  className="max-h-40 max-w-48 rounded-lg border border-line object-contain"
+                />
+                Open the receipt
+              </a>
+            )}
           </div>
         </div>
         <StatusBadge {...BATCH_STATUS[batch.status]} />

@@ -1,4 +1,13 @@
-import { ArrowLeft, CircleCheck, CreditCard, RefreshCw, UserRoundX, UserX } from 'lucide-react'
+import {
+  ArrowLeft,
+  CircleCheck,
+  CreditCard,
+  RefreshCw,
+  Snowflake,
+  Sun,
+  UserRoundX,
+  UserX,
+} from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import Button from '../components/Button'
@@ -6,14 +15,21 @@ import ButtonLink from '../components/ButtonLink'
 import ConfirmDialog from '../components/ConfirmDialog'
 import DaysLeftBadge from '../components/DaysLeftBadge'
 import EmptyState from '../components/EmptyState'
+import FreezeDialog from '../components/FreezeDialog'
 import Icon from '../components/Icon'
 import ManualCheckinDialog from '../components/ManualCheckinDialog'
 import MemberHistory from '../components/MemberHistory'
 import MemberPhoto from '../components/MemberPhoto'
 import ReminderButton from '../components/ReminderButton'
 import StatusBadge, { MembershipBadge } from '../components/StatusBadge'
-import { anonymizeMember, useIsOwner, useMember } from '../lib/data'
-import { formatDate } from '../lib/format'
+import {
+  anonymizeMember,
+  freezableMembership,
+  unfreezeMembership,
+  useIsOwner,
+  useMember,
+} from '../lib/data'
+import { daysLeft, formatDate } from '../lib/format'
 import { NO_CARD_STATUS } from '../lib/status'
 import { useOnline } from '../lib/useOnline'
 
@@ -31,6 +47,8 @@ export default function MemberProfilePage() {
   const { data: record, isLoading } = useMember(id)
   const [checkingIn, setCheckingIn] = useState(false)
   const [anonymizing, setAnonymizing] = useState(false)
+  const [freezing, setFreezing] = useState(false)
+  const [unfreezing, setUnfreezing] = useState(false)
   const isOwner = useIsOwner()
   const online = useOnline()
 
@@ -50,6 +68,9 @@ export default function MemberProfilePage() {
   const { member, status, plan, endDate, card } = record
   const removed = member.anonymized_at
   const stillRunning = status === 'active' || status === 'expiring' || status === 'frozen'
+  const freezable = freezableMembership(record.memberships)
+  const frozen = record.memberships.find((m) => m.status === 'frozen') ?? null
+  const frozenDays = frozen?.frozen_on ? Math.max(-daysLeft(frozen.frozen_on), 0) : 0
 
   return (
     <div className="flex flex-col gap-4">
@@ -121,7 +142,36 @@ export default function MemberProfilePage() {
                 {(record.status === 'expiring' || record.status === 'expired') && (
                   <ReminderButton record={record} />
                 )}
+                {frozen ? (
+                  <Button
+                    variant="secondary"
+                    icon={Sun}
+                    onClick={() => setUnfreezing(true)}
+                    disabled={!online}
+                  >
+                    Unfreeze membership
+                  </Button>
+                ) : (
+                  freezable && (
+                    <Button
+                      variant="secondary"
+                      icon={Snowflake}
+                      onClick={() => setFreezing(true)}
+                      disabled={!online}
+                    >
+                      Freeze membership
+                    </Button>
+                  )
+                )}
               </div>
+              {frozen && (
+                <p className="rounded-lg border border-line bg-page p-3 text-sm">
+                  Frozen
+                  {frozen.frozen_on && ` since ${formatDate(frozen.frozen_on)}`}
+                  {frozen.frozen_reason && ` · ${frozen.frozen_reason}`}. The member cannot enter
+                  until it is unfrozen.
+                </p>
+              )}
               {isOwner && (
                 <div className="border-t border-line pt-3">
                   <Button
@@ -145,6 +195,28 @@ export default function MemberProfilePage() {
 
       {checkingIn && (
         <ManualCheckinDialog memberId={member.member_id} onClose={() => setCheckingIn(false)} />
+      )}
+      {freezing && freezable && (
+        <FreezeDialog
+          membershipId={freezable.membership_id}
+          memberName={member.full_name}
+          endDate={freezable.end_date}
+          onClose={() => setFreezing(false)}
+        />
+      )}
+      {unfreezing && frozen && (
+        <ConfirmDialog
+          title="Unfreeze membership?"
+          message={`${member.full_name} can enter again. ${
+            frozenDays === 1 ? '1 day is' : `${frozenDays} days are`
+          } added to the end date (${formatDate(frozen.end_date)} now).`}
+          confirmText="Unfreeze"
+          onClose={() => setUnfreezing(false)}
+          onConfirm={async () => {
+            await unfreezeMembership(frozen.membership_id)
+            setUnfreezing(false)
+          }}
+        />
       )}
       {anonymizing && (
         <ConfirmDialog

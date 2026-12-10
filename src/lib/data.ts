@@ -20,6 +20,7 @@ import type {
   Payment,
   PaymentMethod,
   Plan,
+  PlatformPaymentDetails,
   AppNotification,
   CardBatch,
   CardBatchEvent,
@@ -33,7 +34,7 @@ import { anonymizeMembers, memberNumber } from './anonymize'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts } from './batches'
 import { summarizeCheckins, type CheckinSummary } from './checkins'
 import { LINK_SECONDS, RECENT_TAPS_HOURS } from './constants'
-import { todayInManila } from './format'
+import { addDays, daysLeft, todayInManila } from './format'
 import { buildMemberRecord, canEnter, type MemberRecord } from './members'
 import { friendly } from './errors'
 import {
@@ -957,6 +958,70 @@ export async function anonymizeMember(memberId: string) {
   })
 }
 
+// ---------- Freeze membership (#15) ----------
+
+// The membership that can be frozen now: active and covering today.
+export function freezableMembership(memberships: Membership[], today = todayInManila()) {
+  return (
+    memberships.find(
+      (m) => m.status === 'active' && m.start_date <= today && m.end_date >= today,
+    ) ?? null
+  )
+}
+
+// Pauses a membership (owner or staff). Same rules as freeze_membership().
+export async function freezeMembership(membershipId: string, reason: string) {
+  if (!reason.trim()) throw friendly('reason_required')
+  if (LIVE) {
+    await save('freeze_membership', { p_membership_id: membershipId, p_reason: reason.trim() })
+    return
+  }
+  const today = todayInManila()
+  const ms = db.memberships.find((m) => m.membership_id === membershipId)
+  if (!ms || ms.status !== 'active' || ms.start_date > today || ms.end_date < today) {
+    throw friendly('cannot_freeze')
+  }
+  update({
+    memberships: db.memberships.map((m) =>
+      m.membership_id === membershipId
+        ? { ...m, status: 'frozen' as const, frozen_on: today, frozen_reason: reason.trim() }
+        : m,
+    ),
+    // The reason may be about health, so it stays out of the log.
+    gymAuditLog: gymLog('membership_frozen', `Member #${memberNumber(ms.member_id)}`),
+  })
+}
+
+// Ends a freeze: the end date, and any renewal queued after it, move forward
+// by the days frozen. Same rules as unfreeze_membership().
+export async function unfreezeMembership(membershipId: string) {
+  if (LIVE) {
+    await save('unfreeze_membership', { p_membership_id: membershipId })
+    return
+  }
+  const ms = db.memberships.find((m) => m.membership_id === membershipId)
+  if (!ms || ms.status !== 'frozen') throw friendly('not_frozen')
+  const days = Math.max(-daysLeft(ms.frozen_on ?? todayInManila()), 0)
+  update({
+    memberships: db.memberships.map((m) => {
+      if (m.membership_id === membershipId) {
+        return {
+          ...m,
+          status: 'active' as const,
+          end_date: addDays(m.end_date, days),
+          frozen_on: null,
+          frozen_reason: null,
+        }
+      }
+      if (m.member_id === ms.member_id && m.status !== 'cancelled' && m.start_date > ms.end_date) {
+        return { ...m, start_date: addDays(m.start_date, days), end_date: addDays(m.end_date, days) }
+      }
+      return m
+    }),
+    gymAuditLog: gymLog('membership_unfrozen', `Member #${memberNumber(ms.member_id)}: ${days} days added`),
+  })
+}
+
 // ---------- Walk-ins ----------
 
 export function useTodayWalkIns(): Query<{ walkIns: WalkIn[]; totalCentavos: number }> {
@@ -1388,21 +1453,40 @@ export async function cancelCardOrder(batchId: string) {
   stepBatch(batchId, 'cancelled', 'Cancelled by the owner')
 }
 
-export async function sendCardPayment(batchId: string, payment: PaymentInput) {
+// Where gyms pay FitTap, set by the platform admin.
+export function usePlatformPayment(): PlatformPaymentDetails {
+  return useAll().platformPayment
+}
+
+// The owner pays a quote: GCash or Maya, the reference number, and a picture
+// of the receipt (all required).
+export async function sendCardPayment(batchId: string, payment: PaymentInput, proof: string | null) {
   if (!isRealOwner()) throw friendly('not_allowed')
+  if (payment.method !== 'gcash' && payment.method !== 'maya') throw friendly('bad_method')
+  const reference = savedReference(payment)
+  if (!reference) throw friendly('reference_required')
+  if (!proof) throw friendly('proof_required')
   if (LIVE) {
-    await save('owner_send_card_payment', {
-      p_batch_id: batchId,
-      p_method: payment.method,
-      p_reference: savedReference(payment),
-    })
+    const path = await uploadPicture('payment-proofs', activeGymId(db), proof)
+    try {
+      await save('owner_send_card_payment', {
+        p_batch_id: batchId,
+        p_method: payment.method,
+        p_reference: reference,
+        p_proof_path: path,
+      })
+    } catch (problem) {
+      await removePicture('payment-proofs', path)
+      throw problem
+    }
     return
   }
-  const reference = savedReference(payment)
-  stepBatch(batchId, 'payment_sent', `${payment.method.toUpperCase()}${reference ? ` · ${reference}` : ''}`, {
+  stepBatch(batchId, 'payment_sent', `${payment.method.toUpperCase()} · ${reference}`, {
     payment_method: payment.method,
     payment_reference: reference,
     payment_sent_at: new Date().toISOString(),
+    payment_proof_path: 'sample',
+    proof_url: proof,
   })
 }
 

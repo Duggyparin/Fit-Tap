@@ -136,27 +136,47 @@ day, or 26,100 a month, per scanner**.
 
 Free has **no automatic backups**, and a free project pauses after 1 week
 without activity. Until FitTap moves to Pro (daily backups included), back up
-by hand at least once a week and before every migration. Run from the project
-folder after `npx supabase link`. `db dump` runs `pg_dump` inside Docker, so
-**Docker Desktop must be installed and running** (without it: "docker:
-command not found"):
+by hand at least once a week and before every migration. **Docker Desktop
+must be running** (`db dump` runs `pg_dump` inside Docker). One command does
+everything:
 
 ```
-npx supabase db dump --remote -f fittap-schema-YYYY-MM-DD.sql
-npx supabase db dump --remote --data-only -f fittap-data-YYYY-MM-DD.sql
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
 ```
 
-(`--linked` still works but is deprecated; use `--remote`.)
+It saves `Documents\FitTap-backups\<date_time>\` with `roles.sql`,
+`schema.sql`, `data.sql` (all rows, as COPY) and `storage\` (the
+`member-photos`, `payment-qr` and `card-designs` pictures, which are not in
+the database dump).
 
-- The first file is the tables and functions, the second is the rows. A
-  dump without `--data-only` has **no data**.
-- Member photos and QR pictures are in Storage and are **not** in the dump.
-  Download the `member-photos` and `payment-qr` buckets separately.
+**Restore test** (proves a backup can be brought back; never touches the
+live project): `powershell -ExecutionPolicy Bypass -File scripts\restore-test.ps1`.
+It starts a throwaway Supabase on this PC, builds the tables from
+`supabase/migrations`, loads the newest backup's `data.sql`, compares the
+row count of every table, and deletes the throwaway database. Run it after
+every migration and about once a month.
+
+**Real restore** (if the live project is lost), the same path as the test:
+1. Create a new Supabase project, `npx supabase link` to it, and
+   `npx supabase db push` (builds the tables from the migrations).
+2. Load `data.sql` with triggers off (Database > SQL Editor is too small;
+   use `psql` with the new project's connection string):
+   `set session_replication_role = replica;` then the file.
+3. Upload the `storage\` folders into the buckets of the same names.
+4. Redo what is set in the dashboard, not in migrations: Google sign-in
+   (Auth > Providers and the URL configuration), Edge Functions and their
+   secrets (`invite-owner`, `send-push`, `checkin`), the `send-push`
+   database webhook, and the Vercel environment variables (new URL and key).
+5. Scanners keep their tokens (they are in the data), but each scanner's
+   `CHECKIN_URL` must point to the new project: reflash them.
+
+(`schema.sql` is kept as a record of the live schema, for example to spot
+changes made in the dashboard that are not in a migration.)
 - The data file holds names, phone numbers and payments: **never put it in
   the repo** (or any folder inside it). Keep it in a private, encrypted
   place outside the project, for example an encrypted drive or a private
   cloud folder only the owner of FitTap can open, and keep the last few weeks.
-- [ ] Test a restore once on a new empty project (Wave 1, #9: "a tested restore").
+- [x] Test a restore (Wave 1, #9): `scripts/restore-test.ps1` on 2026-12-10 loaded the backup into a database built from the migrations; all 57 tables matched.
 
 ## Tooling
 

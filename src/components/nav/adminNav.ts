@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Package,
   ScanLine,
+  Settings,
   Store,
   UserCheck,
   UserRound,
@@ -17,6 +18,7 @@ const access: NavItem = { label: 'Access requests', to: '/admin/access', icon: U
 const scanners: NavItem = { label: 'Scanners', to: '/admin/scanners', icon: ScanLine }
 const orders: NavItem = { label: 'Card orders', to: '/admin/card-orders', icon: Package }
 const audit: NavItem = { label: 'Audit log', to: '/admin/audit', icon: History }
+const settings: NavItem = { label: 'Settings', to: '/admin/settings', icon: Settings }
 const more: NavItem = { label: 'More', to: '/admin/more', icon: Ellipsis }
 
 export const ADMIN_SIDEBAR_ITEMS: NavItem[] = [
@@ -27,6 +29,7 @@ export const ADMIN_SIDEBAR_ITEMS: NavItem[] = [
   scanners,
   orders,
   audit,
+  settings,
 ]
 export const ADMIN_TAB_ITEMS: NavItem[] = [
   overview,
@@ -35,7 +38,7 @@ export const ADMIN_TAB_ITEMS: NavItem[] = [
   { ...orders, label: 'Orders' }, // shorter on the phone tab bar
   more,
 ]
-export const ADMIN_MORE_ITEMS: NavItem[] = [owners, access, audit]
+export const ADMIN_MORE_ITEMS: NavItem[] = [owners, access, audit, settings]
 
 export function adminActiveTab(pathname: string): string | undefined {
   if (pathname === '/admin') return '/admin'

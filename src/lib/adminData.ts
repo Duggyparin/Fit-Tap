@@ -16,6 +16,7 @@ import type {
   Gym,
   GymPayment,
   GymPaymentKind,
+  PlatformPaymentDetails,
   Scanner,
 } from '../types'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts, type NewCard } from './batches'
@@ -436,6 +437,43 @@ export async function setBilling(gymId: string, cycle: BillingCycle, discountPer
       'billing_changed',
       gymId,
       cycle === 'annual' ? `Annual prepay, ${discountPercent}% discount` : 'Monthly billing',
+    ),
+  )
+}
+
+// Where gyms pay FitTap. An empty number means that wallet is not offered.
+// Same checks as admin_set_payment_details().
+export async function setPaymentDetails(details: PlatformPaymentDetails) {
+  const digits = (n: string) => n.replace(/\D/g, '')
+  const gcash = digits(details.gcash_number)
+  const maya = digits(details.maya_number)
+  if ([gcash, maya].some((n) => n !== '' && !/^09\d{9}$/.test(n))) throw friendly('bad_phone')
+  if ((gcash && !details.gcash_name.trim()) || (maya && !details.maya_name.trim())) {
+    throw friendly('name_required')
+  }
+  if (!gcash && !maya) throw friendly('payment_details_required')
+  if (LIVE) {
+    await save('admin_set_payment_details', {
+      p_gcash_name: details.gcash_name,
+      p_gcash_number: gcash,
+      p_maya_name: details.maya_name,
+      p_maya_number: maya,
+    })
+    return
+  }
+  commit(
+    {
+      platformPayment: {
+        gcash_name: gcash ? details.gcash_name.trim() : '',
+        gcash_number: gcash,
+        maya_name: maya ? details.maya_name.trim() : '',
+        maya_number: maya,
+      },
+    },
+    entry(
+      'payment_details_changed',
+      null,
+      [gcash && `GCash ${gcash}`, maya && `Maya ${maya}`].filter(Boolean).join(', '),
     ),
   )
 }

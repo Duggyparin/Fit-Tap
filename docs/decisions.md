@@ -135,7 +135,8 @@ One line per decision, grouped by part.
 ## Card orders (2026-12-10)
 - Owners order cards themselves: requested, quoted (admin price), payment sent (owner, with reference), paid (admin confirms), printing, shipped, received (owner), or cancelled before payment. Every step is in a timeline and notifies the other side.
 - The owner page is now "Cards": cards ready to link, in use and lost, with a warning under 10 in stock.
-- FitTap's payment details for card orders are a placeholder in src/lib/config.ts (FITTAP_PAYMENT_INFO).
+- FitTap's GCash and Maya number and account name are set by the admin in Admin > Settings (one `platform_setting` row; numbers 09XXXXXXXXX). A wallet left empty is not offered. (Replaces the FITTAP_PAYMENT_INFO placeholder.)
+- Paying a card order needs GCash or Maya (no cash), the reference number AND a picture of the receipt; the website and the database both refuse it otherwise. Receipts go to the private `payment-proofs` bucket (gym folder; owner uploads, own gym and admin read) and show on the order for the admin to check before "Confirm payment".
 - Revoked scanners, and scanners taken back for repair or stock, are hidden from the gym; the admin still sees them.
 
 ## Scanner, reminders, checklist, phone notifications (2026-12-10)

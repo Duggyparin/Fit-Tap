@@ -54,6 +54,10 @@ const MESSAGES: Record<string, string> = {
   order_not_payable: 'This order is not waiting for payment.',
   order_not_shipped: 'This order has not been shipped yet.',
   order_not_quotable: 'This order already has a payment. Change its status instead.',
+  proof_required: 'Add a picture of your GCash or Maya receipt.',
+  bad_phone: 'Enter an 11-digit mobile number that starts with 09.',
+  payment_details_required: 'Enter at least one: GCash or Maya.',
+  payment_details_missing: 'FitTap has not added its GCash or Maya details yet. Contact FitTap.',
   invite_service_missing:
     'The invite service is not set up yet. Deploy the invite-owner function (see docs/go-live.md).',
   invite_failed:

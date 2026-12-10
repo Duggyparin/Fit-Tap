@@ -14,6 +14,7 @@ export const NO_ORDER_DETAILS = {
   payment_method: null,
   payment_reference: null,
   payment_sent_at: null,
+  payment_proof_path: null,
 } as const satisfies Partial<CardBatch>
 
 export interface BatchCounts {
