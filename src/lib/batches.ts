@@ -3,6 +3,19 @@
 
 import type { CardBatch, NfcCard } from '../types'
 
+// Order details of a batch that was not ordered through the website (made by
+// the platform admin, or sample data).
+export const NO_ORDER_DETAILS = {
+  kind: 'branded',
+  notes: '',
+  logo_path: null,
+  requested_by: null,
+  quote_note: '',
+  payment_method: null,
+  payment_reference: null,
+  payment_sent_at: null,
+} as const satisfies Partial<CardBatch>
+
 export interface BatchCounts {
   batch: CardBatch
   registered: number // card UIDs saved for this batch

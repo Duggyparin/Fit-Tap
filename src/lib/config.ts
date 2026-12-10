@@ -7,6 +7,11 @@ export const SUPPORT_EMAIL = 'support@fittap.example' // placeholder
 // "Send feedback" writes an email to SUPPORT_EMAIL instead.
 export const FEEDBACK_URL: string = ''
 
+// How gyms pay FitTap for card orders (shown when they pay a quote).
+// Placeholder: put FitTap's real GCash/Maya name and number here.
+export const FITTAP_PAYMENT_INFO =
+  'Pay FitTap by GCash or Maya to 09XX XXX XXXX (FitTap), then type the reference number below.'
+
 export function feedbackLink(): string {
   return FEEDBACK_URL || `mailto:${SUPPORT_EMAIL}?subject=FitTap%20feedback`
 }

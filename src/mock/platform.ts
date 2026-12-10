@@ -1,6 +1,7 @@
 // Data the platform admin sees: three more gyms in different situations, their
 // subscription payments, scanners, card orders and past admin actions.
 
+import { NO_ORDER_DETAILS } from '../lib/batches'
 import type {
   AppUser,
   AuditAction,
@@ -192,6 +193,7 @@ function batch(n: number, gym_id: string, quantity: number, status: CardBatch['s
     price_centavos: pesos(price),
     status,
     ordered_at: stamp(daysAgo),
+    ...NO_ORDER_DETAILS,
   }
 }
 

@@ -15,6 +15,10 @@ const ACTION: Record<GymAuditAction, string> = {
   staff_joined: 'Staff signed in for the first time',
   staff_disabled: 'Staff turned off',
   staff_enabled: 'Staff turned on',
+  cards_requested: 'Cards ordered',
+  card_order_cancelled: 'Card order cancelled',
+  card_payment_sent: 'Card order paid',
+  cards_received: 'Cards received',
 }
 
 // What the owner, staff or the system changed in this gym, newest first.

@@ -34,7 +34,9 @@ export default function PushToggle() {
     }
   }, [])
 
-  if (state === null) return null
+  // Nothing to show until FitTap has set up phone notifications (the public
+  // key is missing): an owner could not do anything about it.
+  if (state === null || state === 'not_configured') return null
   const canToggle = state === 'on' || state === 'off'
 
   return (

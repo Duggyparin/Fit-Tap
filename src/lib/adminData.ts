@@ -18,7 +18,7 @@ import type {
   GymPaymentKind,
   Scanner,
 } from '../types'
-import { countBatch, type BatchCounts, type NewCard } from './batches'
+import { countBatch, NO_ORDER_DETAILS, type BatchCounts, type NewCard } from './batches'
 import { setDefaultScanner, type Query } from './data'
 import { formatAgo, formatDate, formatPeso, todayInManila } from './format'
 import { friendly, FriendlyError, messageFor } from './errors'
@@ -739,6 +739,39 @@ export function useUsedCards(gymId: string): { uids: Set<string>; numbers: Set<s
   }
 }
 
+// Sends the gym a price for the cards they asked for.
+export async function quoteCardOrder(batchId: string, priceCentavos: number, note: string) {
+  if (LIVE) {
+    await save('admin_quote_card_order', {
+      p_batch_id: batchId,
+      p_price_centavos: priceCentavos,
+      p_note: note.trim(),
+    })
+    return
+  }
+  const batch = db.cardBatches.find((b) => b.batch_id === batchId)
+  if (!batch) return
+  update({
+    cardBatches: db.cardBatches.map((b) =>
+      b.batch_id === batchId
+        ? { ...b, status: 'quoted', price_centavos: priceCentavos, quote_note: note.trim() }
+        : b,
+    ),
+    cardBatchEvents: [
+      ...db.cardBatchEvents,
+      {
+        event_id: newId(),
+        batch_id: batchId,
+        gym_id: batch.gym_id,
+        status: 'quoted',
+        note: formatPeso(priceCentavos),
+        actor: currentUserId(),
+        created_at: new Date().toISOString(),
+      },
+    ],
+  })
+}
+
 export async function setBatchStatus(batchId: string, status: CardBatchStatus) {
   if (LIVE) {
     await save('admin_set_batch_status', { p_batch_id: batchId, p_status: status })
@@ -749,6 +782,18 @@ export async function setBatchStatus(batchId: string, status: CardBatchStatus) {
   commit(
     {
       cardBatches: db.cardBatches.map((b) => (b.batch_id === batchId ? { ...b, status } : b)),
+      cardBatchEvents: [
+        ...db.cardBatchEvents,
+        {
+          event_id: newId(),
+          batch_id: batchId,
+          gym_id: batch.gym_id,
+          status,
+          note: '',
+          actor: currentUserId(),
+          created_at: new Date().toISOString(),
+        },
+      ],
     },
     entry(
       'batch_status_changed',
@@ -779,6 +824,7 @@ export async function registerBatch(gymId: string, batchId: string | null, cards
         price_centavos: 0,
         status: 'received',
         ordered_at: new Date().toISOString(),
+        ...NO_ORDER_DETAILS,
       }
   const target = batchId ?? batch!.batch_id
   commit(

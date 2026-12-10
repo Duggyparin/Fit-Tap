@@ -3,7 +3,10 @@
 
 import {
   Ban,
+  BadgeCheck,
   CircleCheck,
+  FileText,
+  Send,
   PackageCheck,
   Store,
   Wrench,
@@ -86,10 +89,15 @@ export function accountLook(active: boolean): StatusLook {
 }
 
 export const BATCH_STATUS: Record<CardBatchStatus, StatusLook> = {
+  requested: { tone: 'muted', icon: Send, label: 'Requested' },
+  quoted: { tone: 'warning', icon: FileText, label: 'Quote ready' },
+  payment_sent: { tone: 'warning', icon: CreditCard, label: 'Payment sent' },
+  paid: { tone: 'success', icon: BadgeCheck, label: 'Paid' },
   ordered: { tone: 'muted', icon: Clock, label: 'Ordered' },
   printing: { tone: 'warning', icon: Printer, label: 'Printing' },
   shipped: { tone: 'warning', icon: Truck, label: 'Shipped' },
   received: { tone: 'success', icon: PackageCheck, label: 'Received' },
+  cancelled: { tone: 'muted', icon: Ban, label: 'Cancelled' },
 }
 
 // A revoked scanner is shown as such, whatever it last reported.

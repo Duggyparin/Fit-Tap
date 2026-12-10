@@ -21,13 +21,16 @@ import type {
   PaymentMethod,
   Plan,
   AppNotification,
+  CardBatch,
+  CardBatchEvent,
+  CardBatchStatus,
   RenewalReminder,
   Scanner,
   StaffInvite,
   WalkIn,
 } from '../types'
 import { anonymizeMembers, memberNumber } from './anonymize'
-import { countBatch, type BatchCounts } from './batches'
+import { countBatch, NO_ORDER_DETAILS, type BatchCounts } from './batches'
 import { summarizeCheckins, type CheckinSummary } from './checkins'
 import { LINK_SECONDS, RECENT_TAPS_HOURS } from './constants'
 import { todayInManila } from './format'
@@ -201,7 +204,9 @@ export function useGettingStarted(): StartStep[] {
         key: 'scanner',
         label: 'Connect your scanner',
         hint: 'FitTap sets it up with you; it shows here once it is online.',
-        done: data.scanners.some((s) => s.gym_id === gymId && s.last_seen_at !== null),
+        done: data.scanners.some(
+          (s) => s.gym_id === gymId && s.status === 'active' && s.last_seen_at !== null,
+        ),
         to: '/scanners',
       },
       {
@@ -547,12 +552,16 @@ export interface ScannerView {
   online: boolean
 }
 
-// This gym's scanners, the default one first. Rechecks "online" every 10 s.
+// This gym's working scanners, the default one first. Revoked scanners and
+// ones taken back for repair or stock are not shown to the gym (the platform
+// admin still sees them). Rechecks "online" every 10 s.
 export function useScanners(): Query<ScannerView[]> {
   const data = useDb()
   const now = useNow(10_000)
   const views = data.scanners
-    .filter((s) => s.gym_id === data.gym.gym_id)
+    .filter(
+      (s) => s.gym_id === data.gym.gym_id && s.status === 'active' && s.hardware_status === 'at_gym',
+    )
     .sort((a, b) => Number(b.is_default) - Number(a.is_default))
     .map((scanner) => ({ scanner, online: isScannerOnline(scanner, now) }))
   return { data: views, isLoading: false }
@@ -1246,6 +1255,140 @@ export function useCardBatches(): Query<BatchCounts[]> {
     [data],
   )
   return { data: views, isLoading: false }
+}
+
+// The gym's cards: ready to link, in use, and lost or disabled.
+export interface CardStock {
+  available: number
+  inUse: number
+  blocked: number
+  total: number
+}
+
+export const LOW_CARD_STOCK = 10
+
+export function useCardStock(): CardStock {
+  const data = useDb()
+  return useMemo(() => {
+    const mine = data.cards.filter((c) => c.gym_id === data.gym.gym_id)
+    const count = (...status: string[]) => mine.filter((c) => status.includes(c.status)).length
+    return {
+      available: count('stock'),
+      inUse: count('active'),
+      blocked: count('lost', 'disabled'),
+      total: mine.length,
+    }
+  }, [data])
+}
+
+// A card order's timeline, oldest first.
+export function useBatchEvents(batchId: string): CardBatchEvent[] {
+  const events = useAll().cardBatchEvents
+  return useMemo(
+    () =>
+      events
+        .filter((e) => e.batch_id === batchId)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    [events, batchId],
+  )
+}
+
+// Sample mode: move an order to its next step and add it to the timeline.
+function stepBatch(batchId: string, status: CardBatchStatus, note: string, changes: Partial<CardBatch> = {}) {
+  const batch = db.cardBatches.find((b) => b.batch_id === batchId)
+  if (!batch) throw friendly('batch_not_found')
+  update({
+    cardBatches: db.cardBatches.map((b) => (b.batch_id === batchId ? { ...b, ...changes, status } : b)),
+    cardBatchEvents: [
+      ...db.cardBatchEvents,
+      {
+        event_id: newId(),
+        batch_id: batchId,
+        gym_id: batch.gym_id,
+        status,
+        note,
+        actor: currentUserId(),
+        created_at: new Date().toISOString(),
+      },
+    ],
+  })
+}
+
+export interface CardRequest {
+  quantity: number
+  kind: 'plain' | 'branded'
+  logo: string | null // picture as a data: URL
+  notes: string
+}
+
+// The owner orders cards; FitTap answers with a quote.
+export async function requestCards(input: CardRequest) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    const logoPath = input.logo
+      ? await uploadPicture('card-designs', activeGymId(db), input.logo)
+      : null
+    await save('owner_request_cards', {
+      p_quantity: input.quantity,
+      p_kind: input.kind,
+      p_logo_path: logoPath,
+      p_notes: input.notes.trim(),
+    })
+    return
+  }
+  const batch: CardBatch = {
+    batch_id: newId(),
+    gym_id: activeGymId(db),
+    quantity: input.quantity,
+    chip_type: 'NTAG215',
+    design_url: null,
+    price_centavos: 0,
+    status: 'requested',
+    ordered_at: new Date().toISOString(),
+    ...NO_ORDER_DETAILS,
+    kind: input.kind,
+    notes: input.notes.trim(),
+    logo_url: input.logo,
+    requested_by: currentUserId(),
+  }
+  update({ cardBatches: [...db.cardBatches, batch] })
+  stepBatch(batch.batch_id, 'requested', '')
+}
+
+export async function cancelCardOrder(batchId: string) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    await save('owner_cancel_card_order', { p_batch_id: batchId })
+    return
+  }
+  stepBatch(batchId, 'cancelled', 'Cancelled by the owner')
+}
+
+export async function sendCardPayment(batchId: string, payment: PaymentInput) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    await save('owner_send_card_payment', {
+      p_batch_id: batchId,
+      p_method: payment.method,
+      p_reference: savedReference(payment),
+    })
+    return
+  }
+  const reference = savedReference(payment)
+  stepBatch(batchId, 'payment_sent', `${payment.method.toUpperCase()}${reference ? ` · ${reference}` : ''}`, {
+    payment_method: payment.method,
+    payment_reference: reference,
+    payment_sent_at: new Date().toISOString(),
+  })
+}
+
+export async function markCardsReceived(batchId: string) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    await save('owner_mark_cards_received', { p_batch_id: batchId })
+    return
+  }
+  stepBatch(batchId, 'received', 'Received by the gym')
 }
 
 // ---------- Development, sample mode only ----------

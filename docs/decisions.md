@@ -132,6 +132,12 @@ One line per decision, grouped by part.
 - "Send feedback" is in the sidebar and on More, for gym users only.
 - Placeholder prices: setup fee ₱1,500, annual discount 10% (0 to 50 allowed). Changing the billing cycle keeps the due date; the setup fee changes neither due date nor trial status.
 
+## Card orders (2026-12-10)
+- Owners order cards themselves: requested, quoted (admin price), payment sent (owner, with reference), paid (admin confirms), printing, shipped, received (owner), or cancelled before payment. Every step is in a timeline and notifies the other side.
+- The owner page is now "Cards": cards ready to link, in use and lost, with a warning under 10 in stock.
+- FitTap's payment details for card orders are a placeholder in src/lib/config.ts (FITTAP_PAYMENT_INFO).
+- Revoked scanners, and scanners taken back for repair or stock, are hidden from the gym; the admin still sees them.
+
 ## Scanner, reminders, checklist, phone notifications (2026-12-10)
 - Firmware 1.4.0: heartbeat every 2 minutes (a tap also counts), clear messages for every answer, "See front desk" for anything unexpected, HTTPS checked against several public root certificates instead of setInsecure().
 - Scanner-offline alerts only for scanners on 1.4.0+, once per outage, after 30 minutes of silence.

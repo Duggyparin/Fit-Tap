@@ -10,6 +10,7 @@ import * as mock from '../mock'
 import type {
   AccessRequest,
   AppNotification,
+  CardBatchEvent,
   GymAuditEntry,
   RenewalReminder,
   StaffInvite,
@@ -113,6 +114,7 @@ const sampleDb = {
   // The signed-in person's own notifications, newest first.
   notifications: sampleNotifications(),
   renewalReminders: [] as RenewalReminder[],
+  cardBatchEvents: [] as CardBatchEvent[],
 }
 
 export type Db = typeof sampleDb
@@ -144,6 +146,7 @@ export const EMPTY_DB: Db = {
   staffInvites: [],
   notifications: [],
   renewalReminders: [],
+  cardBatchEvents: [],
 }
 
 // Removes the personal details of members whose retention period has passed.

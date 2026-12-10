@@ -46,6 +46,14 @@ const MESSAGES: Record<string, string> = {
   staff_not_found: 'This staff member was not found. Reload the page.',
   bad_role: 'Choose owner or staff.',
   bad_subscription: 'This browser could not set up notifications. Try again.',
+  bad_quantity: 'Order between 10 and 5,000 cards.',
+  bad_kind: 'Choose plain or printed cards.',
+  bad_price: 'Enter a price above zero.',
+  bad_status: 'That status cannot be set here.',
+  order_not_cancellable: 'This order can no longer be cancelled. Contact FitTap.',
+  order_not_payable: 'This order is not waiting for payment.',
+  order_not_shipped: 'This order has not been shipped yet.',
+  order_not_quotable: 'This order already has a payment. Change its status instead.',
   invite_service_missing:
     'The invite service is not set up yet. Deploy the invite-owner function (see docs/go-live.md).',
   invite_failed:

@@ -32,8 +32,12 @@ export default function RegisterBatchDialog({ onClose }: { onClose: () => void }
   const { cards, problems } = parseCardLines(text, used.uids, used.numbers)
 
   // Orders of this gym that still have cards to register.
+  // Paid orders of this gym that still have cards to register.
   const openOrders = batches.filter(
-    (b) => b.batch.gym_id === gymId && b.registered < b.batch.quantity,
+    (b) =>
+      b.batch.gym_id === gymId &&
+      b.registered < b.batch.quantity &&
+      ['paid', 'ordered', 'printing', 'shipped', 'received'].includes(b.batch.status),
   )
 
   function simulate() {

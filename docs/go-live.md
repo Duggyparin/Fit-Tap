@@ -44,6 +44,8 @@ It lists the migrations not applied yet. Answer `Y`.
 - `20261210040000_reminders_push_scanner_alerts.sql`: renewal reminders,
   phone notifications (subscriptions), and a scanner-offline check every 10
   minutes (`fittap-scanner-offline`).
+- `20261210050000_card_order_requests.sql`: owners order cards (quote, payment,
+  timeline), plus the `card-designs` storage folder for logos.
 
 ## 3. Deploy the invite function
 

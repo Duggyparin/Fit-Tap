@@ -37,7 +37,19 @@ export type LinkRequestStatus = 'pending' | 'done' | 'expired' | 'cancelled'
 // marked lost or disabled; it is never turned back on.
 export type LinkResult = 'linked' | 'already_linked' | 'other_gym' | 'blocked'
 
-export type CardBatchStatus = 'ordered' | 'printing' | 'shipped' | 'received'
+// A card order's life: requested -> quoted -> payment_sent -> paid ->
+// printing -> shipped -> received, or cancelled before payment.
+// 'ordered' is used by orders made before the owner could order.
+export type CardBatchStatus =
+  | 'requested'
+  | 'quoted'
+  | 'payment_sent'
+  | 'paid'
+  | 'ordered'
+  | 'printing'
+  | 'shipped'
+  | 'received'
+  | 'cancelled'
 
 // Everything the platform admin can do; each one is written to the audit log.
 export type AuditAction =
@@ -74,6 +86,10 @@ export type GymAuditAction =
   | 'staff_joined'
   | 'staff_disabled'
   | 'staff_enabled'
+  | 'cards_requested'
+  | 'card_order_cancelled'
+  | 'card_payment_sent'
+  | 'cards_received'
 
 // ---------- Tables ----------
 
@@ -243,9 +259,29 @@ export interface CardBatch {
   quantity: number
   chip_type: string
   design_url: string | null
-  price_centavos: number
+  price_centavos: number // 0 until FitTap sends a quote
   status: CardBatchStatus
   ordered_at: Timestamp
+  kind: 'plain' | 'branded'
+  notes: string
+  logo_path: string | null // file in the card-designs bucket
+  logo_url?: string | null // signed link to show it (LIVE)
+  requested_by: Uuid | null
+  quote_note: string
+  payment_method: PaymentMethod | null
+  payment_reference: string | null
+  payment_sent_at: Timestamp | null
+}
+
+// One step in a card order's timeline.
+export interface CardBatchEvent {
+  event_id: Uuid
+  batch_id: Uuid
+  gym_id: Uuid
+  status: CardBatchStatus
+  note: string
+  actor: Uuid | null
+  created_at: Timestamp
 }
 
 export interface Plan {

@@ -20,6 +20,7 @@ import type {
   AppUser,
   AuditEntry,
   CardBatch,
+  CardBatchEvent,
   Checkin,
   Gym,
   GymAuditEntry,
@@ -86,6 +87,7 @@ interface GymRow extends Gym {
 
 const PHOTOS = 'member-photos'
 const QR = 'payment-qr'
+const DESIGNS = 'card-designs'
 const LINK_SECONDS = 6 * 3600 // how long a signed link works
 const signedCache = new Map<string, { url: string; until: number }>()
 
@@ -129,7 +131,7 @@ export function qrPathOf(gymId: string, method: QrMethod): string | null {
 // Uploads a picture made by the website (a data: URL) as a new file in the
 // gym's folder and returns its path. Files are never overwritten.
 export async function uploadPicture(
-  bucket: 'member-photos' | 'payment-qr',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs',
   gymId: string,
   dataUrl: string,
 ): Promise<string> {
@@ -144,7 +146,10 @@ export async function uploadPicture(
 }
 
 // Best effort: a file left behind is removed later by the cleanup job.
-export async function removePicture(bucket: 'member-photos' | 'payment-qr', path: string | null) {
+export async function removePicture(
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs',
+  path: string | null,
+) {
   if (!path) return
   const { error } = await client().storage.from(bucket).remove([path])
   if (error) console.warn('FitTap: could not remove file', error.message)
@@ -174,6 +179,7 @@ export async function loadAll(): Promise<void> {
     staffInvites,
     notifications,
     renewalReminders,
+    cardBatchEvents,
   ] = await Promise.all([
     fetchAll<GymRow>('gym', 'created_at'),
     fetchAll<AppUser>('app_user', 'user_id'),
@@ -194,11 +200,13 @@ export async function loadAll(): Promise<void> {
     fetchAll<StaffInvite>('staff_invite', 'created_at'),
     loadNotifications(),
     fetchAll<RenewalReminder>('renewal_reminder', 'sent_at'),
+    fetchAll<CardBatchEvent>('card_batch_event', 'created_at'),
   ])
 
   await Promise.all([
     signLinks(PHOTOS, memberRows.map((m) => m.photo_url)),
     signLinks(QR, gymRows.flatMap((g) => [g.qr_gcash_path, g.qr_maya_path])),
+    signLinks(DESIGNS, cardBatches.map((b) => b.logo_path)),
   ])
 
   photoPaths.clear()
@@ -226,7 +234,8 @@ export async function loadAll(): Promise<void> {
     plans,
     scanners,
     members: memberRows.map((m) => ({ ...m, photo_url: linkFor(PHOTOS, m.photo_url) })),
-    cardBatches,
+    cardBatches: cardBatches.map((b) => ({ ...b, logo_url: linkFor(DESIGNS, b.logo_path) })),
+    cardBatchEvents,
     cards,
     memberships,
     payments,

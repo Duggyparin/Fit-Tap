@@ -1,3 +1,5 @@
+import { ScanLine } from 'lucide-react'
+import EmptyState from '../components/EmptyState'
 import ErrorNote from '../components/ErrorNote'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
@@ -22,6 +24,13 @@ export default function ScannersPage() {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <PageHeader title="Scanners" subtitle="The default scanner is used when linking cards" />
       <ErrorNote message={choose.error} />
+      {scanners.length === 0 && (
+        <EmptyState
+          icon={ScanLine}
+          title="No scanner yet"
+          text="FitTap sets up your scanner and it appears here once it is registered. Until then, check members in by hand from their profile."
+        />
+      )}
       <fieldset disabled={!isOwner || !online || choose.busy}>
         <legend className="sr-only">Default scanner</legend>
         <ul className="flex flex-col gap-3">
