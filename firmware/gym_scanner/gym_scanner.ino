@@ -20,6 +20,12 @@
 //
 // Before uploading: copy secrets.example.h to secrets.h and fill it in.
 // See firmware/README.md for the steps.
+//
+// Test mode for the Wokwi simulator (it has no NFC reader): add
+//   #define SIMULATED_READER
+// to secrets.h. Card IDs are then typed in the Serial Monitor (for example
+// 04A1B2C3D4E5F6 and Enter) instead of tapped. See firmware/wokwi/README.md.
+// Never use test mode on a real scanner.
 // =====================================================================
 
 #include <SPI.h>
@@ -162,7 +168,13 @@ int postJson(const JsonDocument &request, JsonDocument &reply) {
   if (WiFi.status() != WL_CONNECTED) return 0;
 
   WiFiClientSecure client;
+#ifdef TEST_SKIP_CERT_CHECK
+  // DIAGNOSIS ONLY (Wokwi): skips the certificate check to find out whether
+  // ca_roots.h is the problem. Never on a real scanner.
+  client.setInsecure();
+#else
   client.setCACert(CA_ROOTS);   // only trust the real server's certificate
+#endif
   HTTPClient http;
   http.setTimeout(HTTP_TIMEOUT_MS);
   if (!http.begin(client, CHECKIN_URL)) return 0;
@@ -178,6 +190,10 @@ int postJson(const JsonDocument &request, JsonDocument &reply) {
     // Negative codes are connection problems, e.g. a certificate that does
     // not match (check ca_roots.h) or no internet.
     Serial.printf("HTTPS failed: %s\n", http.errorToString(code).c_str());
+    // The exact reason from the secure connection (for example a certificate
+    // that does not match ca_roots.h).
+    char reason[120];
+    if (client.lastError(reason, sizeof(reason)) != 0) Serial.printf("TLS: %s\n", reason);
   }
   http.end();
   return code;
@@ -280,6 +296,42 @@ void handleResult(const CheckResult &r) {
   showIdle();
 }
 
+// ---------- Reading a card ----------
+
+#ifdef SIMULATED_READER
+// Test mode: a card ID typed in the Serial Monitor counts as a tap.
+bool readCard(String &id) {
+  if (!Serial.available()) {
+    delay(READ_TIMEOUT_MS);
+    return false;
+  }
+  String line = Serial.readStringUntil('\n');
+  line.trim();
+  line.replace(" ", "");
+  line.replace(":", "");
+  line.toUpperCase();
+  bool hex = line.length() == 8 || line.length() == 14 || line.length() == 20;
+  for (unsigned int i = 0; hex && i < line.length(); i++) hex = isxdigit(line[i]);
+  if (!hex) {
+    if (line.length() > 0) Serial.println("Not a card ID. Example: 04A1B2C3D4E5F6");
+    return false;
+  }
+  id = line;
+  return true;
+}
+#else
+// Waits briefly for a card on the PN532 and gives back its ID.
+bool readCard(String &id) {
+  uint8_t uid[7];
+  uint8_t uidLength;
+  if (!nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &uidLength, READ_TIMEOUT_MS)) {
+    return false;
+  }
+  id = uidToString(uid, uidLength);
+  return true;
+}
+#endif
+
 // ---------- Main program ----------
 
 void setup() {
@@ -292,6 +344,9 @@ void setup() {
   if (!displayOk) Serial.println("OLED not found (optional, continuing)");
   showText("Starting", String("FitTap ") + FIRMWARE_VERSION);
 
+#ifdef SIMULATED_READER
+  Serial.println("TEST MODE: no NFC reader. Type a card ID (8, 14 or 20 hex characters) and press Enter.");
+#else
   nfc.begin();
   uint32_t version = nfc.getFirmwareVersion();
   if (!version) {
@@ -302,6 +357,7 @@ void setup() {
   Serial.printf("Found PN5%02X, firmware %d.%d\n", (version >> 24) & 0xFF,
                 (version >> 16) & 0xFF, (version >> 8) & 0xFF);
   nfc.SAMConfig();
+#endif
 
   startWifi();
   wasOnline = WiFi.status() == WL_CONNECTED;
@@ -317,13 +373,8 @@ void loop() {
     sendHeartbeat();
   }
 
-  uint8_t uid[7];
-  uint8_t uidLength;
-  if (!nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &uidLength, READ_TIMEOUT_MS)) {
-    return;   // no card this time; loop() runs again immediately
-  }
-
-  String id = uidToString(uid, uidLength);
+  String id;
+  if (!readCard(id)) return;   // no card this time; loop() runs again immediately
   if (id == lastUid && millis() - lastTapMs < SAME_CARD_IGNORE_MS) return;
   lastUid = id;
   lastTapMs = millis();

@@ -1281,6 +1281,30 @@ export function useCardStock(): CardStock {
   }, [data])
 }
 
+export interface BatchCardRow {
+  card: NfcCard
+  memberName: string | null // who it is linked to (active cards)
+}
+
+// The cards registered for an order, by printed number.
+export function useBatchCards(batchId: string): BatchCardRow[] {
+  const all = useAll()
+  return useMemo(
+    () =>
+      all.cards
+        .filter((c) => c.batch_id === batchId)
+        .sort((a, b) => (a.card_number ?? a.card_uid).localeCompare(b.card_number ?? b.card_uid))
+        .map((card) => ({
+          card,
+          memberName:
+            card.member_id && card.status === 'active'
+              ? (all.members.find((m) => m.member_id === card.member_id)?.full_name ?? 'A member')
+              : null,
+        })),
+    [all.cards, all.members, batchId],
+  )
+}
+
 // A card order's timeline, oldest first.
 export function useBatchEvents(batchId: string): CardBatchEvent[] {
   const events = useAll().cardBatchEvents

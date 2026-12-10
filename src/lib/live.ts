@@ -45,6 +45,27 @@ import { LIVE, db as client } from './supabase'
 const PAGE = 1000 // Supabase returns at most 1,000 rows per request
 
 // Every row of a table the user may read, newest first.
+// Tables added by later migrations. If the website is updated before the
+// database (migration not pushed yet), these load as empty with a warning
+// instead of blocking the whole login. Core tables still stop loading.
+const OPTIONAL_TABLES = new Set([
+  'access_request',
+  'staff_invite',
+  'notification',
+  'renewal_reminder',
+  'card_batch_event',
+])
+
+function isMissingTable(error: { code?: string; message?: string }): boolean {
+  return error.code === 'PGRST205' || /could not find the table/i.test(error.message ?? '')
+}
+
+function warnMissing(table: string) {
+  console.warn(
+    `FitTap: the table "${table}" does not exist yet. Run "npx supabase db push --remote" to update the database.`,
+  )
+}
+
 async function fetchAll<T>(table: string, order: string, columns = '*'): Promise<T[]> {
   const rows: T[] = []
   for (let from = 0; ; from += PAGE) {
@@ -53,6 +74,10 @@ async function fetchAll<T>(table: string, order: string, columns = '*'): Promise
       .select(columns)
       .order(order, { ascending: false })
       .range(from, from + PAGE - 1)
+    if (error && OPTIONAL_TABLES.has(table) && isMissingTable(error)) {
+      warnMissing(table)
+      return []
+    }
     if (error) throw error
     rows.push(...(data as T[]))
     if (data.length < PAGE) return rows
@@ -260,6 +285,10 @@ async function loadNotifications(): Promise<AppNotification[]> {
     .select('*')
     .order('created_at', { ascending: false })
     .limit(50)
+  if (error && isMissingTable(error)) {
+    warnMissing('notification')
+    return []
+  }
   if (error) throw error
   return data as AppNotification[]
 }

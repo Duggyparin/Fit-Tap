@@ -35,6 +35,12 @@ What the screen says:
 | No internet | Offline · See front desk |
 | Anything unexpected | Denied / Error · See front desk |
 
+## Test it without hardware (Wokwi)
+
+See [wokwi/README.md](wokwi/README.md): the firmware runs in the Wokwi
+simulator with a typed-card test mode (`#define SIMULATED_READER` in
+`secrets.h`, simulator only).
+
 ## Put it on a scanner
 
 1. **Arduino IDE 2** (arduino.cc). In **Boards Manager**, install

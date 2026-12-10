@@ -1,7 +1,7 @@
 import { ImageIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { BatchCounts } from '../lib/batches'
-import { useBatchEvents } from '../lib/data'
+import { useBatchCards, useBatchEvents, type BatchCardRow } from '../lib/data'
 import { formatDate, formatPeso, formatTime } from '../lib/format'
 import { METHOD_LABEL } from '../lib/payments'
 import { BATCH_STATUS } from '../lib/status'
@@ -102,7 +102,51 @@ export default function BatchCard({
           ))}
         </dl>
       )}
+      {registered > 0 && <CardList batchId={batch.batch_id} count={registered} />}
       {children}
     </li>
+  )
+}
+
+const CARD_STATE: Record<string, string> = {
+  stock: 'In stock',
+  lost: 'Lost',
+  disabled: 'Disabled',
+}
+
+function cardState(row: BatchCardRow): string {
+  if (row.card.status === 'active') return `Linked · ${row.memberName ?? 'a member'}`
+  return CARD_STATE[row.card.status] ?? row.card.status
+}
+
+// The order's cards: printed number, chip ID (UID) and what each is used for.
+function CardList({ batchId, count }: { batchId: string; count: number }) {
+  const rows = useBatchCards(batchId)
+  return (
+    <details className="mt-3 border-t border-line pt-3">
+      <summary className="min-h-9 cursor-pointer text-sm font-semibold text-primary">
+        Show the {count === 1 ? 'card' : `${count} cards`}
+      </summary>
+      <div className="mt-2 max-h-80 overflow-auto rounded-lg border border-line">
+        <table className="w-full text-left text-sm">
+          <thead className="sticky top-0 bg-page text-ink-muted">
+            <tr>
+              <th className="px-3 py-2 font-semibold">Card number</th>
+              <th className="px-3 py-2 font-semibold">Chip ID (UID)</th>
+              <th className="px-3 py-2 font-semibold">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((row) => (
+              <tr key={row.card.card_id}>
+                <td className="px-3 py-2 font-medium">{row.card.card_number ?? '—'}</td>
+                <td className="px-3 py-2 font-mono text-xs break-all">{row.card.card_uid}</td>
+                <td className="px-3 py-2">{cardState(row)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   )
 }
