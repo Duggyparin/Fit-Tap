@@ -4,7 +4,7 @@
 // audit log in the same transaction; sample mode changes the mock data.
 
 import { useMemo } from 'react'
-import { ADMIN_ID, OWNER_ID } from '../mock'
+import { ADMIN_ID, OWNER_ID, STAFF_ID } from '../mock'
 import type {
   AccessRequest,
   AppUser,
@@ -48,8 +48,8 @@ import { useNow } from './useNow'
 
 // ---------- Development only: switch between roles ----------
 
-export function switchUser(role: 'owner' | 'platform_admin') {
-  const userId = role === 'owner' ? OWNER_ID : ADMIN_ID
+export function switchUser(role: 'owner' | 'staff' | 'platform_admin') {
+  const userId = role === 'owner' ? OWNER_ID : role === 'staff' ? STAFF_ID : ADMIN_ID
   rememberUser(userId)
   update({ currentUserId: userId, viewGymId: null })
 }

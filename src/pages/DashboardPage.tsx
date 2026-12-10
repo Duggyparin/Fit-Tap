@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import BarChart from '../components/BarChart'
 import CheckinItem from '../components/CheckinItem'
 import EmptyState from '../components/EmptyState'
+import GettingStarted from '../components/GettingStarted'
 import ExpiringList from '../components/ExpiringList'
 import Icon from '../components/Icon'
 import KpiCard from '../components/KpiCard'
@@ -45,6 +46,8 @@ export default function DashboardPage() {
         <h1 className="text-2xl font-bold text-navy">Dashboard</h1>
         <p className="text-sm text-ink-muted">{formatDate(todayInManila())}</p>
       </header>
+
+      <GettingStarted />
 
       <div className={`grid grid-cols-2 gap-2 lg:gap-4 ${isOwner ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
         <KpiCard label="Today’s check-ins" value={summary.membersIn} hint="Unique members" />

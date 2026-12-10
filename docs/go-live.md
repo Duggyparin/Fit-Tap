@@ -41,6 +41,9 @@ It lists the migrations not applied yet. Answer `Y`.
   they get in on their first Google sign-in, without your approval.
 - `20261210030000_notifications.sql`: the bell in the website, and a daily
   job at 8:00 AM Manila (`fittap-daily-notifications`).
+- `20261210040000_reminders_push_scanner_alerts.sql`: renewal reminders,
+  phone notifications (subscriptions), and a scanner-offline check every 10
+  minutes (`fittap-scanner-offline`).
 
 ## 3. Deploy the invite function
 
@@ -182,6 +185,51 @@ it prints.
 
 If something fails, the screen shows a short message; the details are in the
 browser's console (F12 > Console). Send me both.
+
+## 8. Phone notifications (pop-ups when FitTap is closed)
+
+Optional. The bell works without this; this adds a pop-up on phones.
+Keep every key below out of chats and out of Git.
+
+1. **Make the keys** (once), in PowerShell in the project folder:
+   ```
+   npx web-push generate-vapid-keys
+   ```
+   It prints a **Public Key** and a **Private Key**.
+2. **Make a webhook secret**: any long random text (40+ letters and digits),
+   for example from a password generator.
+3. **Give them to Supabase** (one line; put your own values in):
+   ```
+   npx supabase secrets set VAPID_PUBLIC_KEY=<public> VAPID_PRIVATE_KEY=<private> VAPID_SUBJECT=mailto:<your-email> PUSH_WEBHOOK_SECRET=<long-random-text>
+   ```
+4. **Deploy the sender**:
+   ```
+   npx supabase functions deploy send-push --no-verify-jwt
+   ```
+5. **Connect it to new notifications**: Supabase dashboard > **Database >
+   Webhooks > Create a new hook**:
+   - Name `send-push`, table `public.notification`, event **Insert**.
+   - Type **Supabase Edge Functions**, function **send-push**, method POST.
+   - HTTP header: add `x-push-secret` with the same long random text.
+   - Create.
+6. **Give the website the public key**: in `.env.local` and in **Vercel >
+   Project > Settings > Environment Variables**, add
+   `VITE_VAPID_PUBLIC_KEY` = the **public** key (never the private one).
+   Redeploy on Vercel (Deployments > ... > Redeploy) and restart
+   `npm run dev`.
+7. **Turn it on per device**: open FitTap, tap the bell, **Turn on for this
+   device**, and allow notifications.
+   - Android (Chrome): works in the browser.
+   - iPhone/iPad (iOS 16.4+): open FitTap in Safari, **Share > Add to Home
+     Screen**, open FitTap from that icon, then turn it on there.
+
+## 9. Scanner firmware 1.4.0
+
+See [firmware/README.md](../firmware/README.md): get a token from **Admin >
+Scanners > Register scanner**, put it in `secrets.h`, upload with Arduino
+IDE. The website should then show the scanner **Online** with firmware
+1.4.0. Scanner-offline alerts (bell) only start for scanners on 1.4.0 or
+newer.
 
 ## Switching back to sample data
 

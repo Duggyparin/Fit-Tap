@@ -7,6 +7,7 @@ import { sortMembers } from '../lib/members'
 import ButtonLink from './ButtonLink'
 import DaysLeftBadge from './DaysLeftBadge'
 import MemberPhoto from './MemberPhoto'
+import ReminderButton from './ReminderButton'
 
 // Members whose membership ends within EXPIRING_DAYS, soonest first.
 export default function ExpiringList() {
@@ -26,7 +27,7 @@ export default function ExpiringList() {
   return (
     <ul className="divide-y divide-line">
       {records.map((record) => (
-        <li key={record.member.member_id} className="flex items-center gap-3 p-4">
+        <li key={record.member.member_id} className="flex flex-wrap items-center gap-3 p-4">
           <MemberPhoto member={record.member} />
           <div className="min-w-0 flex-1">
             <Link
@@ -47,6 +48,9 @@ export default function ExpiringList() {
           >
             Renew
           </ButtonLink>
+          <div className="w-full pl-14">
+            <ReminderButton record={record} />
+          </div>
         </li>
       ))}
     </ul>

@@ -30,6 +30,7 @@ import type {
   NfcCard,
   Payment,
   Plan,
+  RenewalReminder,
   Scanner,
   StaffInvite,
   WalkIn,
@@ -172,6 +173,7 @@ export async function loadAll(): Promise<void> {
     accessRequests,
     staffInvites,
     notifications,
+    renewalReminders,
   ] = await Promise.all([
     fetchAll<GymRow>('gym', 'created_at'),
     fetchAll<AppUser>('app_user', 'user_id'),
@@ -191,6 +193,7 @@ export async function loadAll(): Promise<void> {
     fetchAll<AccessRequest>('access_request', 'requested_at'),
     fetchAll<StaffInvite>('staff_invite', 'created_at'),
     loadNotifications(),
+    fetchAll<RenewalReminder>('renewal_reminder', 'sent_at'),
   ])
 
   await Promise.all([
@@ -236,6 +239,7 @@ export async function loadAll(): Promise<void> {
     accessRequests,
     staffInvites,
     notifications,
+    renewalReminders,
   })
 }
 

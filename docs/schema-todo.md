@@ -88,30 +88,31 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] Bell in the top bar (and a slim header on phones) with unread count; clicking opens the page and marks it read. Migration `20261210030000_notifications.sql`.
 - [x] Right away: new access request (admins), approval (the person), staff joined (owners), gym suspended or active again (owners and staff).
 - [x] Daily 8:00 AM Manila (pg_cron): memberships ending within 7 days (owners and staff), FitTap payment due within 3 days (owners), gym overdue (admins). Read notifications older than 60 days are deleted.
-- [ ] Scanner offline alerts: after the firmware sends heartbeats (otherwise an idle scanner looks offline).
-- [ ] Phone push notifications (when the website is closed): later, once the website is online.
+- [x] Scanner offline alerts (written, not applied): every 10 minutes, scanners on firmware 1.4.0+ silent for 30 minutes notify the owner and admins, once per outage.
+- [x] Phone push notifications (written, not applied): service worker `public/sw.js`, app manifest and icons, the switch in the bell panel, `push_subscription` table, `send-push` Edge Function called by a database webhook. Setup: go-live.md step 8. Not yet tested on a phone.
 - [ ] Optional emails for the same events: only if an email service is set up (go-live.md step 6).
 
 ## Open: website
 
 - [ ] **Test everything on the real project** (go-live.md step 7).
-- [ ] Staff screens: hide income and reports, and load a member's latest payment with `member_latest_payment` (today staff see only today's payments in the history, because of Row Level Security).
+- [x] Staff screens: Reports, Settings and Staff are owner only (hidden from the menus; opening them shows "owner only"). On a member profile, staff see only the latest payment (`member_latest_payment`). The dashboard's monthly income was already owner only; the Walk-in page keeps today's total for the cash drawer.
 - [ ] Match the freeze rule in `memberAccess()` (`src/lib/membership.ts`): today it denies when *any* running membership is frozen; the server uses "a frozen membership that has started". Add freeze and unfreeze buttons (Wave 2).
 - [ ] Link card: show the new `blocked` result ("Card is lost or disabled"); link by card number now returns `not_found` for another gym's number (numbers are only unique within a gym).
 - [ ] Loading: every row is loaded after login. Fine for the first gyms; with years of check-ins, Reports should ask the database for one date range instead.
 - [ ] Live updates: polling (15 s, link mode 2 s) could become Supabase Realtime later.
 - [ ] The website bundle is about 600 KB (the Supabase library); split it later if phones load it slowly.
 
-## Open: firmware (not changed yet)
+## Firmware 1.4.0 (written, not yet tested on hardware)
 
-- [ ] Send a heartbeat every **2 minutes**: `POST {"type":"heartbeat","firmware":"1.4.0"}` with the `x-scanner-token` header, outside the card-reading path so taps are never delayed.
-- [ ] When the heartbeat reply has `"pending_link": true`, show "Tap card to link" (and the member's first name) until the next heartbeat or tap. Best effort: with a 2-minute heartbeat the message may appear late or not at all; linking still works by tapping within the 60 seconds.
-- [ ] Show "Membership frozen" for `reason: "frozen"`.
-- [ ] Show "Card is lost or disabled" for link-mode `reason: "blocked"`.
-- [ ] Never fall back to "Other gym's card" for an unexpected reason: show "See front desk" instead.
-- [ ] On HTTP 401 show "Scanner revoked / See front desk" (token wrong, rotated or revoked).
-- [ ] Raise the firmware version to 1.4.0.
-- [ ] Before a pilot: replace `setInsecure()` with `setCACert()`.
+- [x] Send a heartbeat every **2 minutes**: `POST {"type":"heartbeat","firmware":"1.4.0"}` with the `x-scanner-token` header, outside the card-reading path so taps are never delayed.
+- [x] When the heartbeat reply has `"pending_link": true`, show "Tap card to link" (and the member's first name) until the next heartbeat or tap. Best effort: with a 2-minute heartbeat the message may appear late or not at all; linking still works by tapping within the 60 seconds.
+- [x] Show "Membership frozen" for `reason: "frozen"`.
+- [x] Show "Card is lost or disabled" for link-mode `reason: "blocked"`.
+- [x] Never fall back to "Other gym's card" for an unexpected reason: show "See front desk" instead.
+- [x] On HTTP 401 show "Scanner revoked / See front desk" (token wrong, rotated or revoked).
+- [x] Raise the firmware version to 1.4.0.
+- [x] Replace `setInsecure()` with `setCACert()` (`ca_roots.h`: 11 public root certificates, so a change of certificate authority at Supabase does not break scanners).
+- [ ] Compile and test on a real scanner (Arduino IDE; see firmware/README.md).
 
 ## Heartbeat cost
 

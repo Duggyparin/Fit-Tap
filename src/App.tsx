@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router'
 import AuthGate from './components/AuthGate'
 import ProgressBar from './components/ProgressBar'
+import RequireOwner from './components/RequireOwner'
 import { RequireAdmin, RequireGym } from './components/RequireRole'
 import AdminShell from './layouts/AdminShell'
 import AppShell from './layouts/AppShell'
@@ -70,13 +71,17 @@ export default function App() {
               <Route path="members/:id/link-card" element={<LinkCardPage />} />
               <Route path="renew" element={<RenewPage />} />
               <Route path="walk-in" element={<WalkInPage />} />
-              <Route path="reports" element={<ReportsPage />} />
+
               <Route path="plans" element={<PlansPage />} />
               <Route path="scanners" element={<ScannersPage />} />
               <Route path="more" element={<MorePage />} />
               <Route path="card-orders" element={<CardOrdersPage />} />
-              <Route path="staff" element={<StaffPage />} />
-              <Route path="settings" element={<SettingsPage />} />
+              {/* Money, settings and staff accounts: the owner only. */}
+              <Route element={<RequireOwner />}>
+                <Route path="reports" element={<ReportsPage />} />
+                <Route path="staff" element={<StaffPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+              </Route>
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>

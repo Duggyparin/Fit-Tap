@@ -69,3 +69,11 @@ export function gymActiveTab(pathname: string): string | undefined {
 
 // The pages listed on the phone's More screen.
 export const MORE_ITEMS: NavItem[] = [reports, plans, scanners, cardOrders, staff, settings]
+
+// Pages only the gym owner sees (money, settings, staff accounts).
+export const OWNER_ONLY_PATHS = [reports.to, settings.to, staff.to]
+
+// A menu without the owner-only pages, for staff.
+export function forRole(items: NavItem[], isOwner: boolean): NavItem[] {
+  return isOwner ? items : items.filter((item) => !OWNER_ONLY_PATHS.includes(item.to))
+}

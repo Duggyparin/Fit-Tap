@@ -4,14 +4,14 @@ import { Outlet, useLocation } from 'react-router'
 import DevRoleSwitch from '../components/DevRoleSwitch'
 import FeedbackLink from '../components/FeedbackLink'
 import BottomNav from '../components/nav/BottomNav'
-import { gymActiveTab, SIDEBAR_ITEMS, TAB_ITEMS } from '../components/nav/navItems'
+import { forRole, gymActiveTab, SIDEBAR_ITEMS, TAB_ITEMS } from '../components/nav/navItems'
 import Sidebar from '../components/nav/Sidebar'
 import TopBar from '../components/nav/TopBar'
 import OfflineBanner from '../components/OfflineBanner'
 import Icon from '../components/Icon'
 import NotificationBell from '../components/NotificationBell'
 import ViewAsBanner from '../components/ViewAsBanner'
-import { useGym, useViewingGym } from '../lib/data'
+import { useGym, useIsOwner, useViewingGym } from '../lib/data'
 import { LIVE } from '../lib/supabase'
 
 // The frame around every signed-in page. Below lg: page + bottom tabs.
@@ -21,6 +21,7 @@ export default function AppShell() {
   const { pathname } = useLocation()
   const gym = useGym().data
   const viewing = useViewingGym()
+  const isOwner = useIsOwner()
   // A suspended gym can still look at everything but change nothing (the
   // database refuses its saves too); its scanners keep working.
   const suspended = !viewing && gym.status === 'suspended'
@@ -35,7 +36,7 @@ export default function AppShell() {
         title="FitTap"
         subtitle={gym.gym_name}
         icon={Nfc}
-        items={SIDEBAR_ITEMS}
+        items={forRole(SIDEBAR_ITEMS, isOwner)}
         home="/"
         extra={
           <FeedbackLink className="flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-sm font-medium text-card/70 hover:bg-card/10 hover:text-card" />

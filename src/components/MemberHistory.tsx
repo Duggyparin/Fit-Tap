@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { MemberDetail } from '../lib/data'
+import { useIsOwner, useLatestPayment, type MemberDetail } from '../lib/data'
 import { formatDate, formatPeso, formatTime, todayInManila } from '../lib/format'
 import { membershipState } from '../lib/membership'
 import { METHOD_LABEL } from '../lib/payments'
@@ -23,9 +23,34 @@ function Row({ title, detail, end }: { title: string; detail: string; end: React
   )
 }
 
+// Staff: only the newest payment, which answers "did I pay?" at the desk.
+function LatestPayment({ member }: { member: MemberDetail }) {
+  const { data: payment, isLoading } = useLatestPayment(member.member.member_id)
+  if (isLoading) return <p className="p-4 text-sm text-ink-muted">Loading the latest payment…</p>
+  if (!payment) return <p className="p-4 text-sm text-ink-muted">No payments yet.</p>
+  const plan =
+    member.memberships.find((m) => m.membership_id === payment.membership_id)?.planName ??
+    'Membership'
+  return (
+    <>
+      <ul>
+        <Row
+          title={`${plan} · ${METHOD_LABEL[payment.method]}`}
+          detail={`Latest payment, ${formatDate(payment.paid_at)}${payment.reference_no ? ` · ${payment.reference_no}` : ''}`}
+          end={<span className="font-semibold">{formatPeso(payment.amount_centavos)}</span>}
+        />
+      </ul>
+      <p className="border-t border-line p-4 text-sm text-ink-muted">
+        The full payment history is visible to the gym owner.
+      </p>
+    </>
+  )
+}
+
 // A member's memberships, payments and check-ins, newest first.
 export default function MemberHistory({ member }: { member: MemberDetail }) {
   const today = todayInManila()
+  const isOwner = useIsOwner()
 
   return (
     <Tabs
@@ -56,7 +81,9 @@ export default function MemberHistory({ member }: { member: MemberDetail }) {
         },
         {
           label: 'Payments',
-          content: (
+          content: !isOwner ? (
+            <LatestPayment member={member} />
+          ) : (
             <List
               empty="No payments yet."
               rows={member.payments.map((p) => (

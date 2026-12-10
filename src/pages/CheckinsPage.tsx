@@ -4,6 +4,7 @@ import Button from '../components/Button'
 import CheckinHistoryTable from '../components/CheckinHistoryTable'
 import CheckinItem from '../components/CheckinItem'
 import EmptyState from '../components/EmptyState'
+import GettingStarted from '../components/GettingStarted'
 import FilterChips from '../components/FilterChips'
 import KpiCard from '../components/KpiCard'
 import ManualCheckinDialog from '../components/ManualCheckinDialog'
@@ -54,6 +55,10 @@ export default function CheckinsPage() {
           </Button>
         </div>
       </header>
+
+      <div className="lg:hidden">
+        <GettingStarted />
+      </div>
 
       <div className="grid grid-cols-3 gap-2 lg:gap-4">
         <KpiCard

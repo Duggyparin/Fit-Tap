@@ -132,6 +132,13 @@ One line per decision, grouped by part.
 - "Send feedback" is in the sidebar and on More, for gym users only.
 - Placeholder prices: setup fee ₱1,500, annual discount 10% (0 to 50 allowed). Changing the billing cycle keeps the due date; the setup fee changes neither due date nor trial status.
 
+## Scanner, reminders, checklist, phone notifications (2026-12-10)
+- Firmware 1.4.0: heartbeat every 2 minutes (a tap also counts), clear messages for every answer, "See front desk" for anything unexpected, HTTPS checked against several public root certificates instead of setInsecure().
+- Scanner-offline alerts only for scanners on 1.4.0+, once per outage, after 30 minutes of silence.
+- Renewal reminders open the phone's SMS app (the gym's own load); FitTap records who sent one and when, and the button then says "Remind again". On a computer, "Copy text".
+- "Getting started" shows for owners only, ticks itself off, and can be hidden per device.
+- Phone notifications are opt-in per device (bell panel). The server sends a push for every new bell notification through a database webhook with a shared secret; dead subscriptions are removed.
+
 ## Notifications (2026-12-10)
 - In-app only (the bell); no email needed while everyone logs in with Google and the admin approves owners. Notifications are made by the database (triggers and a daily job), so they cannot be skipped by the website, and each person reads only their own.
 

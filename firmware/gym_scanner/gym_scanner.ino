@@ -1,16 +1,25 @@
 // =====================================================================
-// Gym NFC Scanner - firmware v1.3 (online-only)
+// FitTap Gym NFC Scanner - firmware 1.4.0 (online-only)
 // ESP32 + PN532 (SPI) + optional SSD1306 OLED + LEDs + buzzer
 //
-// What it does: reads an NFC card, asks the check-in server whether the
+// What it does: reads an NFC card, asks the FitTap server whether the
 // member may enter (or whether a card is being linked), then shows the
 // result with lights, beeps and text.
+//
+// New in 1.4.0:
+// - A heartbeat every 2 minutes, so the website knows the scanner is on
+//   even when nobody taps. Its reply also says when staff are waiting to
+//   link a card; the screen then shows "Link card" and the member's name.
+// - Clear messages for every answer: membership frozen, card lost or
+//   disabled, card in use, other gym's card, scanner revoked.
+// - A secure connection: the server's certificate is checked against the
+//   root certificates in ca_roots.h (no more setInsecure()).
 //
 // Online-only: if the internet is down, the scanner shows "Offline" and
 // staff check members in manually. Offline mode is a later stage.
 //
 // Before uploading: copy secrets.example.h to secrets.h and fill it in.
-// Not yet tested on real hardware: expect small fixes.
+// See firmware/README.md for the steps.
 // =====================================================================
 
 #include <SPI.h>
@@ -23,6 +32,9 @@
 #include <Adafruit_SSD1306.h>
 #include <ArduinoJson.h>
 #include "secrets.h"   // WIFI_SSID, WIFI_PASS, CHECKIN_URL, SCANNER_TOKEN
+#include "ca_roots.h"  // CA_ROOTS: public root certificates
+
+const char *FIRMWARE_VERSION = "1.4.0";
 
 // ---------- Pins ----------
 #define PN532_SS 5          // PN532 chip select (SCK 18, MISO 19, MOSI 23)
@@ -32,10 +44,12 @@ const int BUZZER    = 27;
 // OLED uses the default I2C pins: SDA 21, SCL 22
 
 // ---------- Settings ----------
-const unsigned long SAME_CARD_IGNORE_MS = 3000;   // ignore the same card for 3 s
-const unsigned long WIFI_RETRY_MS       = 10000;  // try to reconnect every 10 s
-const uint16_t      READ_TIMEOUT_MS     = 200;    // how long to wait for a card
-const uint16_t      HTTP_TIMEOUT_MS     = 2500;   // how long to wait for the server
+const unsigned long SAME_CARD_IGNORE_MS = 3000;    // ignore the same card for 3 s
+const unsigned long WIFI_RETRY_MS       = 10000;   // try to reconnect every 10 s
+const unsigned long HEARTBEAT_MS        = 120000;  // "still here" every 2 minutes
+const unsigned long QUIET_AFTER_TAP_MS  = 3000;    // no heartbeat right after a tap
+const uint16_t      READ_TIMEOUT_MS     = 200;     // how long to wait for a card
+const uint16_t      HTTP_TIMEOUT_MS     = 4000;    // how long to wait for the server
 
 // ---------- Devices ----------
 Adafruit_PN532   nfc(PN532_SS);
@@ -43,12 +57,17 @@ Adafruit_SSD1306 display(128, 64, &Wire, -1);
 bool displayOk = false;
 
 // ---------- State ----------
-String        lastUid       = "";
-unsigned long lastTapMs     = 0;
-unsigned long lastWifiTryMs = 0;
-bool          wasOnline     = false;   // to refresh the idle screen on change
+String        lastUid         = "";
+unsigned long lastTapMs       = 0;
+unsigned long lastWifiTryMs   = 0;
+unsigned long lastHeartbeatMs = 0;
+bool          heartbeatSent   = false;  // the first one goes out right after start
+bool          wasOnline       = false;  // to refresh the idle screen on change
+bool          revoked         = false;  // the server refused our token (HTTP 401)
+bool          linkWaiting     = false;  // staff are waiting for a card to link
+String        linkName        = "";     // first name of that member
 
-// The server's answer, filled in by checkOnline()
+// The server's answer to a card tap
 struct CheckResult {
   bool   answered = false;   // false = no usable reply (offline or error)
   int    httpCode = 0;       // HTTP status code, for error messages
@@ -56,8 +75,8 @@ struct CheckResult {
   bool   allowed  = false;   // check-in result
   bool   linked   = false;   // link mode result
   String name;               // member's first name
-  String reason;             // ok, expired, unknown, disabled,
-                             // already_linked or other_gym
+  String reason;             // check-in: ok, expired, frozen, unknown, disabled
+                             // link: ok, already_linked, other_gym, blocked
   int    daysLeft = 0;
 };
 
@@ -74,7 +93,8 @@ String uidToString(const uint8_t *uid, uint8_t len) {
   return s;
 }
 
-// Two lines of text on the OLED (does nothing if there is no OLED)
+// Two lines of text on the OLED (does nothing if there is no OLED).
+// Line 1 is large (about 10 characters), line 2 small (about 21).
 void showText(const String &line1, const String &line2) {
   if (!displayOk) return;
   display.clearDisplay();
@@ -88,9 +108,12 @@ void showText(const String &line1, const String &line2) {
   display.display();
 }
 
+// What the screen shows between taps.
 void showIdle() {
-  showText("Ready", WiFi.status() == WL_CONNECTED ? "Tap your card"
-                                                  : "Offline - see desk");
+  if (revoked)                         showText("Stopped", "Scanner revoked");
+  else if (WiFi.status() != WL_CONNECTED) showText("Offline", "See front desk");
+  else if (linkWaiting)                showText("Link card", "Tap card for " + linkName);
+  else                                 showText("Ready", "Tap your card");
 }
 
 // Green + one beep, or red + two beeps
@@ -131,67 +154,127 @@ void keepWifiAlive() {
   WiFi.reconnect();
 }
 
-// ---------- Server call ----------
+// ---------- Talking to the server ----------
 
-// Send the card ID to the check-in server and read its answer
-CheckResult checkOnline(const String &uid) {
-  CheckResult r;
-  if (WiFi.status() != WL_CONNECTED) return r;
+// POSTs a JSON body to the FitTap server over a checked HTTPS connection
+// and reads the JSON reply. Returns the HTTP status (0 = no connection).
+int postJson(const JsonDocument &request, JsonDocument &reply) {
+  if (WiFi.status() != WL_CONNECTED) return 0;
 
   WiFiClientSecure client;
-  client.setInsecure();   // PROTOTYPE ONLY: replace with setCACert() before a pilot
+  client.setCACert(CA_ROOTS);   // only trust the real server's certificate
   HTTPClient http;
   http.setTimeout(HTTP_TIMEOUT_MS);
-  if (!http.begin(client, CHECKIN_URL)) return r;
+  if (!http.begin(client, CHECKIN_URL)) return 0;
   http.addHeader("Content-Type", "application/json");
   http.addHeader("x-scanner-token", SCANNER_TOKEN);
 
-  JsonDocument req;
-  req["uid"] = uid;
   String body;
-  serializeJson(req, body);
-
-  r.httpCode = http.POST(body);
-  if (r.httpCode == 200) {
-    JsonDocument res;
-    if (!deserializeJson(res, http.getString())) {
-      r.answered = true;
-      r.mode     = String(res["mode"] | "checkin");
-      r.allowed  = res["allowed"] | false;
-      r.linked   = res["linked"] | false;
-      r.name     = String(res["name"] | "");
-      r.reason   = String(res["reason"] | "");
-      r.daysLeft = res["days_left"] | 0;
-    }
+  serializeJson(request, body);
+  int code = http.POST(body);
+  if (code > 0) {
+    if (deserializeJson(reply, http.getString())) reply.clear();
   } else {
-    Serial.printf("HTTP error %d\n", r.httpCode);
+    // Negative codes are connection problems, e.g. a certificate that does
+    // not match (check ca_roots.h) or no internet.
+    Serial.printf("HTTPS failed: %s\n", http.errorToString(code).c_str());
   }
   http.end();
+  return code;
+}
+
+// Tells the server "still here" and asks whether a card should be linked.
+void sendHeartbeat() {
+  lastHeartbeatMs = millis();
+  heartbeatSent = true;
+
+  JsonDocument request;
+  request["type"] = "heartbeat";
+  request["firmware"] = FIRMWARE_VERSION;
+  JsonDocument reply;
+  int code = postJson(request, reply);
+
+  bool wasRevoked = revoked;
+  bool wasWaiting = linkWaiting;
+  String oldName = linkName;
+  if (code == 200) {
+    revoked = false;
+    linkWaiting = reply["pending_link"] | false;
+    linkName = String(reply["name"] | "");
+  } else if (code == 401) {
+    revoked = true;               // token wrong, rotated or revoked
+    linkWaiting = false;
+  } else {
+    Serial.printf("Heartbeat: no answer (%d)\n", code);   // try again later
+  }
+  if (revoked != wasRevoked || linkWaiting != wasWaiting || linkName != oldName) showIdle();
+}
+
+// Sends the card ID and reads the server's decision.
+CheckResult checkOnline(const String &uid) {
+  CheckResult r;
+  JsonDocument request;
+  request["type"] = "tap";
+  request["uid"] = uid;
+  JsonDocument reply;
+  r.httpCode = postJson(request, reply);
+
+  if (r.httpCode == 200) {
+    r.answered = true;
+    r.mode     = String(reply["mode"] | "checkin");
+    r.allowed  = reply["allowed"] | false;
+    r.linked   = reply["linked"] | false;
+    r.name     = String(reply["name"] | "");
+    r.reason   = String(reply["reason"] | "");
+    r.daysLeft = reply["days_left"] | 0;
+  } else if (r.httpCode > 0) {
+    Serial.printf("Server answered %d\n", r.httpCode);
+  }
   return r;
 }
 
 // ---------- Show the result ----------
 
+// Why a card could not be linked.
+String linkProblem(const String &reason) {
+  if (reason == "already_linked") return "Card already in use";
+  if (reason == "other_gym")      return "Other gym's card";
+  if (reason == "blocked")        return "Card lost/disabled";
+  return "See front desk";          // anything unexpected
+}
+
+// Why a member may not enter.
+String denyReason(const String &reason) {
+  if (reason == "expired")  return "Membership expired";
+  if (reason == "frozen")   return "Membership frozen";
+  if (reason == "disabled") return "Card lost/disabled";
+  if (reason == "unknown")  return "Unknown card";
+  return "See front desk";          // anything unexpected
+}
+
 void handleResult(const CheckResult &r) {
   if (!r.answered) {
-    if (r.httpCode == 401) showText("Error", "Scanner not authorized");
-    else                   showText("Offline", "See front desk");
+    if (r.httpCode == 401) {
+      revoked = true;
+      showText("Stopped", "Scanner revoked");
+    } else if (r.httpCode > 0) {
+      showText("Error", "See front desk");
+    } else {
+      showText("Offline", "See front desk");
+    }
     signal(false);
   } else if (r.mode == "link") {
-    String why = r.reason == "already_linked" ? "Card already in use"
-                                              : "Other gym's card";
-    showText(r.linked ? "Card linked" : "Not linked", r.linked ? r.name : why);
+    linkWaiting = false;            // the request was used (or refused)
+    showText(r.linked ? "Linked" : "Not linked", r.linked ? r.name : linkProblem(r.reason));
     signal(r.linked);
   } else if (r.allowed) {
     String left = r.daysLeft == 0 ? "Last day today"
+                : r.daysLeft == 1 ? "1 day left"
                                   : String(r.daysLeft) + " days left";
     showText("Hi " + r.name, left);
     signal(true);
   } else {
-    String why = r.reason == "expired"  ? "Membership expired"
-               : r.reason == "disabled" ? "Card disabled"
-                                        : "Unknown card";
-    showText("Denied", why);
+    showText("Denied", denyReason(r.reason));
     signal(false);
   }
   showIdle();
@@ -207,7 +290,7 @@ void setup() {
 
   displayOk = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   if (!displayOk) Serial.println("OLED not found (optional, continuing)");
-  showText("Starting", "");
+  showText("Starting", String("FitTap ") + FIRMWARE_VERSION);
 
   nfc.begin();
   uint32_t version = nfc.getFirmwareVersion();
@@ -228,6 +311,12 @@ void setup() {
 void loop() {
   keepWifiAlive();
 
+  // Heartbeat: right after start, then every 2 minutes, never mid-tap.
+  bool due = !heartbeatSent || millis() - lastHeartbeatMs >= HEARTBEAT_MS;
+  if (due && millis() - lastTapMs >= QUIET_AFTER_TAP_MS && WiFi.status() == WL_CONNECTED) {
+    sendHeartbeat();
+  }
+
   uint8_t uid[7];
   uint8_t uidLength;
   if (!nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &uidLength, READ_TIMEOUT_MS)) {
@@ -241,5 +330,9 @@ void loop() {
 
   Serial.println("Card: " + id);
   showText("Checking...", "");
-  handleResult(checkOnline(id));
+  CheckResult result = checkOnline(id);
+  // A tap also tells the server the scanner is on, so the next heartbeat
+  // can wait another 2 minutes.
+  if (result.answered) lastHeartbeatMs = millis();
+  handleResult(result);
 }

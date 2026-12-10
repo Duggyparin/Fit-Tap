@@ -45,6 +45,7 @@ const MESSAGES: Record<string, string> = {
   invite_not_found: 'This invite was already used or removed. Reload the page.',
   staff_not_found: 'This staff member was not found. Reload the page.',
   bad_role: 'Choose owner or staff.',
+  bad_subscription: 'This browser could not set up notifications. Try again.',
   invite_service_missing:
     'The invite service is not set up yet. Deploy the invite-owner function (see docs/go-live.md).',
   invite_failed:

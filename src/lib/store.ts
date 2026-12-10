@@ -7,7 +7,13 @@
 
 import { useSyncExternalStore } from 'react'
 import * as mock from '../mock'
-import type { AccessRequest, AppNotification, GymAuditEntry, StaffInvite } from '../types'
+import type {
+  AccessRequest,
+  AppNotification,
+  GymAuditEntry,
+  RenewalReminder,
+  StaffInvite,
+} from '../types'
 import { mockId } from '../mock/helpers'
 import { anonymizeMembers } from './anonymize'
 import { WALK_IN_DEFAULT_CENTAVOS } from './constants'
@@ -106,6 +112,7 @@ const sampleDb = {
   staffInvites: [] as StaffInvite[],
   // The signed-in person's own notifications, newest first.
   notifications: sampleNotifications(),
+  renewalReminders: [] as RenewalReminder[],
 }
 
 export type Db = typeof sampleDb
@@ -136,6 +143,7 @@ export const EMPTY_DB: Db = {
   accessRequests: [],
   staffInvites: [],
   notifications: [],
+  renewalReminders: [],
 }
 
 // Removes the personal details of members whose retention period has passed.

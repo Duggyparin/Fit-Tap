@@ -152,6 +152,17 @@ export interface AppNotification {
   read_at: Timestamp | null
 }
 
+// A renewal reminder sent from a staff member's phone (recorded, so it is
+// not sent twice).
+export interface RenewalReminder {
+  reminder_id: Uuid
+  gym_id: Uuid
+  member_id: Uuid
+  membership_end: DateString | null
+  sent_by: Uuid | null
+  sent_at: Timestamp
+}
+
 // A staff member the owner added. They get their account the first time
 // they sign in with Google using this email.
 export interface StaffInvite {

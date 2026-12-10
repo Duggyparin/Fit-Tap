@@ -5,6 +5,7 @@ import { markNotificationsRead, useNotifications } from '../lib/data'
 import { formatAgo } from '../lib/format'
 import type { AppNotification } from '../types'
 import Icon from './Icon'
+import PushToggle from './PushToggle'
 
 // The bell in the top bar: unread count, and the newest notifications.
 // tone 'dark' is for the navy admin header.
@@ -116,6 +117,7 @@ export default function NotificationBell({ tone = 'light' }: { tone?: 'light' | 
               ))}
             </ul>
           )}
+          <PushToggle />
         </div>
       )}
     </div>

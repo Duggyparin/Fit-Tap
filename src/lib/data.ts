@@ -3,7 +3,7 @@
 // calls a database function (src/lib/live.ts) and throws if it is refused; in
 // sample mode they change the mock data in memory.
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import * as mock from '../mock'
 import { randomCheckin } from '../mock/simulate'
 import type {
@@ -21,6 +21,7 @@ import type {
   PaymentMethod,
   Plan,
   AppNotification,
+  RenewalReminder,
   Scanner,
   StaffInvite,
   WalkIn,
@@ -104,6 +105,7 @@ function scoped(all: Db) {
     cardBatches: mine(all.cardBatches),
     gymAuditLog: mine(all.gymAuditLog),
     staffInvites: mine(all.staffInvites),
+    renewalReminders: mine(all.renewalReminders),
   }
 }
 
@@ -153,6 +155,127 @@ export function useIsOwner(): boolean {
   const all = useAll()
   const role = all.appUsers.find((u) => u.user_id === all.currentUserId)?.role
   return role === 'owner' || all.viewGymId !== null
+}
+
+// ---------- Getting started (new owners) ----------
+
+export interface StartStep {
+  key: string
+  label: string
+  hint: string
+  done: boolean
+  to: string // where to do it
+  optional?: boolean
+}
+
+// What a new gym still has to set up. Each step ticks itself off.
+export function useGettingStarted(): StartStep[] {
+  const data = useDb()
+  return useMemo(() => {
+    const gymId = data.gym.gym_id
+    const records = recordsOf(data)
+    return [
+      {
+        key: 'plan',
+        label: 'Add a membership plan',
+        hint: 'For example Monthly, 30 days.',
+        done: data.plans.some((p) => p.is_active),
+        to: '/plans',
+      },
+      {
+        key: 'settings',
+        label: 'Check your gym settings',
+        hint: 'Gym name, walk-in price and who members contact about their data.',
+        done: data.settings.privacyContact !== null,
+        to: '/settings',
+      },
+      {
+        key: 'qr',
+        label: 'Add your GCash or Maya QR code',
+        hint: 'Members scan it to pay. Optional.',
+        done: data.settings.qrCodes.gcash !== null || data.settings.qrCodes.maya !== null,
+        to: '/settings',
+        optional: true,
+      },
+      {
+        key: 'scanner',
+        label: 'Connect your scanner',
+        hint: 'FitTap sets it up with you; it shows here once it is online.',
+        done: data.scanners.some((s) => s.gym_id === gymId && s.last_seen_at !== null),
+        to: '/scanners',
+      },
+      {
+        key: 'member',
+        label: 'Register your first member',
+        hint: 'Take their photo and choose a plan.',
+        done: records.length > 0,
+        to: '/members/new',
+      },
+      {
+        key: 'card',
+        label: 'Link a card to a member',
+        hint: 'Open the member, then Link card.',
+        done: records.some((r) => r.card !== null),
+        to: '/members',
+      },
+      {
+        key: 'checkin',
+        label: 'First check-in',
+        hint: 'A member taps their card on the scanner.',
+        done: data.checkins.some((c) => c.result === 'allowed'),
+        to: '/checkins',
+      },
+    ]
+  }, [data])
+}
+
+// ---------- Renewal reminders ----------
+
+export interface ReminderInfo {
+  reminder: RenewalReminder
+  senderName: string
+  forThisEnd: boolean // sent about the membership end date shown now
+}
+
+// The newest reminder sent to a member, if any.
+export function useLastReminder(memberId: string, endDate: string | null): ReminderInfo | null {
+  const data = useDb()
+  const all = useAll()
+  const reminder = data.renewalReminders
+    .filter((r) => r.member_id === memberId)
+    .sort((a, b) => b.sent_at.localeCompare(a.sent_at))[0]
+  if (!reminder) return null
+  return {
+    reminder,
+    senderName:
+      all.appUsers.find((u) => u.user_id === reminder.sent_by)?.display_name ?? 'Someone',
+    forThisEnd: reminder.membership_end === endDate,
+  }
+}
+
+// Records that a reminder was just sent (the SMS app does the sending).
+export async function recordReminder(memberId: string) {
+  if (LIVE) {
+    await save('record_reminder', { p_member_id: memberId })
+    return
+  }
+  const own = db.memberships.filter(
+    (m) => m.member_id === memberId && (m.status === 'active' || m.status === 'frozen'),
+  )
+  const end = own.map((m) => m.end_date).sort().at(-1) ?? null
+  update({
+    renewalReminders: [
+      ...db.renewalReminders,
+      {
+        reminder_id: newId(),
+        gym_id: activeGymId(db),
+        member_id: memberId,
+        membership_end: end,
+        sent_by: currentUserId(),
+        sent_at: new Date().toISOString(),
+      },
+    ],
+  })
 }
 
 // ---------- Notifications (the bell) ----------
@@ -289,6 +412,39 @@ export function useMember(id: string | undefined): Query<MemberDetail | null> {
     }
   }, [data, id])
   return { data: detail, isLoading: false }
+}
+
+// A member's newest payment. Staff see only this one: the database lets them
+// read today's payments, plus this through member_latest_payment().
+export function useLatestPayment(memberId: string): Query<Payment | null> {
+  const all = useAll()
+  const [fetched, setFetched] = useState<{ memberId: string; payment: Payment | null } | null>(null)
+
+  useEffect(() => {
+    if (!LIVE) return
+    let active = true
+    call<Payment | null>('member_latest_payment', { p_member_id: memberId })
+      .then((payment) => {
+        // No payment comes back as a row of empty fields.
+        if (active) setFetched({ memberId, payment: payment?.payment_id ? payment : null })
+      })
+      .catch((problem) => console.warn('FitTap: could not load the latest payment', problem))
+    return () => {
+      active = false
+    }
+  }, [memberId, all.payments])
+
+  if (!LIVE) {
+    const own = new Set(
+      all.memberships.filter((m) => m.member_id === memberId).map((m) => m.membership_id),
+    )
+    const newest = all.payments
+      .filter((p) => own.has(p.membership_id))
+      .sort((a, b) => b.paid_at.localeCompare(a.paid_at))[0]
+    return { data: newest ?? null, isLoading: false }
+  }
+  const ready = fetched?.memberId === memberId
+  return { data: ready ? fetched.payment : null, isLoading: !ready }
 }
 
 // ---------- Plans, memberships and payments ----------

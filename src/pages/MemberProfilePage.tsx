@@ -10,6 +10,7 @@ import Icon from '../components/Icon'
 import ManualCheckinDialog from '../components/ManualCheckinDialog'
 import MemberHistory from '../components/MemberHistory'
 import MemberPhoto from '../components/MemberPhoto'
+import ReminderButton from '../components/ReminderButton'
 import StatusBadge, { MembershipBadge } from '../components/StatusBadge'
 import { anonymizeMember, useIsOwner, useMember } from '../lib/data'
 import { formatDate } from '../lib/format'
@@ -116,6 +117,10 @@ export default function MemberProfilePage() {
                 >
                   {card ? 'Replace card' : 'Link card'}
                 </ButtonLink>
+                {/* Reminders make sense when the end is near or has passed. */}
+                {(record.status === 'expiring' || record.status === 'expired') && (
+                  <ReminderButton record={record} />
+                )}
               </div>
               {isOwner && (
                 <div className="border-t border-line pt-3">

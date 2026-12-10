@@ -3,7 +3,7 @@ import { switchUser } from '../lib/adminData'
 import { useCurrentUser } from '../lib/data'
 import SupabaseStatus from './SupabaseStatus'
 
-// Development only: test the app as a gym owner or as the platform admin.
+// Development only: test the app as a gym owner, staff, or the platform admin.
 // Render it only behind import.meta.env.DEV.
 export default function DevRoleSwitch() {
   const role = useCurrentUser().data.role
@@ -15,6 +15,7 @@ export default function DevRoleSwitch() {
       {(
         [
           ['owner', 'Gym owner', '/'],
+          ['staff', 'Staff', '/'],
           ['platform_admin', 'Platform admin', '/admin'],
         ] as const
       ).map(([value, label, home]) => (
