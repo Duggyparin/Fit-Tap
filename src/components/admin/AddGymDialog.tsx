@@ -2,10 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { addGym, emailTaken } from '../../lib/adminData'
 import { discountError, type Billing } from '../../lib/billing'
+import { messageFor } from '../../lib/errors'
 import { parsePesos } from '../../lib/payments'
 import { DEFAULT_ANNUAL_DISCOUNT, DEFAULT_SETUP_FEE_CENTAVOS } from '../../lib/platform'
+import { LIVE } from '../../lib/supabase'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 import Button from '../Button'
+import ErrorNote from '../ErrorNote'
 import Field from '../Field'
 import Modal from '../Modal'
 import BillingFields from './BillingFields'
@@ -24,6 +28,9 @@ export default function AddGymDialog({ onClose }: { onClose: () => void }) {
   const [ownerName, setOwnerName] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
   const [tried, setTried] = useState(false)
+  const action = useAction()
+  // The gym was saved but its owner's invite failed: say so, then open it.
+  const [saved, setSaved] = useState<{ gymId: string; problem: string } | null>(null)
 
   const feeCentavos = parsePesos(fee)
   const setupCentavos = parsePesos(setupFee)
@@ -46,18 +53,35 @@ export default function AddGymDialog({ onClose }: { onClose: () => void }) {
     event.preventDefault()
     if (!online) return
     if (Object.values(errors).some(Boolean)) return setTried(true)
-    const id = addGym({
-      name,
-      city,
-      feeCentavos: feeCentavos!,
-      setupFeeCentavos: setupCentavos!,
-      billingCycle: billing.cycle,
-      discountPercent:
-        billing.cycle === 'annual' ? Number(billing.discount) : DEFAULT_ANNUAL_DISCOUNT,
-      ownerName,
-      ownerEmail,
+    void action.run(async () => {
+      const { gymId, inviteProblem } = await addGym({
+        name,
+        city,
+        feeCentavos: feeCentavos!,
+        setupFeeCentavos: setupCentavos!,
+        billingCycle: billing.cycle,
+        discountPercent:
+          billing.cycle === 'annual' ? Number(billing.discount) : DEFAULT_ANNUAL_DISCOUNT,
+        ownerName,
+        ownerEmail,
+      })
+      if (inviteProblem) setSaved({ gymId, problem: messageFor(inviteProblem) })
+      else navigate(`/admin/gyms/${gymId}`)
     })
-    navigate(`/admin/gyms/${id}`)
+  }
+
+  if (saved) {
+    return (
+      <Modal title="Gym added" onClose={() => navigate(`/admin/gyms/${saved.gymId}`)}>
+        <div className="flex flex-col gap-4">
+          <p>
+            {name.trim()} was added, but the owner invite was not sent: {saved.problem} You can
+            invite the owner again from the Owners page.
+          </p>
+          <Button onClick={() => navigate(`/admin/gyms/${saved.gymId}`)}>Open the gym</Button>
+        </div>
+      </Modal>
+    )
   }
 
   return (
@@ -71,10 +95,17 @@ export default function AddGymDialog({ onClose }: { onClose: () => void }) {
         <Field label="Owner name" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} error={show(errors.ownerName)} />
         <Field label="Owner email" type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} error={show(errors.ownerEmail)} />
         <p className="text-sm text-ink-muted">
-          The gym starts on trial and the owner gets an invite (not really sent in this demo).
+          {LIVE
+            ? 'The gym starts on trial. The owner gets an invite email, then logs in with Google using that same address.'
+            : 'The gym starts on trial and the owner gets an invite (not really sent in this demo).'}
         </p>
-        <Button type="submit" disabled={!online}>
-          Add gym and invite owner
+        <ErrorNote message={action.error} />
+        <Button
+          type="submit"
+          loading={action.busy}
+          disabled={!online || action.busy}
+        >
+          {action.busy ? 'Saving…' : 'Add gym and invite owner'}
         </Button>
         <Button variant="secondary" onClick={onClose}>
           Cancel

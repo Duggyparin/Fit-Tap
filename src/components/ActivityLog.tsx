@@ -8,6 +8,13 @@ const ACTION: Record<GymAuditAction, string> = {
   qr_changed: 'QR code changed',
   qr_removed: 'QR code removed',
   member_anonymized: 'Member anonymized',
+  membership_frozen: 'Membership frozen',
+  membership_unfrozen: 'Membership unfrozen',
+  staff_invited: 'Staff added',
+  staff_invite_cancelled: 'Staff invite removed',
+  staff_joined: 'Staff signed in for the first time',
+  staff_disabled: 'Staff turned off',
+  staff_enabled: 'Staff turned on',
 }
 
 // What the owner, staff or the system changed in this gym, newest first.

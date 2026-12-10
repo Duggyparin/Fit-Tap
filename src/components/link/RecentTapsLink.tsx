@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { linkCardByUid, useRecentUnknownTaps } from '../../lib/data'
 import { RECENT_TAPS_HOURS } from '../../lib/constants'
 import { formatAgo, formatTime } from '../../lib/format'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 import Button from '../Button'
 import EmptyState from '../EmptyState'
@@ -17,12 +18,16 @@ export default function RecentTapsLink({
 }) {
   const online = useOnline()
   const taps = useRecentUnknownTaps().data
-  const [error, setError] = useState<string | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
+  const link = useAction()
+  const error = refused ?? link.error
 
   function assign(uid: string) {
-    const problem = linkCardByUid(memberId, uid)
-    setError(problem)
-    if (!problem) onLinked()
+    void link.run(async () => {
+      const problem = await linkCardByUid(memberId, uid)
+      setRefused(problem)
+      if (!problem) onLinked()
+    })
   }
 
   return (
@@ -53,7 +58,11 @@ export default function RecentTapsLink({
                   {tap.scannerName} · {formatAgo(tap.tappedAt)} · ends {tap.uid.slice(-4)}
                 </p>
               </div>
-              <Button onClick={() => assign(tap.uid)} disabled={!online}>
+              <Button
+                onClick={() => assign(tap.uid)}
+                loading={link.busy}
+                disabled={!online}
+              >
                 Assign
               </Button>
             </li>

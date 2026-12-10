@@ -1,8 +1,9 @@
-// The only place the screens get their data from. Today it reads and writes an
-// in-memory copy of the mock data; later these hooks and actions will talk to
-// Supabase and keep the same shape, so the pages do not need to change.
+// The only place the screens get their data from. Hooks read the in-memory
+// store (src/lib/store.ts). Actions (saves) are async: in LIVE mode each one
+// calls a database function (src/lib/live.ts) and throws if it is refused; in
+// sample mode they change the mock data in memory.
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import * as mock from '../mock'
 import { randomCheckin } from '../mock/simulate'
 import type {
@@ -19,7 +20,9 @@ import type {
   Payment,
   PaymentMethod,
   Plan,
+  AppNotification,
   Scanner,
+  StaffInvite,
   WalkIn,
 } from '../types'
 import { anonymizeMembers, memberNumber } from './anonymize'
@@ -28,11 +31,24 @@ import { summarizeCheckins, type CheckinSummary } from './checkins'
 import { LINK_SECONDS, RECENT_TAPS_HOURS } from './constants'
 import { todayInManila } from './format'
 import { buildMemberRecord, canEnter, type MemberRecord } from './members'
+import { friendly } from './errors'
+import {
+  call,
+  loadAll,
+  loadLinkRequest,
+  mergeLinkRequest,
+  photoPathOf,
+  qrPathOf,
+  removePicture,
+  save,
+  uploadPicture,
+} from './live'
 import { endDateFor, latestRunning, memberAccess, renewalStartFor } from './membership'
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
 import { inRange, type Range } from './reports'
 import { isScannerOnline } from './scanners'
+import { LIVE } from './supabase'
 import {
   activeGymId,
   currentUserId,
@@ -44,6 +60,7 @@ import {
   type Db,
   type GymSettings,
   type QrMethod,
+  type SessionState,
 } from './store'
 import { useNow } from './useNow'
 
@@ -86,6 +103,7 @@ function scoped(all: Db) {
     scanners: mine(all.scanners),
     cardBatches: mine(all.cardBatches),
     gymAuditLog: mine(all.gymAuditLog),
+    staffInvites: mine(all.staffInvites),
   }
 }
 
@@ -137,6 +155,29 @@ export function useIsOwner(): boolean {
   return role === 'owner' || all.viewGymId !== null
 }
 
+// ---------- Notifications (the bell) ----------
+
+export function useNotifications(): Query<{ items: AppNotification[]; unread: number }> {
+  const items = useAll().notifications
+  const unread = items.filter((n) => !n.read_at).length
+  return { data: { items, unread }, isLoading: false }
+}
+
+// Marks some notifications (or all, with null) as read. The bell updates at
+// once; the database is told in the background.
+export async function markNotificationsRead(ids: string[] | null) {
+  const now = new Date().toISOString()
+  const hit = (n: AppNotification) => !n.read_at && (ids === null || ids.includes(n.notification_id))
+  if (!db.notifications.some(hit)) return
+  update({ notifications: db.notifications.map((n) => (hit(n) ? { ...n, read_at: now } : n)) })
+  if (LIVE) await call('mark_notifications_read', { p_ids: ids })
+}
+
+// Where the login stands (see SessionState in store.ts).
+export function useSession(): SessionState {
+  return useAll().session
+}
+
 // The gym the platform admin is viewing read-only, or null.
 export function useViewingGym(): Gym | null {
   const all = useAll()
@@ -182,13 +223,15 @@ export function useCheckinSummary(): Query<Summary> {
   return { data: summary, isLoading: false }
 }
 
-// Records a check-in made by staff. Returns null (and saves nothing) if the
-// member may not enter today.
-export function addManualCheckin(memberId: string): Checkin | null {
+// Records a check-in made by staff. Throws (and saves nothing) if the member
+// may not enter today; the database checks this again.
+export async function addManualCheckin(memberId: string): Promise<Checkin> {
+  if (LIVE) return save<Checkin>('manual_checkin', { p_member_id: memberId })
+
   const member = db.members.find((m) => m.member_id === memberId)
-  if (member?.status !== 'active') return null
+  if (member?.status !== 'active') throw friendly('member_not_found')
   const access = memberAccess(db.memberships.filter((m) => m.member_id === memberId))
-  if (!canEnter(access)) return null
+  if (!canEnter(access)) throw friendly(`membership_${access}`)
 
   const now = new Date().toISOString()
   const checkin: Checkin = {
@@ -295,7 +338,22 @@ export interface NewMember {
 
 // Saves the member (with consent), their first membership starting today, and
 // the payment. Returns the new member's id.
-export function registerMember(input: NewMember): string {
+export async function registerMember(input: NewMember): Promise<string> {
+  if (LIVE) {
+    // The photo goes to private storage first; the database keeps its path.
+    const photoPath = await uploadPicture('member-photos', activeGymId(db), input.photoUrl)
+    return save<string>('register_member', {
+      p_full_name: input.fullName.trim(),
+      p_phone: input.phone,
+      p_email: input.email.trim() || null,
+      p_photo_path: photoPath,
+      p_consent_version: PRIVACY_VERSION,
+      p_plan_id: input.planId,
+      p_method: input.payment.method,
+      p_reference_no: savedReference(input.payment),
+    })
+  }
+
   const plan = db.plans.find((p) => p.plan_id === input.planId)!
   const now = new Date().toISOString()
   const member: Member = {
@@ -344,23 +402,46 @@ export function useScanners(): Query<ScannerView[]> {
   return { data: views, isLoading: false }
 }
 
-// MOCK ONLY: pretend the scanners that are online keep reporting in. The real
-// firmware only reports when a card is tapped (see docs/schema-todo.md).
-const beating = mock.scanners.filter((s) => isScannerOnline(s)).map((s) => s.scanner_id)
-window.setInterval(() => {
-  const now = new Date().toISOString()
-  update({
-    scanners: db.scanners.map((s) =>
-      beating.includes(s.scanner_id) ? { ...s, last_seen_at: now } : s,
-    ),
-  })
-}, 30_000)
+// SAMPLE MODE ONLY: pretend the scanners that are online keep reporting in.
+// Real scanners send a heartbeat every 2 minutes.
+if (!LIVE) {
+  const beating = mock.scanners.filter((s) => isScannerOnline(s)).map((s) => s.scanner_id)
+  window.setInterval(() => {
+    const now = new Date().toISOString()
+    update({
+      scanners: db.scanners.map((s) =>
+        beating.includes(s.scanner_id) ? { ...s, last_seen_at: now } : s,
+      ),
+    })
+  }, 30_000)
+}
 
 // ---------- Link mode ----------
 
-// With Supabase this hook will poll the row every 2 s (Realtime later).
+// LIVE: while a request waits, its row is read every 2 s, so the screen sees
+// the scanner's tap. When the card is linked, everything reloads.
 export function useLinkRequest(requestId: string | null): Query<LinkRequest | null> {
   const requests = useDb().linkRequests
+  useEffect(() => {
+    if (!LIVE || !requestId) return
+    let finished = false
+    const timer = window.setInterval(async () => {
+      if (finished) return
+      try {
+        const request = await loadLinkRequest(requestId)
+        if (request && request.status !== 'pending') {
+          finished = true
+          if (request.status === 'done') await loadAll()
+        }
+      } catch (problem) {
+        console.warn('FitTap: could not check the link request', problem)
+      }
+    }, 2000)
+    return () => {
+      finished = true
+      window.clearInterval(timer)
+    }
+  }, [requestId])
   const data = requests.find((r) => r.request_id === requestId) ?? null
   return { data, isLoading: false }
 }
@@ -379,7 +460,24 @@ function isPending(r: LinkRequest): boolean {
 
 // Starts waiting for a card. Only one pending request per scanner: an earlier
 // one for the same member is cancelled; another member's means "busy" (null).
-export function startLinkRequest(memberId: string, scannerId: string): LinkRequest | null {
+export async function startLinkRequest(
+  memberId: string,
+  scannerId: string,
+): Promise<LinkRequest | null> {
+  if (LIVE) {
+    try {
+      const request = await call<LinkRequest>('start_link_request', {
+        p_member_id: memberId,
+        p_scanner_id: scannerId,
+      })
+      mergeLinkRequest(request)
+      return request
+    } catch (problem) {
+      if (String((problem as Error)?.message).includes('scanner_busy')) return null
+      throw problem
+    }
+  }
+
   const pending = db.linkRequests.filter((r) => r.scanner_id === scannerId && isPending(r))
   if (pending.some((r) => r.member_id !== memberId)) return null
   pending.forEach((r) => setRequest(r.request_id, { status: 'cancelled' }))
@@ -399,16 +497,29 @@ export function startLinkRequest(memberId: string, scannerId: string): LinkReque
   return request
 }
 
-// Ends a request that is still pending (no effect otherwise).
-export function endLinkRequest(requestId: string, status: 'cancelled' | 'expired') {
+// Ends a request that is still pending (no effect otherwise). An expired
+// request needs no save: the database ignores it after expires_at.
+export async function endLinkRequest(requestId: string, status: 'cancelled' | 'expired') {
   const request = db.linkRequests.find((r) => r.request_id === requestId)
-  if (request?.status === 'pending') setRequest(requestId, { status })
+  if (request?.status !== 'pending') return
+  setRequest(requestId, { status })
+  if (LIVE && status === 'cancelled') {
+    try {
+      await call('cancel_link_request', { p_request_id: requestId })
+    } catch (problem) {
+      console.warn('FitTap: could not cancel the link request', problem)
+    }
+  }
 }
 
 // ---------- Cards ----------
 
 // Used by "Replace card": the old card stops working before a new one is linked.
-export function markCardsLost(memberId: string) {
+export async function markCardsLost(memberId: string) {
+  if (LIVE) {
+    await save('mark_card_lost', { p_member_id: memberId })
+    return
+  }
   update({
     cards: db.cards.map((c) =>
       c.member_id === memberId && c.status === 'active' ? { ...c, status: 'lost' } : c,
@@ -455,8 +566,29 @@ function cardProblem(card: NfcCard | undefined, memberId: string): string | null
   return null
 }
 
+// What the database's link_card answers, for the screen.
+function linkMessage(result: string, number?: string): string | null {
+  switch (result) {
+    case 'linked':
+      return null
+    case 'already_linked':
+      return 'This card is already linked to another member.'
+    case 'other_gym':
+      return 'This card belongs to another gym.'
+    case 'blocked':
+      return 'This card was marked lost or disabled and cannot be used.'
+    case 'not_found':
+      return `No card with the number ${number?.trim().toUpperCase()} was found.`
+    default:
+      return 'The card could not be linked. Try again.'
+  }
+}
+
 // Both return an error message, or null when the card was linked.
-export function linkCardByUid(memberId: string, uid: string): string | null {
+export async function linkCardByUid(memberId: string, uid: string): Promise<string | null> {
+  if (LIVE) {
+    return linkMessage(await save<string>('link_card', { p_member_id: memberId, p_card_uid: uid }))
+  }
   const problem = cardProblem(
     db.cards.find((c) => c.card_uid === uid),
     memberId,
@@ -465,7 +597,14 @@ export function linkCardByUid(memberId: string, uid: string): string | null {
   return problem
 }
 
-export function linkCardByNumber(memberId: string, number: string): string | null {
+export async function linkCardByNumber(memberId: string, number: string): Promise<string | null> {
+  if (LIVE) {
+    const result = await save<string>('link_card', {
+      p_member_id: memberId,
+      p_card_number: number.trim(),
+    })
+    return linkMessage(result, number)
+  }
   const wanted = number.trim().toUpperCase()
   const matches = db.cards.filter((c) => c.card_number?.toUpperCase() === wanted)
   // Numbers can repeat between gyms: prefer this gym's card.
@@ -502,8 +641,10 @@ export function useRecentUnknownTaps(): Query<UnknownTap[]> {
   return { data: [...taps.values()], isLoading: false }
 }
 
-// Development only: pretends a card was tapped while the scanner waits to link.
+// Development, sample mode only: pretends a card was tapped while the scanner
+// waits to link.
 export function simulateLinkTap(requestId: string, result: LinkResult) {
+  if (LIVE) return
   const request = db.linkRequests.find((r) => r.request_id === requestId)
   if (!request || !isPending(request)) return
   if (result !== 'linked') {
@@ -518,12 +659,21 @@ export function simulateLinkTap(requestId: string, result: LinkResult) {
 }
 
 // Saves a renewal and its payment. The start date follows the renewal rule.
-export function renewMembership(
+export async function renewMembership(
   memberId: string,
   planId: string,
   payment: PaymentInput,
   amountCentavos: number,
-): Membership {
+): Promise<Membership> {
+  if (LIVE) {
+    return save<Membership>('renew_membership', {
+      p_member_id: memberId,
+      p_plan_id: planId,
+      p_amount_centavos: amountCentavos,
+      p_method: payment.method,
+      p_reference_no: savedReference(payment),
+    })
+  }
   const plan = db.plans.find((p) => p.plan_id === planId)!
   const today = todayInManila()
   const own = db.memberships.filter((m) => m.member_id === memberId)
@@ -591,8 +741,25 @@ export function useGymActivity(): Query<(GymAuditEntry & { actor: string })[]> {
 
 // Sets, replaces or (with null) removes a payment QR picture. Every change is
 // logged, because a swapped QR code would send money to someone else.
-export function setQrCode(method: QrMethod, image: string | null) {
-  if (!isRealOwner()) return
+export async function setQrCode(method: QrMethod, image: string | null) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    const gymId = activeGymId(db)
+    const oldPath = qrPathOf(gymId, method)
+    if (image) {
+      const path = await uploadPicture('payment-qr', gymId, image)
+      try {
+        await save('set_qr_code', { p_method: method, p_path: path })
+      } catch (problem) {
+        await removePicture('payment-qr', path)
+        throw problem
+      }
+    } else {
+      await save('set_qr_code', { p_method: method, p_path: null })
+    }
+    await removePicture('payment-qr', oldPath)
+    return
+  }
   const id = activeGymId(db)
   const settings = db.settingsByGym[id] ?? DEFAULT_SETTINGS
   const before = settings.qrCodes[method]
@@ -608,9 +775,17 @@ export function setQrCode(method: QrMethod, image: string | null) {
 }
 
 // Removes a member's personal details for good (owner only).
-export function anonymizeMember(memberId: string) {
+export async function anonymizeMember(memberId: string) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    // The database clears the photo's path; then the file itself is removed.
+    const photoPath = photoPathOf(memberId)
+    await save('anonymize_member', { p_member_id: memberId })
+    await removePicture('member-photos', photoPath)
+    return
+  }
   const member = db.members.find((m) => m.member_id === memberId)
-  if (!isRealOwner() || !member || member.anonymized_at) return
+  if (!member || member.anonymized_at) return
   update({
     ...anonymizeMembers(db, new Set([memberId])),
     gymAuditLog: gymLog('member_anonymized', `Member #${memberNumber(memberId)}`),
@@ -631,11 +806,19 @@ export function useTodayWalkIns(): Query<{ walkIns: WalkIn[]; totalCentavos: num
   return { data, isLoading: false }
 }
 
-export function addWalkIn(input: {
+export async function addWalkIn(input: {
   guestName: string
   amountCentavos: number
   payment: PaymentInput
-}): WalkIn {
+}): Promise<WalkIn> {
+  if (LIVE) {
+    return save<WalkIn>('record_walk_in', {
+      p_guest_name: input.guestName.trim() || null,
+      p_amount_centavos: input.amountCentavos,
+      p_method: input.payment.method,
+      p_reference_no: savedReference(input.payment),
+    })
+  }
   const walkIn: WalkIn = {
     walkin_id: newId(),
     gym_id: activeGymId(db),
@@ -736,7 +919,16 @@ export interface PlanInput {
 
 // Adds a plan, or edits the one with planId. Existing memberships keep their
 // dates and payments.
-export function savePlan(input: PlanInput, planId?: string) {
+export async function savePlan(input: PlanInput, planId?: string) {
+  if (LIVE) {
+    await save('save_plan', {
+      p_plan_id: planId ?? null,
+      p_name: input.name.trim(),
+      p_duration_days: input.durationDays,
+      p_price_centavos: input.priceCentavos,
+    })
+    return
+  }
   const fields = {
     plan_name: input.name.trim(),
     duration_days: input.durationDays,
@@ -750,7 +942,11 @@ export function savePlan(input: PlanInput, planId?: string) {
 }
 
 // Plans are retired, never deleted, so old memberships keep their history.
-export function setPlanActive(planId: string, active: boolean) {
+export async function setPlanActive(planId: string, active: boolean) {
+  if (LIVE) {
+    await save('set_plan_active', { p_plan_id: planId, p_active: active })
+    return
+  }
   update({
     plans: db.plans.map((p) => (p.plan_id === planId ? { ...p, is_active: active } : p)),
   })
@@ -758,7 +954,11 @@ export function setPlanActive(planId: string, active: boolean) {
 
 // ---------- Scanners, staff and settings ----------
 
-export function setDefaultScanner(scannerId: string) {
+export async function setDefaultScanner(scannerId: string) {
+  if (LIVE) {
+    await save('set_default_scanner', { p_scanner_id: scannerId })
+    return
+  }
   const gym = db.scanners.find((s) => s.scanner_id === scannerId)?.gym_id
   update({
     scanners: db.scanners.map((s) =>
@@ -776,11 +976,90 @@ export function useStaff(): Query<AppUser[]> {
   return { data: users, isLoading: false }
 }
 
-export function saveSettings(input: {
+// Staff the owner added who have not signed in yet, newest first.
+export function useStaffInvites(): Query<StaffInvite[]> {
+  const invites = useDb().staffInvites
+  const open = useMemo(
+    () =>
+      invites
+        .filter((i) => !i.used_at)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [invites],
+  )
+  return { data: open, isLoading: false }
+}
+
+// The owner adds a staff member by name and Google email. They get their
+// account the first time they sign in with Google using that email.
+export async function addStaff(name: string, email: string) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  const wanted = email.trim().toLowerCase()
+  if (LIVE) {
+    await save('owner_add_staff', { p_name: name.trim(), p_email: wanted })
+    return
+  }
+  if (db.appUsers.some((u) => u.email.toLowerCase() === wanted)) throw friendly('email_taken')
+  if (db.staffInvites.some((i) => i.email === wanted && !i.used_at)) {
+    throw friendly('already_invited')
+  }
+  const invite: StaffInvite = {
+    invite_id: newId(),
+    gym_id: activeGymId(db),
+    email: wanted,
+    display_name: name.trim(),
+    invited_by: currentUserId(),
+    created_at: new Date().toISOString(),
+    used_at: null,
+  }
+  update({
+    staffInvites: [...db.staffInvites, invite],
+    gymAuditLog: gymLog('staff_invited', `Added ${wanted}`),
+  })
+}
+
+export async function cancelStaffInvite(inviteId: string) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    await save('owner_cancel_staff_invite', { p_invite_id: inviteId })
+    return
+  }
+  const invite = db.staffInvites.find((i) => i.invite_id === inviteId)
+  if (!invite) throw friendly('invite_not_found')
+  update({
+    staffInvites: db.staffInvites.filter((i) => i.invite_id !== inviteId),
+    gymAuditLog: gymLog('staff_invite_cancelled', `Removed the invite for ${invite.email}`),
+  })
+}
+
+// Turns a staff account off (no access at all) or back on.
+export async function setStaffActive(userId: string, active: boolean) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    await save('owner_set_staff_active', { p_user_id: userId, p_active: active })
+    return
+  }
+  const staff = db.appUsers.find((u) => u.user_id === userId && u.role === 'staff')
+  if (!staff) throw friendly('staff_not_found')
+  update({
+    appUsers: db.appUsers.map((u) => (u.user_id === userId ? { ...u, is_active: active } : u)),
+    gymAuditLog: gymLog(active ? 'staff_enabled' : 'staff_disabled', staff.display_name),
+  })
+}
+
+export async function saveSettings(input: {
   gymName: string
   walkInCentavos: number
   privacyContact: PrivacyContact
 }) {
+  if (LIVE) {
+    await save('save_settings', {
+      p_gym_name: input.gymName.trim(),
+      p_walk_in_centavos: input.walkInCentavos,
+      p_contact_name: input.privacyContact.name.trim(),
+      p_contact_detail: input.privacyContact.detail.trim(),
+    })
+    return
+  }
   const id = activeGymId(db)
   update({
     gyms: db.gyms.map((g) => (g.gym_id === id ? { ...g, gym_name: input.gymName.trim() } : g)),
@@ -813,8 +1092,9 @@ export function useCardBatches(): Query<BatchCounts[]> {
   return { data: views, isLoading: false }
 }
 
-// ---------- Development only ----------
-// Call these only behind `import.meta.env.DEV`, so production builds drop them.
+// ---------- Development, sample mode only ----------
+// Call these only behind `import.meta.env.DEV && !LIVE`, so production builds
+// drop them and they never touch the real database.
 
 export function simulateTap() {
   update({ checkins: [randomCheckin(scoped(db)), ...db.checkins] })

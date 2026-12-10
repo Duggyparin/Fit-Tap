@@ -1,4 +1,13 @@
-import { Bell, ChevronRight, CircleCheck, Clock, CreditCard, Store, WifiOff } from 'lucide-react'
+import {
+  Bell,
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  CreditCard,
+  Store,
+  UserCheck,
+  WifiOff,
+} from 'lucide-react'
 import { Link } from 'react-router'
 import EmptyState from '../../components/EmptyState'
 import Icon from '../../components/Icon'
@@ -23,6 +32,21 @@ export default function AdminOverviewPage() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 lg:gap-6">
       <PageHeader title="Overview" subtitle={formatDate(todayInManila())} />
+
+      {overview.pendingAccess > 0 && (
+        <Link
+          to="/admin/access"
+          className="flex min-h-14 items-center gap-3 rounded-xl border border-warning bg-card px-4 py-3 font-semibold hover:bg-page"
+        >
+          <Icon icon={UserCheck} className="shrink-0 text-warning" />
+          <span className="flex-1">
+            {overview.pendingAccess === 1
+              ? '1 person is waiting for access approval'
+              : `${overview.pendingAccess} people are waiting for access approval`}
+          </span>
+          <Icon icon={ChevronRight} size={18} className="shrink-0 text-ink-muted" />
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-4">
         <KpiCard label="Active members (all gyms)" value={overview.activeMembers} />

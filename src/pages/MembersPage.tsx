@@ -35,7 +35,10 @@ export default function MembersPage() {
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
   const setQuery = (q: string) => setParams(q ? { q } : {}, { replace: true })
-  const [filter, setFilter] = useState<MemberFilter>('all')
+  // A link like /members?filter=expiring (from a notification) opens that filter.
+  const [filter, setFilter] = useState<MemberFilter>(
+    () => FILTERS.find((f) => f.value === params.get('filter'))?.value ?? 'all',
+  )
   const [sort, setSort] = useState<MemberSort>({ by: 'name', ascending: true })
 
   const shown = sortMembers(

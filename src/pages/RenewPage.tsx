@@ -8,6 +8,7 @@ import Field from '../components/Field'
 import Icon from '../components/Icon'
 import MemberPhoto from '../components/MemberPhoto'
 import MemberPicker from '../components/MemberPicker'
+import NoPlansNote from '../components/NoPlansNote'
 import PaymentFields from '../components/PaymentFields'
 import PlanPicker from '../components/PlanPicker'
 import SuccessPanel from '../components/SuccessPanel'
@@ -15,6 +16,7 @@ import { renewMembership, useMember, usePlans, type MemberDetail } from '../lib/
 import { formatDate, formatPeso, formatRange, todayInManila } from '../lib/format'
 import { endDateFor, latestRunning, renewalStartFor } from '../lib/membership'
 import { NEW_PAYMENT, parsePesos, referenceError } from '../lib/payments'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 import type { Membership } from '../types'
 
@@ -68,6 +70,7 @@ function RenewForm({ record, onChange }: { record: MemberDetail; onChange: () =>
   const [payment, setPayment] = useState(NEW_PAYMENT)
   const [tried, setTried] = useState(false)
   const [saved, setSaved] = useState<Membership | null>(null)
+  const renew = useAction()
 
   if (saved) {
     return (
@@ -86,7 +89,7 @@ function RenewForm({ record, onChange }: { record: MemberDetail; onChange: () =>
   }
 
   if (!plan) {
-    return <p className="text-sm">There are no active plans. Add one on the Plans page.</p>
+    return <NoPlansNote />
   }
 
   const today = todayInManila()
@@ -103,7 +106,9 @@ function RenewForm({ record, onChange }: { record: MemberDetail; onChange: () =>
     event.preventDefault()
     if (!online) return
     if (errors.amount || errors.reference) return setTried(true)
-    setSaved(renewMembership(member.member_id, plan!.plan_id, payment, amount!))
+    void renew.run(async () =>
+      setSaved(await renewMembership(member.member_id, plan!.plan_id, payment, amount!)),
+    )
   }
 
   return (
@@ -163,8 +168,18 @@ function RenewForm({ record, onChange }: { record: MemberDetail; onChange: () =>
           error={tried ? errors.reference : null}
           qrAmount={amount}
         />
-        <Button type="submit" disabled={!online}>
-          Confirm renewal{amount !== null && ` · ${formatPeso(amount)}`}
+        {renew.error && (
+          <p role="alert" className="rounded-xl border border-danger bg-card p-4 text-sm font-semibold">
+            {renew.error}
+          </p>
+        )}
+        <Button
+          type="submit"
+          loading={renew.busy}
+          disabled={!online || renew.busy}
+        >
+          {renew.busy ? 'Saving…' : 'Confirm renewal'}
+          {!renew.busy && amount !== null && ` · ${formatPeso(amount)}`}
         </Button>
         {!online && <p className="text-sm text-ink-muted">Reconnect to the internet to save.</p>}
       </div>

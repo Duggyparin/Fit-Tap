@@ -132,6 +132,34 @@ One line per decision, grouped by part.
 - "Send feedback" is in the sidebar and on More, for gym users only.
 - Placeholder prices: setup fee ₱1,500, annual discount 10% (0 to 50 allowed). Changing the billing cycle keeps the due date; the setup fee changes neither due date nor trial status.
 
+## Notifications (2026-12-10)
+- In-app only (the bell); no email needed while everyone logs in with Google and the admin approves owners. Notifications are made by the database (triggers and a daily job), so they cannot be skipped by the website, and each person reads only their own.
+
+## Email (2026-12-10)
+- No domain for now: emails go through a separate FitTap Gmail account using an app password, set in Supabase's SMTP settings (never in the website). Moving to Brevo or Resend with a domain later only changes those settings.
+
+## Loading states (2026-12-10)
+- Save buttons show a spinner while saving; a thin bar along the top of the screen shows whenever a save is running (after 200 ms, so quick saves do not flash it); the login loading and logout screens show a spinner.
+
+## Sign in with Google (2026-12-10)
+- Anyone may sign in with Google, but that only creates a login: without an `app_user` row the database shows nothing. The website records an access request, and the platform admin approves it (as owner or staff of one gym) or declines it; both go to the audit log.
+- New-user sign-ups stay on in Supabase, because Google needs them. Requests made outside Google can only add requests that the admin declines.
+- Approval cannot make someone a platform admin; that stays a manual database step.
+- Staff need no platform admin approval: the owner adds them by Google email and is responsible for them (decided 2026-12-10). Owners are still approved by the platform admin. A staff member turned off loses access at once.
+- The "Waiting for approval" screen checks every 30 s and opens the app by itself once approved.
+- Google is the only way to log in: no passwords to forget or leak. Email invites still work, but only as a one-time login link; owners then use Google with the same address.
+- The admin's own Gmail stays the admin account; Supabase links the Google sign-in to it by email.
+
+## Website on Supabase (2026-12-10)
+- The screens did not change their data calls: after login, the website loads every table the user may read into the same in-memory store, and each save calls one database function and reloads. Simple and fast for the first gyms; Reports can move to date-range queries later.
+- Freshness by polling: recent check-ins, scanners and link requests every 15 s, the rest every 5 minutes; link mode every 2 s. Only while the tab is visible.
+- With the keys in `.env.local` the website is LIVE; `VITE_USE_SAMPLE_DATA=true` (or no keys) gives sample data, and then the real project is not contacted at all.
+- Owner invites go through the `invite-owner` Edge Function (it holds the service-role key); the account row and audit entry are written by database functions called as the admin, so the database checks the role again.
+- "View as gym" is logged in the database before the gym opens; if logging fails, the gym does not open.
+- A suspended gym's screens are read-only with a banner, like "View as gym".
+- Adding a gym and inviting its owner are two steps: if the invite email fails, the gym is kept and the admin is told to invite from the Owners page.
+- Files: the database change comes first, then the old file is removed, so a failure can only leave an unused file (for the cleanup job), never a broken picture.
+
 ## Schema upgrade (migration 20261126000000, applied 2026-11-26)
 - One clean migration replaces `supabase/schema.sql` (now deleted); no baseline, since nothing ran on a real project yet.
 - Stay on Free with a 2-minute heartbeat; move to Pro before about 19 scanners. On Free, back up by hand with `supabase db dump` (no automatic backups).

@@ -2,6 +2,7 @@ import { CircleCheck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import ActivityLog from '../components/ActivityLog'
 import Button from '../components/Button'
+import ErrorNote from '../components/ErrorNote'
 import Field from '../components/Field'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
@@ -18,6 +19,7 @@ import {
   useViewingGym,
 } from '../lib/data'
 import { parsePesos } from '../lib/payments'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 
 export default function SettingsPage() {
@@ -33,6 +35,7 @@ export default function SettingsPage() {
   const [contactName, setContactName] = useState(contact.name)
   const [contactDetail, setContactDetail] = useState(contact.detail)
   const [saved, setSaved] = useState(false)
+  const action = useAction()
   const [tried, setTried] = useState(false)
   const [showNotice, setShowNotice] = useState(false)
 
@@ -49,12 +52,14 @@ export default function SettingsPage() {
     event.preventDefault()
     if (!online || !isOwner) return
     if (Object.values(errors).some(Boolean)) return setTried(true)
-    saveSettings({
-      gymName,
-      walkInCentavos: walkInCentavos!,
-      privacyContact: { name: contactName, detail: contactDetail },
+    void action.run(async () => {
+      await saveSettings({
+        gymName,
+        walkInCentavos: walkInCentavos!,
+        privacyContact: { name: contactName, detail: contactDetail },
+      })
+      setSaved(true)
     })
-    setSaved(true)
   }
 
   return (
@@ -114,9 +119,14 @@ export default function SettingsPage() {
           Preview privacy notice
         </Button>
 
+        <ErrorNote message={action.error} />
         {isOwner && (
-          <Button type="submit" disabled={!online}>
-            Save settings
+          <Button
+            type="submit"
+            loading={action.busy}
+            disabled={!online || action.busy}
+          >
+            {action.busy ? 'Saving…' : 'Save settings'}
           </Button>
         )}
         {!online && <p className="text-sm text-ink-muted">Reconnect to the internet to save.</p>}

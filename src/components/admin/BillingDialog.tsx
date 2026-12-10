@@ -3,14 +3,17 @@ import { setBilling } from '../../lib/adminData'
 import { discountError, type Billing } from '../../lib/billing'
 import { formatPeso } from '../../lib/format'
 import { cyclePrice } from '../../lib/platform'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 import type { Gym } from '../../types'
 import Button from '../Button'
+import ErrorNote from '../ErrorNote'
 import Modal from '../Modal'
 import BillingFields from './BillingFields'
 
 export default function BillingDialog({ gym, onClose }: { gym: Gym; onClose: () => void }) {
   const online = useOnline()
+  const action = useAction()
   const [billing, setValue] = useState<Billing>({
     cycle: gym.billing_cycle,
     discount: String(gym.annual_discount_percent),
@@ -24,12 +27,14 @@ export default function BillingDialog({ gym, onClose }: { gym: Gym; onClose: () 
     if (!online) return
     if (error) return setTried(true)
     // Keep the old discount if a monthly gym left the field unused.
-    setBilling(
-      gym.gym_id,
-      billing.cycle,
-      billing.cycle === 'annual' ? percent : gym.annual_discount_percent,
-    )
-    onClose()
+    void action.run(async () => {
+      await setBilling(
+        gym.gym_id,
+        billing.cycle,
+        billing.cycle === 'annual' ? percent : gym.annual_discount_percent,
+      )
+      onClose()
+    })
   }
 
   return (
@@ -50,8 +55,13 @@ export default function BillingDialog({ gym, onClose }: { gym: Gym; onClose: () 
           </p>
         )}
         <p className="text-sm text-ink-muted">The next due date does not change.</p>
-        <Button type="submit" disabled={!online}>
-          Save billing
+        <ErrorNote message={action.error} />
+        <Button
+          type="submit"
+          loading={action.busy}
+          disabled={!online || action.busy}
+        >
+          {action.busy ? 'Saving…' : 'Save billing'}
         </Button>
         <Button variant="secondary" onClick={onClose}>
           Cancel

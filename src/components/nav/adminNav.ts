@@ -5,6 +5,7 @@ import {
   Package,
   ScanLine,
   Store,
+  UserCheck,
   UserRound,
 } from 'lucide-react'
 import type { NavItem } from './navItems'
@@ -12,12 +13,21 @@ import type { NavItem } from './navItems'
 const overview: NavItem = { label: 'Overview', to: '/admin', icon: LayoutDashboard }
 const gyms: NavItem = { label: 'Gyms', to: '/admin/gyms', icon: Store }
 const owners: NavItem = { label: 'Owners', to: '/admin/owners', icon: UserRound }
+const access: NavItem = { label: 'Access requests', to: '/admin/access', icon: UserCheck }
 const scanners: NavItem = { label: 'Scanners', to: '/admin/scanners', icon: ScanLine }
 const orders: NavItem = { label: 'Card orders', to: '/admin/card-orders', icon: Package }
 const audit: NavItem = { label: 'Audit log', to: '/admin/audit', icon: History }
 const more: NavItem = { label: 'More', to: '/admin/more', icon: Ellipsis }
 
-export const ADMIN_SIDEBAR_ITEMS: NavItem[] = [overview, gyms, owners, scanners, orders, audit]
+export const ADMIN_SIDEBAR_ITEMS: NavItem[] = [
+  overview,
+  gyms,
+  owners,
+  access,
+  scanners,
+  orders,
+  audit,
+]
 export const ADMIN_TAB_ITEMS: NavItem[] = [
   overview,
   gyms,
@@ -25,7 +35,7 @@ export const ADMIN_TAB_ITEMS: NavItem[] = [
   { ...orders, label: 'Orders' }, // shorter on the phone tab bar
   more,
 ]
-export const ADMIN_MORE_ITEMS: NavItem[] = [owners, audit]
+export const ADMIN_MORE_ITEMS: NavItem[] = [owners, access, audit]
 
 export function adminActiveTab(pathname: string): string | undefined {
   if (pathname === '/admin') return '/admin'

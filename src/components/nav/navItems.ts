@@ -37,7 +37,7 @@ const settings: NavItem = { label: 'Settings', to: '/settings', icon: Settings }
 const more: NavItem = { label: 'More', to: '/more', icon: Ellipsis }
 
 // Shown under the menu (desktop) and on the More screen (phone).
-export const LOG_OUT_ITEM: NavItem = { label: 'Log out', to: '/login', icon: LogOut }
+export const LOG_OUT_ITEM: NavItem = { label: 'Log out', to: '/logout', icon: LogOut }
 
 // Desktop sidebar, top to bottom.
 export const SIDEBAR_ITEMS: NavItem[] = [

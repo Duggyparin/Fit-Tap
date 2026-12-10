@@ -27,14 +27,15 @@ export type MembershipStatus = 'active' | 'frozen' | 'cancelled'
 
 export type PaymentMethod = 'cash' | 'gcash' | 'maya' | 'other'
 
-// What happened on a check-in. 'frozen' is new (index.ts does not send it yet).
+// What happened on a check-in.
 export type CheckinResult = 'allowed' | 'expired' | 'frozen' | 'unknown' | 'disabled'
 // online/offline = tapped on a scanner; manual = checked in by staff.
 export type CheckinSource = 'online' | 'offline' | 'manual'
 
 export type LinkRequestStatus = 'pending' | 'done' | 'expired' | 'cancelled'
-// What the check-in function answers in link mode.
-export type LinkResult = 'linked' | 'already_linked' | 'other_gym'
+// What the check-in function answers in link mode. 'blocked' = the card was
+// marked lost or disabled; it is never turned back on.
+export type LinkResult = 'linked' | 'already_linked' | 'other_gym' | 'blocked'
 
 export type CardBatchStatus = 'ordered' | 'printing' | 'shipped' | 'received'
 
@@ -54,12 +55,25 @@ export type AuditAction =
   | 'batch_registered'
   | 'batch_status_changed'
   | 'billing_changed'
+  | 'access_approved'
+  | 'access_rejected'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
 
 // What a gym's owner or staff did (separate from the platform admin's log).
-export type GymAuditAction = 'qr_added' | 'qr_changed' | 'qr_removed' | 'member_anonymized'
+export type GymAuditAction =
+  | 'qr_added'
+  | 'qr_changed'
+  | 'qr_removed'
+  | 'member_anonymized'
+  | 'membership_frozen'
+  | 'membership_unfrozen'
+  | 'staff_invited'
+  | 'staff_invite_cancelled'
+  | 'staff_joined'
+  | 'staff_disabled'
+  | 'staff_enabled'
 
 // ---------- Tables ----------
 
@@ -110,6 +124,44 @@ export interface GymAuditEntry {
   action: GymAuditAction
   detail: string // never contains a removed member's personal details
   created_at: Timestamp
+}
+
+// Someone who signed in with Google and waits for the platform admin.
+export type AccessStatus = 'pending' | 'approved' | 'rejected'
+
+export interface AccessRequest {
+  user_id: Uuid
+  email: string
+  display_name: string // from the Google account; may be empty
+  status: AccessStatus
+  requested_at: Timestamp
+  decided_at: Timestamp | null
+  decided_by: Uuid | null
+}
+
+// A message for one login, shown under the bell. ("AppNotification" because
+// the browser already has a "Notification".)
+export interface AppNotification {
+  notification_id: Uuid
+  user_id: Uuid
+  kind: string // e.g. access_request, access_approved, memberships_expiring
+  title: string
+  body: string
+  link: string | null // a page in the website
+  created_at: Timestamp
+  read_at: Timestamp | null
+}
+
+// A staff member the owner added. They get their account the first time
+// they sign in with Google using this email.
+export interface StaffInvite {
+  invite_id: Uuid
+  gym_id: Uuid
+  email: string // lowercase
+  display_name: string
+  invited_by: Uuid | null
+  created_at: Timestamp
+  used_at: Timestamp | null
 }
 
 export interface AppUser {

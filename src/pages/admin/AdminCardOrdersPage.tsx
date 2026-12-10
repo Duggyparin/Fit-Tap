@@ -4,10 +4,12 @@ import RegisterBatchDialog from '../../components/admin/RegisterBatchDialog'
 import BatchCard from '../../components/BatchCard'
 import Button from '../../components/Button'
 import EmptyState from '../../components/EmptyState'
+import ErrorNote from '../../components/ErrorNote'
 import PageHeader from '../../components/PageHeader'
 import SelectField from '../../components/SelectField'
 import { setBatchStatus, useAdminBatches } from '../../lib/adminData'
 import { BATCH_STATUS } from '../../lib/status'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 import type { CardBatchStatus } from '../../types'
 
@@ -20,6 +22,7 @@ export default function AdminCardOrdersPage() {
   const batches = useAdminBatches().data
   const online = useOnline()
   const [registering, setRegistering] = useState(false)
+  const change = useAction()
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
@@ -32,6 +35,7 @@ export default function AdminCardOrdersPage() {
           </Button>
         }
       />
+      <ErrorNote message={change.error} />
       {batches.length === 0 ? (
         <EmptyState icon={Package} title="No card orders yet" text="Orders appear here." />
       ) : (
@@ -42,9 +46,11 @@ export default function AdminCardOrdersPage() {
                 <SelectField
                   label="Change status"
                   value={b.batch.status}
-                  disabled={!online}
+                  disabled={!online || change.busy}
                   onChange={(e) =>
-                    setBatchStatus(b.batch.batch_id, e.target.value as CardBatchStatus)
+                    change.run(() =>
+                      setBatchStatus(b.batch.batch_id, e.target.value as CardBatchStatus),
+                    )
                   }
                   options={STATUS_OPTIONS}
                 />

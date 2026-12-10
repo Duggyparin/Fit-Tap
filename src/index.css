@@ -31,3 +31,20 @@
     cursor: pointer;
   }
 }
+
+/* The moving part of the top progress bar (ProgressBar.tsx). */
+@keyframes fittap-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+/* The progress bar shows only after a short wait. */
+@keyframes fittap-appear {
+  to {
+    opacity: 1;
+  }
+}

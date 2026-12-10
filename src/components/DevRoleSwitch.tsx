@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router'
 import { switchUser } from '../lib/adminData'
 import { useCurrentUser } from '../lib/data'
+import SupabaseStatus from './SupabaseStatus'
 
 // Development only: test the app as a gym owner or as the platform admin.
 // Render it only behind import.meta.env.DEV.
@@ -32,6 +33,7 @@ export default function DevRoleSwitch() {
           {label}
         </button>
       ))}
+      <SupabaseStatus />
     </div>
   )
 }

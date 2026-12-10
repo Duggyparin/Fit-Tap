@@ -3,9 +3,11 @@ import { recordGymPayment } from '../../lib/adminData'
 import { formatDate, todayInManila } from '../../lib/format'
 import { NEW_PAYMENT, parsePesos, referenceError } from '../../lib/payments'
 import { addMonth, cycleMonths, cyclePrice } from '../../lib/platform'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 import type { Gym, GymPaymentKind } from '../../types'
 import Button from '../Button'
+import ErrorNote from '../ErrorNote'
 import Field from '../Field'
 import Modal from '../Modal'
 import PaymentFields from '../PaymentFields'
@@ -20,6 +22,7 @@ export default function GymPaymentDialog({
   onClose: () => void
 }) {
   const online = useOnline()
+  const action = useAction()
   const due = kind === 'setup' ? gym.setup_fee_centavos : cyclePrice(gym)
   const [amount, setAmount] = useState(String(due / 100))
   const [payment, setPayment] = useState(NEW_PAYMENT)
@@ -31,8 +34,10 @@ export default function GymPaymentDialog({
     event.preventDefault()
     if (!online) return
     if (centavos === null || referenceError(payment)) return setTried(true)
-    recordGymPayment(gym.gym_id, centavos, payment, kind)
-    onClose()
+    void action.run(async () => {
+      await recordGymPayment(gym.gym_id, centavos, payment, kind)
+      onClose()
+    })
   }
 
   return (
@@ -57,8 +62,13 @@ export default function GymPaymentDialog({
             ? 'The one-time setup fee does not change the due date.'
             : `Next due date will be ${formatDate(next)}.`}
         </p>
-        <Button type="submit" disabled={!online}>
-          Save payment
+        <ErrorNote message={action.error} />
+        <Button
+          type="submit"
+          loading={action.busy}
+          disabled={!online || action.busy}
+        >
+          {action.busy ? 'Saving…' : 'Save payment'}
         </Button>
         <Button variant="secondary" onClick={onClose}>
           Cancel

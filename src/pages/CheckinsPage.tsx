@@ -10,6 +10,7 @@ import ManualCheckinDialog from '../components/ManualCheckinDialog'
 import { matchesFilter, summaryHint, type CheckinFilter } from '../lib/checkins'
 import { EXPIRING_DAYS } from '../lib/constants'
 import { clearCheckins, simulateTap, useCheckinSummary, useTodayCheckins } from '../lib/data'
+import { LIVE } from '../lib/supabase'
 import { formatDate, todayInManila } from '../lib/format'
 
 const FILTERS: { value: CheckinFilter; label: string; empty: string }[] = [
@@ -37,8 +38,8 @@ export default function CheckinsPage() {
           <p className="text-sm text-ink-muted">{formatDate(todayInManila())}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {/* Test buttons: not included in the production build. */}
-          {import.meta.env.DEV && (
+          {/* Test buttons: sample data only, never in the production build. */}
+          {import.meta.env.DEV && !LIVE && (
             <>
               <Button variant="secondary" onClick={simulateTap}>
                 Simulate tap

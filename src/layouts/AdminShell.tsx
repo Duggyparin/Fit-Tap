@@ -3,12 +3,14 @@ import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import DevRoleSwitch from '../components/DevRoleSwitch'
 import Icon from '../components/Icon'
+import NotificationBell from '../components/NotificationBell'
 import { ADMIN_SIDEBAR_ITEMS, ADMIN_TAB_ITEMS, adminActiveTab } from '../components/nav/adminNav'
 import BottomNav from '../components/nav/BottomNav'
 import Sidebar from '../components/nav/Sidebar'
 import OfflineBanner from '../components/OfflineBanner'
 import { stopViewAs } from '../lib/adminData'
 import { useCurrentUser } from '../lib/data'
+import { LIVE } from '../lib/supabase'
 
 // The platform admin's frame. The navy "FitTap Admin" header on every screen
 // makes it impossible to mistake for a gym's view.
@@ -35,13 +37,16 @@ export default function AdminShell() {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-10">
-          {import.meta.env.DEV && <DevRoleSwitch />}
+          {import.meta.env.DEV && !LIVE && <DevRoleSwitch />}
           <header className="flex min-h-14 items-center justify-between gap-3 bg-navy px-4 text-card lg:px-8">
             <p className="flex items-center gap-2 font-bold">
               <Icon icon={ShieldCheck} />
               FitTap Admin
             </p>
-            <p className="truncate text-sm text-card/70">{user.display_name}</p>
+            <div className="flex min-w-0 items-center gap-2">
+              <p className="hidden truncate text-sm text-card/70 sm:block">{user.display_name}</p>
+              <NotificationBell tone="dark" />
+            </div>
           </header>
           <OfflineBanner />
         </div>

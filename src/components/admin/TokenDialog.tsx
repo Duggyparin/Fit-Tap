@@ -1,5 +1,6 @@
 import { Copy, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
+import { LIVE } from '../../lib/supabase'
 import Button from '../Button'
 import Icon from '../Icon'
 import Modal from '../Modal'
@@ -47,7 +48,9 @@ export default function TokenDialog({
           {copied === 'no' && 'Could not copy. Select the text and copy it by hand.'}
         </p>
         <p className="text-sm text-ink-muted">
-          Demo token: it does not work with a real scanner yet.
+          {LIVE
+            ? 'The scanner can check members in as soon as this token is saved on it.'
+            : 'Demo token: it does not work with a real scanner yet.'}
         </p>
         <Button variant="secondary" onClick={onClose}>
           I have saved it

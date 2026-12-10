@@ -1,11 +1,13 @@
 import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import Button from '../components/Button'
+import ErrorNote from '../components/ErrorNote'
 import PageHeader from '../components/PageHeader'
 import PlanDialog from '../components/PlanDialog'
 import Switch from '../components/Switch'
 import { setPlanActive, useIsOwner, usePlans } from '../lib/data'
 import { formatPeso } from '../lib/format'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 import type { Plan } from '../types'
 
@@ -16,6 +18,7 @@ export default function PlansPage() {
   // undefined = closed, null = adding a new plan
   const [editing, setEditing] = useState<Plan | null | undefined>(undefined)
   const activeCount = plans.filter((p) => p.is_active).length
+  const toggle = useAction()
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
@@ -30,6 +33,7 @@ export default function PlansPage() {
           )
         }
       />
+      <ErrorNote message={toggle.error} />
       <ul className="divide-y divide-line rounded-xl border border-line bg-card">
         {plans.map((plan) => (
           <li key={plan.plan_id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
@@ -47,8 +51,10 @@ export default function PlansPage() {
                 offText="Retired"
                 checked={plan.is_active}
                 // At least one plan must stay on sale.
-                disabled={!isOwner || !online || (plan.is_active && activeCount === 1)}
-                onChange={(active) => setPlanActive(plan.plan_id, active)}
+                disabled={
+                  !isOwner || !online || toggle.busy || (plan.is_active && activeCount === 1)
+                }
+                onChange={(active) => toggle.run(() => setPlanActive(plan.plan_id, active))}
               />
               {isOwner && (
                 <Button variant="secondary" icon={Pencil} onClick={() => setEditing(plan)}>

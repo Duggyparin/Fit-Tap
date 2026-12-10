@@ -62,22 +62,45 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 
 ## Open: server side
 
-- [ ] **Owner invites**: an Edge Function using the Supabase Auth admin API (service key on the server only) that the admin calls to invite an owner, creating the `app_user` row. Also resend invite and set `accepted_at`.
+- [x] **Owner invites** (written, not deployed): Edge Function `supabase/functions/invite-owner` (invite and resend, platform admin only) plus migration `20261210000000_owner_invites_and_view_as.sql` (`admin_add_owner`, `admin_note_invite_resent`, `admin_log_view_as`, `accept_invite`). Setup steps: [go-live.md](go-live.md).
+- [x] **Sign in with Google with admin approval** (written, not applied): migration `20261210010000_google_access_requests.sql` (`access_request`, `request_access`, `admin_approve_access`, `admin_reject_access`) and the admin page **Access requests**. Approval makes the person owner or staff of one gym. Google setup: [go-live.md](go-live.md) step 5.
+- [x] **Staff accounts** (written, not applied): migration `20261210020000_staff_invites.sql`. The owner adds staff by name and Google email on the Staff page; the person gets a staff account on their first Google sign-in, with no platform admin approval. The owner can remove an unused invite and turn staff off and on. All logged in the gym activity log.
 - [ ] **Photo cleanup**: a small scheduled Edge Function that deletes files in `member-photos` with no matching `member.photo_url` (orphans left by automatic anonymizing or abandoned registrations).
 - [ ] Moving scanners between stock, gym and repair (`hardware_status`, `gym_id`) has no function yet.
 - [ ] Offline check-ins (Wave 3, #10): a `scanner_sync` function that accepts queued check-ins with their own `checkin_id` and ignores ones already saved.
 - [ ] Supabase grants new tables to `anon` and `authenticated` by default: every later migration must repeat the revoke/grant pattern at the end of this one.
 - [ ] Update the build guide's test data (Step 6.3): use `current_date + 29` for a 30-day plan.
 
-## Open: website (when it switches from mock data to Supabase)
+## Website on Supabase (2026-12-10, not yet tested on the real project)
 
-- [ ] Replace `src/lib/data.ts` and `src/lib/adminData.ts` writes with calls to the database functions, and map their error words (`not_allowed`, `gym_suspended`, `scanner_busy`, `member_has_card`, `membership_frozen`, `membership_expired`, `not_overdue`, ...) to messages.
-- [ ] Show a banner on every gym screen while the gym is suspended, and disable the save buttons.
-- [ ] Staff screens: hide income and reports, and load a member's latest payment with `member_latest_payment` instead of the full payment history.
+- [x] LIVE mode when `.env.local` has the URL and publishable key (`src/lib/supabase.ts`); `VITE_USE_SAMPLE_DATA=true` switches back to sample data.
+- [x] Login with Google only ("Continue with Google"), and logout. An email invite link logs the owner in once and marks the invite accepted; after that they use Google with the same email. Every screen waits behind a login (`AuthGate`); a login without an active `app_user` sees "no FitTap account".
+- [x] After login, every readable table is loaded into the existing store (`src/lib/live.ts`); recent check-ins, scanners and link requests refresh every 15 s, everything else every 5 minutes and after each save. Link mode reads its request every 2 s.
+- [x] Every save in `data.ts` and `adminData.ts` calls its database function; error words become plain messages (`src/lib/errors.ts`), shown next to the button.
+- [x] Photos and QR codes upload to the private buckets with new file names and are shown through signed links. Replaced QR files and an anonymized member's photo are removed afterwards (the database change first, so a failed removal only leaves a file for the cleanup job).
+- [x] Suspended gym: banner and read-only screens (the scanner keeps working).
+- [x] Link card: `blocked` result ("lost or disabled"); a card number from another gym is "not found".
+- [x] Gym activity log knows `membership_frozen` and `membership_unfrozen`.
+- [x] Simulate buttons (tap, link tap, 5 cards) and the "Testing as" switch only exist with sample data.
+
+## Notifications (2026-12-10, written, not applied)
+
+- [x] Bell in the top bar (and a slim header on phones) with unread count; clicking opens the page and marks it read. Migration `20261210030000_notifications.sql`.
+- [x] Right away: new access request (admins), approval (the person), staff joined (owners), gym suspended or active again (owners and staff).
+- [x] Daily 8:00 AM Manila (pg_cron): memberships ending within 7 days (owners and staff), FitTap payment due within 3 days (owners), gym overdue (admins). Read notifications older than 60 days are deleted.
+- [ ] Scanner offline alerts: after the firmware sends heartbeats (otherwise an idle scanner looks offline).
+- [ ] Phone push notifications (when the website is closed): later, once the website is online.
+- [ ] Optional emails for the same events: only if an email service is set up (go-live.md step 6).
+
+## Open: website
+
+- [ ] **Test everything on the real project** (go-live.md step 7).
+- [ ] Staff screens: hide income and reports, and load a member's latest payment with `member_latest_payment` (today staff see only today's payments in the history, because of Row Level Security).
 - [ ] Match the freeze rule in `memberAccess()` (`src/lib/membership.ts`): today it denies when *any* running membership is frozen; the server uses "a frozen membership that has started". Add freeze and unfreeze buttons (Wave 2).
 - [ ] Link card: show the new `blocked` result ("Card is lost or disabled"); link by card number now returns `not_found` for another gym's number (numbers are only unique within a gym).
-- [ ] Uploads: give every photo and QR picture a new file name (`<gym_id>/<random>.jpg`); delete the old photo file before calling `anonymize_member`.
-- [ ] Gym audit log: add the new actions `membership_frozen` and `membership_unfrozen`.
+- [ ] Loading: every row is loaded after login. Fine for the first gyms; with years of check-ins, Reports should ask the database for one date range instead.
+- [ ] Live updates: polling (15 s, link mode 2 s) could become Supabase Realtime later.
+- [ ] The website bundle is about 600 KB (the Supabase library); split it later if phones load it slowly.
 
 ## Open: firmware (not changed yet)
 

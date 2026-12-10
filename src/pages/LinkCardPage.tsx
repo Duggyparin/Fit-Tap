@@ -18,6 +18,7 @@ import {
   useScanners,
   type MemberDetail,
 } from '../lib/data'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 
 type Step = 'choose' | 'scanner' | 'recent' | 'number'
@@ -59,6 +60,7 @@ function LinkSteps({ record }: { record: MemberDetail }) {
   const [requestId, setRequestId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [linkedByHand, setLinkedByHand] = useState(false)
+  const action = useAction()
   const request = useLinkRequest(requestId).data
   // The default scanner is first in the list.
   const scannerId = picked ?? scanners[0]?.scanner.scanner_id ?? ''
@@ -76,7 +78,9 @@ function LinkSteps({ record }: { record: MemberDetail }) {
     return () => {
       mounted.current = false
       window.setTimeout(() => {
-        if (!mounted.current && waitingId.current) endLinkRequest(waitingId.current, 'cancelled')
+        if (!mounted.current && waitingId.current) {
+          void endLinkRequest(waitingId.current, 'cancelled')
+        }
       })
     }
   }, [])
@@ -89,15 +93,18 @@ function LinkSteps({ record }: { record: MemberDetail }) {
   }, [linked, navigate, profile])
 
   function start(id = scannerId) {
-    const next = startLinkRequest(member.member_id, id)
-    setBusy(next === null)
-    setRequestId(next?.request_id ?? null)
+    void action.run(async () => {
+      const next = await startLinkRequest(member.member_id, id)
+      setBusy(next === null)
+      setRequestId(next?.request_id ?? null)
+    })
   }
 
   function stopWaiting() {
-    if (requestId) endLinkRequest(requestId, 'cancelled')
+    if (requestId) void endLinkRequest(requestId, 'cancelled')
     setRequestId(null)
     setBusy(false)
+    action.setError(null)
   }
 
   function open(next: Step) {
@@ -130,8 +137,12 @@ function LinkSteps({ record }: { record: MemberDetail }) {
           Card {card.card_number ?? 'without a number'} will stop working at once. Then you can link
           the new card.
         </p>
-        <Button onClick={() => markCardsLost(member.member_id)} disabled={!online}>
-          Mark as lost and continue
+        <Button
+          onClick={() => action.run(() => markCardsLost(member.member_id))}
+          loading={action.busy}
+          disabled={!online}
+        >
+          {action.busy ? 'Saving…' : 'Mark as lost and continue'}
         </Button>
         <ButtonLink variant="secondary" to={profile}>
           Keep the old card
@@ -214,6 +225,11 @@ function LinkSteps({ record }: { record: MemberDetail }) {
           </p>
         </div>
       </header>
+      {action.error && (
+        <p role="alert" className="rounded-xl border border-danger bg-card p-4 text-sm font-semibold">
+          {action.error}
+        </p>
+      )}
       {body}
     </div>
   )

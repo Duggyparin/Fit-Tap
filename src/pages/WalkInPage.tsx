@@ -9,6 +9,7 @@ import { addWalkIn, useSettings, useTodayWalkIns } from '../lib/data'
 import { formatPeso, formatTime } from '../lib/format'
 import { METHOD_LABEL, NEW_PAYMENT, parsePesos, referenceError } from '../lib/payments'
 import { useNow } from '../lib/useNow'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 import type { WalkIn } from '../types'
 
@@ -24,6 +25,7 @@ export default function WalkInPage() {
   const [payment, setPayment] = useState(NEW_PAYMENT)
   const [tried, setTried] = useState(false)
   const [last, setLast] = useState<WalkIn | null>(null)
+  const record = useAction()
 
   const amountText = typed ?? String(settings.walkInCentavos / 100)
   const amount = parsePesos(amountText)
@@ -36,12 +38,14 @@ export default function WalkInPage() {
     event.preventDefault()
     if (!online) return
     if (errors.amount || errors.reference) return setTried(true)
-    setLast(addWalkIn({ guestName: name, amountCentavos: amount!, payment }))
-    // Ready for the next guest.
-    setName('')
-    setTyped(null)
-    setPayment(NEW_PAYMENT)
-    setTried(false)
+    void record.run(async () => {
+      setLast(await addWalkIn({ guestName: name, amountCentavos: amount!, payment }))
+      // Ready for the next guest.
+      setName('')
+      setTyped(null)
+      setPayment(NEW_PAYMENT)
+      setTried(false)
+    })
   }
 
   return (
@@ -75,8 +79,18 @@ export default function WalkInPage() {
             <span className="text-ink-muted">Time, recorded automatically</span>
             <strong className="ml-auto">{formatTime(new Date(now).toISOString())}</strong>
           </p>
-          <Button type="submit" disabled={!online}>
-            Record walk-in{amount !== null && ` · ${formatPeso(amount)}`}
+          {record.error && (
+            <p role="alert" className="rounded-xl border border-danger bg-card p-4 text-sm font-semibold">
+              {record.error}
+            </p>
+          )}
+          <Button
+            type="submit"
+            loading={record.busy}
+            disabled={!online || record.busy}
+          >
+            {record.busy ? 'Saving…' : 'Record walk-in'}
+            {!record.busy && amount !== null && ` · ${formatPeso(amount)}`}
           </Button>
           {!online && <p className="text-sm text-ink-muted">Reconnect to the internet to save.</p>}
           <div role="status">

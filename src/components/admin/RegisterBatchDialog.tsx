@@ -3,8 +3,12 @@ import { useId, useState, type FormEvent } from 'react'
 import { registerBatch, useAdminBatches, useAdminGyms, useUsedCards } from '../../lib/adminData'
 import { parseCardLines } from '../../lib/batches'
 import { formatDate } from '../../lib/format'
+import { LIVE } from '../../lib/supabase'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 import Button from '../Button'
+import ErrorNote from '../ErrorNote'
+import NoGymsNote from './NoGymsNote'
 import Modal from '../Modal'
 import SelectField from '../SelectField'
 
@@ -19,8 +23,9 @@ export default function RegisterBatchDialog({ onClose }: { onClose: () => void }
   const gyms = useAdminGyms().data
   const batches = useAdminBatches().data
   const textId = useId()
-  const [gymId, setGymId] = useState(gyms[0].gym.gym_id)
+  const [gymId, setGymId] = useState(gyms[0]?.gym.gym_id ?? '')
   const [batchId, setBatchId] = useState('new')
+  const action = useAction()
   const [text, setText] = useState('')
   const [tried, setTried] = useState(false)
   const used = useUsedCards(gymId)
@@ -43,13 +48,16 @@ export default function RegisterBatchDialog({ onClose }: { onClose: () => void }
     event.preventDefault()
     if (!online) return
     if (problems.length > 0 || cards.length === 0) return setTried(true)
-    registerBatch(gymId, batchId === 'new' ? null : batchId, cards)
-    onClose()
+    void action.run(async () => {
+      await registerBatch(gymId, batchId === 'new' ? null : batchId, cards)
+      onClose()
+    })
   }
 
   return (
     <Modal title="Register batch" onClose={onClose}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        {gyms.length === 0 && <NoGymsNote />}
         <SelectField
           label="Gym"
           value={gymId}
@@ -93,14 +101,19 @@ export default function RegisterBatchDialog({ onClose }: { onClose: () => void }
             ))}
           </ul>
         )}
-        {/* Testing only: real UIDs come from the chips themselves. */}
-        {import.meta.env.DEV && (
+        {/* Testing only, never on the real database: real UIDs come from the chips. */}
+        {import.meta.env.DEV && !LIVE && (
           <Button variant="secondary" icon={Wand2} onClick={simulate}>
             Simulate 5 cards
           </Button>
         )}
-        <Button type="submit" disabled={!online}>
-          Save as stock
+        <ErrorNote message={action.error} />
+        <Button
+          type="submit"
+          loading={action.busy}
+          disabled={!online || action.busy || !gymId}
+        >
+          {action.busy ? 'Saving…' : 'Save as stock'}
         </Button>
         <Button variant="secondary" onClick={onClose}>
           Cancel

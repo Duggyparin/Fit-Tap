@@ -1,0 +1,83 @@
+// Turns what the database or the network says into a message for gym staff.
+// The database functions raise short error words (see the migrations); each
+// gets plain wording here. Anything unexpected gets a generic message, and the
+// details go to the browser console for debugging.
+
+const MESSAGES: Record<string, string> = {
+  // Access
+  not_allowed: 'You do not have permission to do this.',
+  gym_suspended:
+    'This gym is suspended, so changes cannot be saved. Please contact FitTap support.',
+  // Members, memberships and payments
+  member_not_found: 'This member was not found. Reload the page and try again.',
+  plan_not_found: 'This plan is no longer offered. Choose another plan.',
+  last_active_plan: 'Keep at least one active plan, so new members can register.',
+  photo_required: 'Take the member’s photo first.',
+  consent_required: 'The member must give consent.',
+  reference_required: 'Enter the GCash or Maya reference number.',
+  membership_expired: 'The membership has ended. Renew it first.',
+  membership_frozen: 'The membership is frozen. Unfreeze it first.',
+  membership_none: 'This member has no membership yet.',
+  membership_cancelled: 'The membership was cancelled.',
+  cannot_freeze: 'This membership cannot be frozen.',
+  not_frozen: 'This membership is not frozen.',
+  reason_required: 'Enter a reason.',
+  // Cards and scanners
+  member_has_card: 'This member already has a working card. Mark it as lost first.',
+  card_required: 'Enter the card number.',
+  scanner_busy: 'The scanner is busy linking another card. Try again in a moment.',
+  scanner_not_found: 'This scanner is not available. Reload the page and try again.',
+  cards_required: 'Add at least one card.',
+  batch_not_found: 'This card order was not found.',
+  // Settings and QR codes
+  bad_method: 'Choose GCash or Maya.',
+  bad_path: 'The picture could not be saved. Try again.',
+  name_required: 'Enter a name.',
+  // Platform admin
+  gym_not_found: 'This gym was not found. Reload the page and try again.',
+  not_overdue: 'A gym can only be suspended after its 7-day grace period.',
+  not_suspended: 'This gym is not suspended.',
+  email_invalid: 'Check the email address.',
+  email_taken: 'An account already uses this email.',
+  invite_not_pending: 'This owner has already accepted the invite.',
+  request_not_pending: 'This request was already handled. Reload the page.',
+  already_invited: 'This email was already added. It is waiting for its first sign-in.',
+  invite_not_found: 'This invite was already used or removed. Reload the page.',
+  staff_not_found: 'This staff member was not found. Reload the page.',
+  bad_role: 'Choose owner or staff.',
+  invite_service_missing:
+    'The invite service is not set up yet. Deploy the invite-owner function (see docs/go-live.md).',
+  invite_failed:
+    'The invite email could not be sent. Check the email settings in Supabase and try again.',
+  // Connection
+  network: 'Could not reach the server. Check the internet connection and try again.',
+}
+
+const FALLBACK = 'Something went wrong. Please try again.'
+
+// An error whose message is already a friendly sentence.
+export class FriendlyError extends Error {}
+
+export function friendly(word: string): FriendlyError {
+  return new FriendlyError(MESSAGES[word] ?? FALLBACK)
+}
+
+// The message to show for anything a save threw.
+export function messageFor(error: unknown): string {
+  if (error instanceof FriendlyError) return error.message
+  const text = errorText(error)
+  const word = Object.keys(MESSAGES).find((key) => text.includes(key))
+  if (word) return MESSAGES[word]
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(text)) {
+    return MESSAGES.network
+  }
+  console.error('FitTap: unexpected error', error)
+  return FALLBACK
+}
+
+function errorText(error: unknown): string {
+  if (!error) return ''
+  if (typeof error === 'string') return error
+  if (typeof error === 'object' && 'message' in error) return String(error.message)
+  return String(error)
+}

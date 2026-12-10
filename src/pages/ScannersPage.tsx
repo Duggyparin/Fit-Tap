@@ -1,9 +1,11 @@
+import ErrorNote from '../components/ErrorNote'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import { setDefaultScanner, useIsOwner, useScanners } from '../lib/data'
 import { formatAgo } from '../lib/format'
 import { scannerStatusLook } from '../lib/status'
 import { useNow } from '../lib/useNow'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 
 export default function ScannersPage() {
@@ -14,11 +16,13 @@ export default function ScannersPage() {
   const isOwner = useIsOwner()
   const online = useOnline()
   const now = useNow(30_000)
+  const choose = useAction()
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
       <PageHeader title="Scanners" subtitle="The default scanner is used when linking cards" />
-      <fieldset disabled={!isOwner || !online}>
+      <ErrorNote message={choose.error} />
+      <fieldset disabled={!isOwner || !online || choose.busy}>
         <legend className="sr-only">Default scanner</legend>
         <ul className="flex flex-col gap-3">
           {scanners.map(({ scanner, online: up }) => (
@@ -46,7 +50,7 @@ export default function ScannersPage() {
                   className="size-5 accent-primary"
                   checked={scanner.is_default}
                   disabled={scanner.status !== 'active'}
-                  onChange={() => setDefaultScanner(scanner.scanner_id)}
+                  onChange={() => choose.run(() => setDefaultScanner(scanner.scanner_id))}
                 />
                 {scanner.is_default ? 'Default scanner' : 'Make default'}
               </label>

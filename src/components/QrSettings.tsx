@@ -100,8 +100,8 @@ export default function QrSettings({ disabled }: { disabled: boolean }) {
           preview={pending.image}
           confirmText={pending.image ? 'Yes, use this code' : 'Remove code'}
           onClose={() => setPending(null)}
-          onConfirm={() => {
-            setQrCode(pending.method, pending.image)
+          onConfirm={async () => {
+            await setQrCode(pending.method, pending.image)
             setPending(null)
           }}
         />

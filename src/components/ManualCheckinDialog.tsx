@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { addManualCheckin, useMember, useTodayCheckins } from '../lib/data'
 import { formatDate, formatTime } from '../lib/format'
 import { canEnter, type MemberRecord } from '../lib/members'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 import type { Checkin } from '../types'
 import Button from './Button'
@@ -26,10 +27,12 @@ export default function ManualCheckinDialog({
   const [selected, setSelected] = useState<string | null>(memberId ?? null)
   const [done, setDone] = useState<Checkin | null>(null)
   const member = useMember(selected ?? undefined).data
+  const checkIn = useAction()
 
   function startOver() {
     setSelected(null)
     setDone(null)
+    checkIn.setError(null)
   }
 
   return (
@@ -51,7 +54,11 @@ export default function ManualCheckinDialog({
           record={member}
           onBack={memberId ? undefined : () => setSelected(null)}
           onClose={onClose}
-          onCheckIn={() => setDone(addManualCheckin(member.member.member_id))}
+          busy={checkIn.busy}
+          error={checkIn.error}
+          onCheckIn={() =>
+            checkIn.run(async () => setDone(await addManualCheckin(member.member.member_id)))
+          }
         />
       ) : (
         <MemberPicker autoFocus onSelect={setSelected} />
@@ -72,11 +79,15 @@ function Confirm({
   record,
   onBack,
   onClose,
+  busy,
+  error,
   onCheckIn,
 }: {
   record: MemberRecord
   onBack?: () => void
   onClose: () => void
+  busy: boolean
+  error: string | null
   onCheckIn: () => void
 }) {
   const online = useOnline()
@@ -110,8 +121,13 @@ function Confirm({
                 Already checked in today at {formatTime(earlier.checkin.scanned_at)}
               </p>
             )}
-            <Button onClick={onCheckIn} disabled={!online}>
-              Check in
+            {error && (
+              <p role="alert" className="rounded-lg border border-danger bg-card p-3 text-sm font-semibold">
+                {error}
+              </p>
+            )}
+            <Button onClick={onCheckIn} loading={busy} disabled={!online}>
+              {busy ? 'Checking in…' : 'Check in'}
             </Button>
             {!online && (
               <p className="text-sm text-ink-muted">Reconnect to the internet to check in.</p>

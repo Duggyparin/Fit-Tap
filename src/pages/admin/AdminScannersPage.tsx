@@ -1,8 +1,10 @@
 import { Ban, KeyRound, Plus, Star } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import TokenDialog from '../../components/admin/TokenDialog'
+import NoGymsNote from '../../components/admin/NoGymsNote'
 import Button from '../../components/Button'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import ErrorNote from '../../components/ErrorNote'
 import Field from '../../components/Field'
 import Modal from '../../components/Modal'
 import PageHeader from '../../components/PageHeader'
@@ -20,6 +22,7 @@ import {
 import { formatAgo } from '../../lib/format'
 import { HARDWARE_STATUS, scannerStatusLook } from '../../lib/status'
 import { useNow } from '../../lib/useNow'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 
 type Open =
@@ -34,6 +37,7 @@ export default function AdminScannersPage() {
   const now = useNow(30_000)
   const [open, setOpen] = useState<Open>(null)
   const close = () => setOpen(null)
+  const makeDefault = useAction()
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
@@ -46,6 +50,7 @@ export default function AdminScannersPage() {
           </Button>
         }
       />
+      <ErrorNote message={makeDefault.error} />
       <ul className="grid gap-3 lg:grid-cols-2">
         {scanners.map((item) => {
           const { scanner, gymName } = item
@@ -86,8 +91,11 @@ export default function AdminScannersPage() {
                     <Button
                       variant="secondary"
                       icon={Star}
-                      disabled={!online}
-                      onClick={() => setGymDefaultScanner(scanner.scanner_id)}
+                      loading={makeDefault.busy}
+                      disabled={!online || makeDefault.busy}
+                      onClick={() =>
+                        makeDefault.run(() => setGymDefaultScanner(scanner.scanner_id))
+                      }
                     >
                       Make default
                     </Button>
@@ -125,8 +133,8 @@ export default function AdminScannersPage() {
           message={`The old token of “${open.item.scanner.scanner_name}” stops working at once. The scanner stays offline until you put the new token on it.`}
           confirmText="Rotate token"
           onClose={close}
-          onConfirm={() => {
-            const token = rotateToken(open.item.scanner.scanner_id)
+          onConfirm={async () => {
+            const token = await rotateToken(open.item.scanner.scanner_id)
             if (token) {
               setOpen({ kind: 'token', name: open.item.scanner.scanner_name, token })
             } else close()
@@ -139,8 +147,8 @@ export default function AdminScannersPage() {
           message={`“${open.item.scanner.scanner_name}” at ${open.item.gymName} will be disabled and its token refused.`}
           confirmText="Revoke scanner"
           onClose={close}
-          onConfirm={() => {
-            revokeScanner(open.item.scanner.scanner_id)
+          onConfirm={async () => {
+            await revokeScanner(open.item.scanner.scanner_id)
             close()
           }}
         />
@@ -161,26 +169,31 @@ function RegisterDialog({
 }) {
   const online = useOnline()
   const gyms = useAdminGyms().data
-  const [gymId, setGymId] = useState(gyms[0].gym.gym_id)
+  const [gymId, setGymId] = useState(gyms[0]?.gym.gym_id ?? '')
   const [name, setName] = useState('')
   const [tried, setTried] = useState(false)
+  const action = useAction()
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!online) return
+    if (!online || !gymId) return
     if (!name.trim()) return setTried(true)
-    onDone(name.trim(), registerScanner(gymId, name))
+    void action.run(async () => onDone(name.trim(), await registerScanner(gymId, name)))
   }
 
   return (
     <Modal title="Register scanner" onClose={onClose}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <SelectField
-          label="Gym"
-          value={gymId}
-          onChange={(e) => setGymId(e.target.value)}
-          options={gyms.map((g) => ({ value: g.gym.gym_id, label: g.gym.gym_name }))}
-        />
+        {gyms.length === 0 ? (
+          <NoGymsNote />
+        ) : (
+          <SelectField
+            label="Gym"
+            value={gymId}
+            onChange={(e) => setGymId(e.target.value)}
+            options={gyms.map((g) => ({ value: g.gym.gym_id, label: g.gym.gym_name }))}
+          />
+        )}
         <Field
           label="Scanner name"
           placeholder="Front door"
@@ -188,8 +201,13 @@ function RegisterDialog({
           onChange={(e) => setName(e.target.value)}
           error={tried && !name.trim() ? 'Name the scanner.' : null}
         />
-        <Button type="submit" disabled={!online}>
-          Register and show token
+        <ErrorNote message={action.error} />
+        <Button
+          type="submit"
+          loading={action.busy}
+          disabled={!online || action.busy || !gymId}
+        >
+          {action.busy ? 'Saving…' : 'Register and show token'}
         </Button>
         <Button variant="secondary" onClick={onClose}>
           Cancel

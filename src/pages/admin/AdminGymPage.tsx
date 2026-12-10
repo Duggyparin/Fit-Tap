@@ -7,6 +7,7 @@ import Button from '../../components/Button'
 import ButtonLink from '../../components/ButtonLink'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import EmptyState from '../../components/EmptyState'
+import ErrorNote from '../../components/ErrorNote'
 import Icon from '../../components/Icon'
 import PageHeader from '../../components/PageHeader'
 import Panel from '../../components/Panel'
@@ -16,6 +17,7 @@ import { formatDate, formatPeso } from '../../lib/format'
 import { METHOD_LABEL } from '../../lib/payments'
 import { cyclePrice, GRACE_DAYS } from '../../lib/platform'
 import { GYM_STATUS, SUBSCRIPTION_STATUS } from '../../lib/status'
+import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 
 export default function AdminGymPage() {
@@ -23,6 +25,7 @@ export default function AdminGymPage() {
   const detail = useAdminGym(id).data
   const online = useOnline()
   const navigate = useNavigate()
+  const view = useAction()
   const [dialog, setDialog] = useState<'pay' | 'setup' | 'billing' | 'suspend' | 'reactivate' | null>(null)
 
   if (!detail) {
@@ -59,13 +62,18 @@ export default function AdminGymPage() {
         variant="secondary"
         icon={Eye}
         className="self-start"
-        onClick={() => {
-          startViewAs(gym.gym_id)
-          navigate('/')
-        }}
+        loading={view.busy}
+        disabled={view.busy}
+        onClick={() =>
+          view.run(async () => {
+            await startViewAs(gym.gym_id)
+            navigate('/')
+          })
+        }
       >
         View as gym (read-only)
       </Button>
+      <ErrorNote message={view.error} />
 
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
         <Panel title={`Onboarding checklist (${finished} of ${steps.length})`}>
@@ -190,8 +198,8 @@ export default function AdminGymPage() {
           title="Suspend gym?"
           message={`${gym.gym_name} will be marked as suspended.`}
           confirmText="Suspend gym"
-          onConfirm={() => {
-            suspendGym(gym.gym_id)
+          onConfirm={async () => {
+            await suspendGym(gym.gym_id)
             close()
           }}
           onClose={close}
@@ -202,8 +210,8 @@ export default function AdminGymPage() {
           title="Reactivate gym?"
           message={`${gym.gym_name} will get access again.`}
           confirmText="Reactivate gym"
-          onConfirm={() => {
-            reactivateGym(gym.gym_id)
+          onConfirm={async () => {
+            await reactivateGym(gym.gym_id)
             close()
           }}
           onClose={close}

@@ -4,6 +4,7 @@ import type { AuditAction, DateString, Gym } from '../types'
 
 // Placeholder prices: validate them with gym owners (roadmap #1).
 export const DEFAULT_SETUP_FEE_CENTAVOS = 150_000
+export const DEFAULT_MONTHLY_FEE_CENTAVOS = 150_000 // placeholder until prices are validated
 export const DEFAULT_ANNUAL_DISCOUNT = 10 // percent
 import { daysLeft, todayInManila } from './format'
 
@@ -27,6 +28,8 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   batch_registered: 'Batch registered',
   batch_status_changed: 'Order status changed',
   billing_changed: 'Billing changed',
+  access_approved: 'Access approved',
+  access_rejected: 'Access declined',
 }
 
 export type SubscriptionState = 'trial' | 'paid' | 'grace' | 'overdue' | 'suspended'

@@ -1,4 +1,4 @@
-import { Nfc } from 'lucide-react'
+import { Ban, Nfc } from 'lucide-react'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import DevRoleSwitch from '../components/DevRoleSwitch'
@@ -8,8 +8,11 @@ import { gymActiveTab, SIDEBAR_ITEMS, TAB_ITEMS } from '../components/nav/navIte
 import Sidebar from '../components/nav/Sidebar'
 import TopBar from '../components/nav/TopBar'
 import OfflineBanner from '../components/OfflineBanner'
+import Icon from '../components/Icon'
+import NotificationBell from '../components/NotificationBell'
 import ViewAsBanner from '../components/ViewAsBanner'
 import { useGym, useViewingGym } from '../lib/data'
+import { LIVE } from '../lib/supabase'
 
 // The frame around every signed-in page. Below lg: page + bottom tabs.
 // From lg: navy sidebar + top bar + page.
@@ -18,6 +21,10 @@ export default function AppShell() {
   const { pathname } = useLocation()
   const gym = useGym().data
   const viewing = useViewingGym()
+  // A suspended gym can still look at everything but change nothing (the
+  // database refuses its saves too); its scanners keep working.
+  const suspended = !viewing && gym.status === 'suspended'
+  const readOnly = viewing !== null || suspended
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
@@ -37,16 +44,31 @@ export default function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Stays visible while scrolling. */}
         <div className="sticky top-0 z-10">
-          {import.meta.env.DEV && <DevRoleSwitch />}
+          {import.meta.env.DEV && !LIVE && <DevRoleSwitch />}
           <TopBar />
+          {/* Phones have no top bar: the gym's name and the bell. */}
+          <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-card px-4 lg:hidden">
+            <p className="truncate font-bold text-navy">{gym.gym_name}</p>
+            <NotificationBell />
+          </div>
           {viewing && <ViewAsBanner gym={viewing} />}
+          {suspended && (
+            <p
+              role="status"
+              className="flex items-center gap-2 border-b border-danger bg-card px-4 py-2 text-sm font-semibold lg:px-8"
+            >
+              <Icon icon={Ban} size={18} className="shrink-0 text-danger" />
+              This gym is suspended: you can view everything, but changes cannot be saved. The
+              scanners still work. Please contact FitTap support.
+            </p>
+          )}
           <OfflineBanner />
         </div>
         {/* The bottom padding keeps content clear of the fixed tab bar. */}
         <main className="flex-1 px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-8 lg:pb-8">
-          {/* Read-only view: a disabled fieldset turns off every button and
-              field inside it. Links still work for moving around. */}
-          {viewing ? (
+          {/* Read-only (View as gym, or suspended): a disabled fieldset turns
+              off every button and field inside it. Links still work. */}
+          {readOnly ? (
             <fieldset disabled className="min-w-0">
               <Outlet />
             </fieldset>

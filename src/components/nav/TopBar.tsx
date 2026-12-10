@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useCurrentUser } from '../../lib/data'
 import Icon from '../Icon'
+import NotificationBell from '../NotificationBell'
 
 // Desktop only (lg and up). Pressing Enter searches the Members page.
 export default function TopBar() {
@@ -39,6 +40,7 @@ export default function TopBar() {
       </form>
 
       <div className="flex items-center gap-3">
+        <NotificationBell />
         <span className="flex size-10 items-center justify-center rounded-full bg-navy text-sm font-semibold text-card">
           {initials}
         </span>

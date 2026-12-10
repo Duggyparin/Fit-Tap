@@ -1,13 +1,18 @@
-// The in-memory "database" behind data.ts and adminData.ts. Screens never
-// import this file. It resets when the page reloads.
+// The in-memory copy of the data behind data.ts and adminData.ts. Screens
+// never import this file.
+//
+// LIVE mode (src/lib/supabase.ts): it starts empty and is filled from Supabase
+// after login (src/lib/live.ts), then refreshed after every save and every few
+// seconds. Sample mode: it starts with the mock data and resets on reload.
 
 import { useSyncExternalStore } from 'react'
 import * as mock from '../mock'
-import type { GymAuditEntry } from '../types'
+import type { AccessRequest, AppNotification, GymAuditEntry, StaffInvite } from '../types'
 import { mockId } from '../mock/helpers'
 import { anonymizeMembers } from './anonymize'
 import { WALK_IN_DEFAULT_CENTAVOS } from './constants'
 import { retentionDue, type PrivacyContact } from './privacy'
+import { LIVE } from './supabase'
 
 export type QrMethod = 'gcash' | 'maya'
 
@@ -27,6 +32,7 @@ export const DEFAULT_SETTINGS: GymSettings = {
 const ROLE_KEY = 'fittap-dev-user'
 
 function startingUser(): string {
+  if (LIVE) return '' // set after login
   if (!import.meta.env.DEV) return mock.OWNER_ID
   try {
     return sessionStorage.getItem(ROLE_KEY) ?? mock.OWNER_ID
@@ -37,7 +43,43 @@ function startingUser(): string {
 
 const { platform } = mock
 
-const initialDb = {
+// Sample mode: a few notifications so the bell has something to show.
+function sampleNotifications(): AppNotification[] {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const note = (n: number, kind: string, title: string, body: string, link: string, minutes: number, read = false) => ({
+    notification_id: mockId(970_000 + n),
+    user_id: startingUser(),
+    kind,
+    title,
+    body,
+    link,
+    created_at: ago(minutes),
+    read_at: read ? ago(minutes - 1) : null,
+  })
+  return [
+    note(1, 'memberships_expiring', '3 memberships end this week', 'Remind them to renew before their last day.', '/members?filter=expiring', 20),
+    note(2, 'staff_joined', 'New staff member', 'Maria can now use FitTap at your gym.', '/staff', 300),
+    note(3, 'payment_due', 'Your FitTap payment is due soon', 'Due on Dec 15. Thank you!', '/', 1500, true),
+  ]
+}
+
+// Where the login stands (LIVE mode). Sample mode is always 'ready'.
+//   loading     checking the saved login, or loading data after it
+//   signed_out  no login: show the login page
+//   no_account  logged in, but no active FitTap account for this email
+//   error       the data could not be loaded
+//   ready       logged in and the data is loaded
+export type SessionState = 'loading' | 'signed_out' | 'no_account' | 'error' | 'ready'
+
+// Why a login has no account (session 'no_account'):
+//   pending   signed in with Google, waiting for the platform admin
+//   rejected  the admin declined the request
+//   disabled  the account exists but was turned off
+export type NoAccountReason = 'pending' | 'rejected' | 'disabled'
+
+const sampleDb = {
+  session: 'ready' as SessionState,
+  noAccountReason: null as NoAccountReason | null,
   currentUserId: startingUser(),
   viewGymId: null as string | null, // set while the admin uses "View as gym"
   gyms: [mock.gym, ...platform.gyms],
@@ -58,9 +100,43 @@ const initialDb = {
   gymAuditLog: [] as GymAuditEntry[],
   // Mock only: the real hashes live on the server and never reach the browser.
   scannerTokenHashes: {} as Record<string, string>,
+  // Google sign-ins waiting for approval (LIVE only; the admin sees all).
+  accessRequests: [] as AccessRequest[],
+  // Staff the owner added who have not signed in yet.
+  staffInvites: [] as StaffInvite[],
+  // The signed-in person's own notifications, newest first.
+  notifications: sampleNotifications(),
 }
 
-export type Db = typeof initialDb
+export type Db = typeof sampleDb
+
+// LIVE mode starts with nothing; live.ts fills it in.
+export const EMPTY_DB: Db = {
+  session: 'loading',
+  noAccountReason: null,
+  currentUserId: '',
+  viewGymId: null,
+  gyms: [],
+  settingsByGym: {},
+  appUsers: [],
+  members: [],
+  memberships: [],
+  payments: [],
+  cards: [],
+  checkins: [],
+  linkRequests: [],
+  walkIns: [],
+  plans: [],
+  scanners: [],
+  cardBatches: [],
+  gymPayments: [],
+  auditLog: [],
+  gymAuditLog: [],
+  scannerTokenHashes: {},
+  accessRequests: [],
+  staffInvites: [],
+  notifications: [],
+}
 
 // Removes the personal details of members whose retention period has passed.
 // Mock only: for real this must be a scheduled job on the server.
@@ -86,7 +162,7 @@ function applyRetention(data: Db): Db {
   }
 }
 
-export let db: Db = applyRetention(initialDb)
+export let db: Db = LIVE ? EMPTY_DB : applyRetention(sampleDb)
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void) {
@@ -116,7 +192,7 @@ export function currentUserId() {
 // The gym whose screens are open.
 export function activeGymId(data: Db): string {
   const user = data.appUsers.find((u) => u.user_id === data.currentUserId)
-  return data.viewGymId ?? user?.gym_id ?? mock.GYM_ID
+  return data.viewGymId ?? user?.gym_id ?? (LIVE ? '' : mock.GYM_ID)
 }
 
 export function rememberUser(userId: string) {

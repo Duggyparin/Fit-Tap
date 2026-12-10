@@ -2,6 +2,7 @@ import { Clock, CreditCard, Nfc, Radio, TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import { endLinkRequest, simulateLinkTap, type ScannerView } from '../../lib/data'
 import { LINK_SECONDS } from '../../lib/constants'
+import { LIVE } from '../../lib/supabase'
 import { scannerLook } from '../../lib/status'
 import { useNow } from '../../lib/useNow'
 import { useOnline } from '../../lib/useOnline'
@@ -145,11 +146,14 @@ function Waiting({
     LINK_SECONDS,
     Math.max(0, Math.ceil((Date.parse(request.expires_at) - now) / 1000)),
   )
-  const refused = request.result === 'already_linked' || request.result === 'other_gym'
+  const refused =
+    request.result === 'already_linked' ||
+    request.result === 'other_gym' ||
+    request.result === 'blocked'
   const timedOut = !refused && (request.status === 'expired' || left === 0)
 
   useEffect(() => {
-    if (left === 0) endLinkRequest(request.request_id, 'expired')
+    if (left === 0) void endLinkRequest(request.request_id, 'expired')
   }, [left, request.request_id])
 
   if (refused || timedOut) {
@@ -157,7 +161,9 @@ function Waiting({
       ? 'Time ran out.'
       : request.result === 'other_gym'
         ? 'This card belongs to another gym.'
-        : 'This card already belongs to another member.'
+        : request.result === 'blocked'
+          ? 'This card is lost or disabled.'
+          : 'This card already belongs to another member.'
     return (
       <div role="alert" className={PANEL}>
         <Icon icon={timedOut ? Clock : CreditCard} size={48} className="text-danger" />
@@ -191,7 +197,7 @@ function Waiting({
         Cancel
       </Button>
 
-      {import.meta.env.DEV && (
+      {import.meta.env.DEV && !LIVE && (
         <div className="mt-2 flex w-full flex-col gap-2 border-t border-line pt-3">
           <p className="text-xs text-ink-muted">Testing only: Simulate tap</p>
           <div className="flex flex-wrap justify-center gap-2">

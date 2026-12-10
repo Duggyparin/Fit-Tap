@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import Button from '../components/Button'
 import Field from '../components/Field'
 import Icon from '../components/Icon'
+import NoPlansNote from '../components/NoPlansNote'
 import PaymentFields from '../components/PaymentFields'
 import PhotoCapture from '../components/PhotoCapture'
 import PlanPicker from '../components/PlanPicker'
@@ -13,6 +14,7 @@ import { formatDate, formatPeso, todayInManila } from '../lib/format'
 import { formatPhoneInput, isValidPhone } from '../lib/members'
 import { endDateFor } from '../lib/membership'
 import { NEW_PAYMENT, referenceError } from '../lib/payments'
+import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 
 const SECTION = 'flex flex-col gap-4'
@@ -38,6 +40,7 @@ export default function RegisterMemberPage() {
   const [payment, setPayment] = useState(NEW_PAYMENT)
   const [tried, setTried] = useState(false)
   const [showNotice, setShowNotice] = useState(false)
+  const register = useAction()
 
   const plan = plans.find((p) => p.plan_id === planId)
   const start = todayInManila()
@@ -68,9 +71,11 @@ export default function RegisterMemberPage() {
       })
       return
     }
-    const id = registerMember({ fullName, phone, email, photoUrl: photo!, planId, payment })
-    // replace: "Back" should not return to a form that was already saved.
-    navigate(thenLinkCard ? `/members/${id}/link-card` : `/members/${id}`, { replace: true })
+    void register.run(async () => {
+      const id = await registerMember({ fullName, phone, email, photoUrl: photo!, planId, payment })
+      // replace: "Back" should not return to a form that was already saved.
+      navigate(thenLinkCard ? `/members/${id}/link-card` : `/members/${id}`, { replace: true })
+    })
   }
 
   function onSubmit(event: FormEvent) {
@@ -79,7 +84,7 @@ export default function RegisterMemberPage() {
   }
 
   if (!plan) {
-    return <p className="text-sm">There are no active plans. Add one on the Plans page first.</p>
+    return <NoPlansNote />
   }
 
   return (
@@ -195,14 +200,28 @@ export default function RegisterMemberPage() {
               Please fix the marked fields.
             </p>
           )}
+          {register.error && (
+            <p role="alert" className="self-center text-sm font-semibold lg:mr-auto">
+              ⚠ {register.error}
+            </p>
+          )}
           {!online && (
             <p className="self-center text-sm text-ink-muted">Reconnect to the internet to save.</p>
           )}
-          <Button variant="secondary" onClick={() => save(false)} disabled={!online}>
+          <Button
+            variant="secondary"
+            onClick={() => save(false)}
+            disabled={!online || register.busy}
+          >
             Save without card
           </Button>
-          <Button type="submit" icon={CreditCard} disabled={!online}>
-            Save and link card
+          <Button
+            type="submit"
+            icon={CreditCard}
+            loading={register.busy}
+            disabled={!online || register.busy}
+          >
+            {register.busy ? 'Saving…' : 'Save and link card'}
           </Button>
         </div>
       </form>

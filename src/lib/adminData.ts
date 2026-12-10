@@ -1,11 +1,12 @@
-// Data for the platform admin area (all gyms). Like data.ts, it uses the
-// in-memory store now and Supabase later. Every admin action writes an audit
-// entry. In the real system these actions must run on the server and be
-// allowed only for platform_admin accounts.
+// Data for the platform admin area (all gyms). Like data.ts, hooks read the
+// in-memory store and actions are async. In LIVE mode every action is a
+// database function that checks the caller is a platform admin and writes the
+// audit log in the same transaction; sample mode changes the mock data.
 
 import { useMemo } from 'react'
 import { ADMIN_ID, OWNER_ID } from '../mock'
 import type {
+  AccessRequest,
   AppUser,
   AuditAction,
   AuditEntry,
@@ -20,23 +21,29 @@ import type {
 import { countBatch, type BatchCounts, type NewCard } from './batches'
 import { setDefaultScanner, type Query } from './data'
 import { formatAgo, formatDate, formatPeso, todayInManila } from './format'
+import { friendly, FriendlyError, messageFor } from './errors'
 import { buildMemberRecord, canEnter } from './members'
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import {
   addMonth,
   cycleMonths,
   daysOverdue,
+  DEFAULT_ANNUAL_DISCOUNT,
+  DEFAULT_MONTHLY_FEE_CENTAVOS,
+  DEFAULT_SETUP_FEE_CENTAVOS,
   ONBOARDING_STUCK_DAYS,
+  type OnboardingStep,
   onboardingSteps,
   QUIET_DAYS,
   SCANNER_ALERT_MINUTES,
   subscriptionState,
-  type OnboardingStep,
   type SubscriptionState,
 } from './platform'
+import { call, callInviteFunction, loadAll, save } from './live'
 import { dayOf } from './reports'
 import { isScannerOnline } from './scanners'
 import { currentUserId, db, newId, rememberUser, update, useAll, type Db } from './store'
+import { LIVE } from './supabase'
 import { useNow } from './useNow'
 
 // ---------- Development only: switch between roles ----------
@@ -145,6 +152,7 @@ export interface Overview {
   checkinsToday: number
   scannersOffline: number
   overdueGyms: number
+  pendingAccess: number // Google sign-ins waiting for approval
   alerts: Alert[]
 }
 
@@ -218,6 +226,7 @@ export function useOverview(): Query<Overview> {
           g.subscription === 'overdue' ||
           (g.subscription === 'suspended' && daysOverdue(g.gym) > 0),
       ).length,
+      pendingAccess: data.accessRequests.filter((r) => r.status === 'pending').length,
       alerts,
     },
     isLoading: false,
@@ -260,8 +269,10 @@ export function emailTaken(email: string): boolean {
   return db.appUsers.some((u) => u.email.toLowerCase() === wanted)
 }
 
-// Adds a gym on trial and invites its owner.
-export function addGym(input: {
+// Adds a gym on trial and invites its owner. In LIVE mode the invite is a
+// separate step that can fail on its own (for example, email settings), so
+// the gym is kept and inviteProblem says what went wrong.
+export async function addGym(input: {
   name: string
   city: string
   feeCentavos: number
@@ -270,7 +281,23 @@ export function addGym(input: {
   discountPercent: number
   ownerName: string
   ownerEmail: string
-}): string {
+}): Promise<{ gymId: string; inviteProblem: unknown }> {
+  if (LIVE) {
+    const gymId = await save<string>('admin_add_gym', {
+      p_name: input.name.trim(),
+      p_city: input.city.trim(),
+      p_monthly_centavos: input.feeCentavos,
+      p_setup_centavos: input.setupFeeCentavos,
+      p_billing_cycle: input.billingCycle,
+      p_discount_percent: input.discountPercent,
+    })
+    try {
+      await inviteOwner(gymId, input.ownerName, input.ownerEmail)
+      return { gymId, inviteProblem: null }
+    } catch (problem) {
+      return { gymId, inviteProblem: problem }
+    }
+  }
   const gym: Gym = {
     gym_id: newId(),
     gym_name: input.name.trim(),
@@ -294,10 +321,20 @@ export function addGym(input: {
     entry('gym_added', gym.gym_id, `Added ${gym.gym_name}`),
     entry('owner_invited', gym.gym_id, `Invited ${owner.email}`),
   )
-  return gym.gym_id
+  return { gymId: gym.gym_id, inviteProblem: null }
 }
 
-export function inviteOwner(gymId: string, name: string, email: string) {
+export async function inviteOwner(gymId: string, name: string, email: string) {
+  if (LIVE) {
+    await callInviteFunction({
+      action: 'invite',
+      gym_id: gymId,
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+    })
+    await loadAll() // the invite function saved through the database
+    return
+  }
   const owner = newOwner(gymId, name, email)
   commit(
     { appUsers: [...db.appUsers, owner] },
@@ -305,7 +342,12 @@ export function inviteOwner(gymId: string, name: string, email: string) {
   )
 }
 
-export function resendInvite(userId: string) {
+export async function resendInvite(userId: string) {
+  if (LIVE) {
+    await callInviteFunction({ action: 'resend', user_id: userId })
+    await loadAll() // the invite function saved through the database
+    return
+  }
   const user = db.appUsers.find((u) => u.user_id === userId)
   if (!user || user.accepted_at) return
   const invited_at = new Date().toISOString()
@@ -323,12 +365,22 @@ function changeGym(gymId: string, changes: Partial<Gym>) {
 // cycle on; a trial gym's first one starts its subscription today. The one-time
 // setup fee changes neither. Paying does not lift a suspension: that is a
 // separate, deliberate step.
-export function recordGymPayment(
+export async function recordGymPayment(
   gymId: string,
   amountCentavos: number,
   payment: PaymentInput,
   kind: GymPaymentKind,
 ) {
+  if (LIVE) {
+    await save('admin_record_gym_payment', {
+      p_gym_id: gymId,
+      p_kind: kind,
+      p_amount_centavos: amountCentavos,
+      p_method: payment.method,
+      p_reference_no: savedReference(payment),
+    })
+    return
+  }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
   if (!gym) return
   const paid: GymPayment = {
@@ -364,7 +416,15 @@ export function recordGymPayment(
 }
 
 // The new cycle and discount apply to the next payment; the due date stays.
-export function setBilling(gymId: string, cycle: BillingCycle, discountPercent: number) {
+export async function setBilling(gymId: string, cycle: BillingCycle, discountPercent: number) {
+  if (LIVE) {
+    await save('admin_set_billing', {
+      p_gym_id: gymId,
+      p_cycle: cycle,
+      p_discount_percent: discountPercent,
+    })
+    return
+  }
   commit(
     {
       gyms: changeGym(gymId, {
@@ -380,14 +440,22 @@ export function setBilling(gymId: string, cycle: BillingCycle, discountPercent: 
   )
 }
 
-export function suspendGym(gymId: string) {
+export async function suspendGym(gymId: string) {
+  if (LIVE) {
+    await save('admin_suspend_gym', { p_gym_id: gymId })
+    return
+  }
   commit(
     { gyms: changeGym(gymId, { status: 'suspended' }) },
     entry('gym_suspended', gymId, 'Suspended'),
   )
 }
 
-export function reactivateGym(gymId: string) {
+export async function reactivateGym(gymId: string) {
+  if (LIVE) {
+    await save('admin_reactivate_gym', { p_gym_id: gymId })
+    return
+  }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
   if (!gym) return
   commit(
@@ -414,9 +482,98 @@ export function useOwners(): Query<(AppUser & { gymName: string })[]> {
   return { data: owners, isLoading: false }
 }
 
+// ---------- Access requests (Google sign-ins waiting for approval) ----------
+
+export interface AccessRequestView extends AccessRequest {
+  deciderName: string | null
+  gymName: string | null // the gym they were approved for
+}
+
+// Waiting requests first (oldest first), then the decided ones (newest first).
+export function useAccessRequests(): Query<AccessRequestView[]> {
+  const data = useAll()
+  const list = useMemo(() => {
+    const view = (r: AccessRequest): AccessRequestView => {
+      const account = data.appUsers.find((u) => u.user_id === r.user_id)
+      return {
+        ...r,
+        deciderName: data.appUsers.find((u) => u.user_id === r.decided_by)?.display_name ?? null,
+        gymName: data.gyms.find((g) => g.gym_id === account?.gym_id)?.gym_name ?? null,
+      }
+    }
+    const pending = data.accessRequests
+      .filter((r) => r.status === 'pending')
+      .sort((a, b) => a.requested_at.localeCompare(b.requested_at))
+    const decided = data.accessRequests
+      .filter((r) => r.status !== 'pending')
+      .sort((a, b) => (b.decided_at ?? '').localeCompare(a.decided_at ?? ''))
+    return [...pending, ...decided].map(view)
+  }, [data])
+  return { data: list, isLoading: false }
+}
+
+// Gives the person an account: owner or staff of one gym.
+export async function approveAccess(
+  userId: string,
+  gymId: string,
+  role: 'owner' | 'staff',
+  name: string,
+) {
+  if (!LIVE) throw friendly('not_allowed') // sample data has no Google sign-ins
+  await save('admin_approve_access', {
+    p_user_id: userId,
+    p_gym_id: gymId,
+    p_role: role,
+    p_name: name.trim(),
+  })
+}
+
+// Approves a new owner together with their own new gym (trial, default fees;
+// the fees and billing can be changed on the gym's page).
+export async function approveOwnerWithNewGym(
+  userId: string,
+  gymName: string,
+  city: string,
+  ownerName: string,
+) {
+  if (!LIVE) throw friendly('not_allowed')
+  const gymId = await call<string>('admin_add_gym', {
+    p_name: gymName.trim(),
+    p_city: city.trim(),
+    p_monthly_centavos: DEFAULT_MONTHLY_FEE_CENTAVOS,
+    p_setup_centavos: DEFAULT_SETUP_FEE_CENTAVOS,
+    p_billing_cycle: 'monthly',
+    p_discount_percent: DEFAULT_ANNUAL_DISCOUNT,
+  })
+  try {
+    await save('admin_approve_access', {
+      p_user_id: userId,
+      p_gym_id: gymId,
+      p_role: 'owner',
+      p_name: ownerName.trim(),
+    })
+  } catch (problem) {
+    await loadAll() // show the new gym
+    throw new FriendlyError(
+      `${gymName.trim()} was added, but the approval failed: ${messageFor(problem)} Choose “Existing gym” and approve again.`,
+    )
+  }
+}
+
+export async function rejectAccess(userId: string) {
+  if (!LIVE) throw friendly('not_allowed')
+  await save('admin_reject_access', { p_user_id: userId })
+}
+
 // ---------- View as gym (read-only) ----------
 
-export function startViewAs(gymId: string) {
+// Every opening is written to the audit log before the gym is shown.
+export async function startViewAs(gymId: string) {
+  if (LIVE) {
+    await call('admin_log_view_as', { p_gym_id: gymId })
+    update({ viewGymId: gymId })
+    return
+  }
   commit({ viewGymId: gymId }, entry('view_as_started', gymId, 'Opened the gym read-only'))
 }
 
@@ -465,8 +622,16 @@ function mockToken(scannerId: string): string {
   return token
 }
 
-// Returns the token so it can be shown once. It is not saved anywhere.
-export function registerScanner(gymId: string, name: string): string {
+// Returns the token so it can be shown once. It is not saved anywhere. In
+// LIVE mode the database makes the token and stores only its SHA-256 hash.
+export async function registerScanner(gymId: string, name: string): Promise<string> {
+  if (LIVE) {
+    const reply = await save<{ scanner_id: string; token: string }>('admin_register_scanner', {
+      p_gym_id: gymId,
+      p_name: name.trim(),
+    })
+    return reply.token
+  }
   const scanner: Scanner = {
     scanner_id: newId(),
     gym_id: gymId,
@@ -485,7 +650,8 @@ export function registerScanner(gymId: string, name: string): string {
   return mockToken(scanner.scanner_id)
 }
 
-export function rotateToken(scannerId: string): string | null {
+export async function rotateToken(scannerId: string): Promise<string | null> {
+  if (LIVE) return save<string>('admin_rotate_token', { p_scanner_id: scannerId })
   const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
   if (!scanner || scanner.status !== 'active') return null
   const token = mockToken(scannerId) // replaces the old hash
@@ -493,7 +659,11 @@ export function rotateToken(scannerId: string): string | null {
   return token
 }
 
-export function revokeScanner(scannerId: string) {
+export async function revokeScanner(scannerId: string) {
+  if (LIVE) {
+    await save('admin_revoke_scanner', { p_scanner_id: scannerId })
+    return
+  }
   const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
   if (!scanner) return
   // If it was the default, another working scanner of the gym takes over.
@@ -527,10 +697,14 @@ export function revokeScanner(scannerId: string) {
   )
 }
 
-export function setGymDefaultScanner(scannerId: string) {
+export async function setGymDefaultScanner(scannerId: string) {
+  if (LIVE) {
+    await save('admin_set_default_scanner', { p_scanner_id: scannerId })
+    return
+  }
   const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
   if (!scanner?.gym_id) return
-  setDefaultScanner(scannerId)
+  await setDefaultScanner(scannerId)
   commit(
     {},
     entry('default_scanner_set', scanner.gym_id, `“${scanner.scanner_name}” is the default`),
@@ -565,7 +739,11 @@ export function useUsedCards(gymId: string): { uids: Set<string>; numbers: Set<s
   }
 }
 
-export function setBatchStatus(batchId: string, status: CardBatchStatus) {
+export async function setBatchStatus(batchId: string, status: CardBatchStatus) {
+  if (LIVE) {
+    await save('admin_set_batch_status', { p_batch_id: batchId, p_status: status })
+    return
+  }
   const batch = db.cardBatches.find((b) => b.batch_id === batchId)
   if (!batch || batch.status === status) return
   commit(
@@ -581,7 +759,15 @@ export function setBatchStatus(batchId: string, status: CardBatchStatus) {
 }
 
 // Saves cards as stock for a gym, into an existing order or a new one.
-export function registerBatch(gymId: string, batchId: string | null, cards: NewCard[]) {
+export async function registerBatch(gymId: string, batchId: string | null, cards: NewCard[]) {
+  if (LIVE) {
+    await save('admin_register_batch', {
+      p_gym_id: gymId,
+      p_batch_id: batchId,
+      p_cards: cards.map((c) => ({ uid: c.uid, number: c.number })),
+    })
+    return
+  }
   const batch: CardBatch | null = batchId
     ? null
     : {

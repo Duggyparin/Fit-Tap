@@ -147,8 +147,8 @@ export default function MemberProfilePage() {
           message={`This removes the name, phone number, email and photo of ${member.full_name}, and disables their card. It cannot be undone. Payments, memberships and check-ins are kept.${stillRunning ? ' Their membership has not ended: they will no longer be able to enter.' : ''}`}
           confirmText="Remove personal details"
           onClose={() => setAnonymizing(false)}
-          onConfirm={() => {
-            anonymizeMember(member.member_id)
+          onConfirm={async () => {
+            await anonymizeMember(member.member_id)
             setAnonymizing(false)
           }}
         />
