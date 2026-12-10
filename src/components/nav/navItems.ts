@@ -63,7 +63,7 @@ export function gymActiveTab(pathname: string): string | undefined {
   if (pathname === '/') return '/checkins'
   const inSection = (to: string) => pathname === to || pathname.startsWith(`${to}/`)
   // Pages opened from the More screen keep "More" highlighted.
-  if (MORE_ITEMS.some((item) => inSection(item.to))) return '/more'
+  if (MORE_ITEMS.some((item) => inSection(item.to)) || inSection('/contact')) return '/more'
   return TAB_ITEMS.find((item) => inSection(item.to))?.to
 }
 

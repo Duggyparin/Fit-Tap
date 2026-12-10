@@ -65,7 +65,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] **Owner invites** (written, not deployed): Edge Function `supabase/functions/invite-owner` (invite and resend, platform admin only) plus migration `20261210000000_owner_invites_and_view_as.sql` (`admin_add_owner`, `admin_note_invite_resent`, `admin_log_view_as`, `accept_invite`). Setup steps: [go-live.md](go-live.md).
 - [x] **Sign in with Google with admin approval** (written, not applied): migration `20261210010000_google_access_requests.sql` (`access_request`, `request_access`, `admin_approve_access`, `admin_reject_access`) and the admin page **Access requests**. Approval makes the person owner or staff of one gym. Google setup: [go-live.md](go-live.md) step 5.
 - [x] **Staff accounts** (written, not applied): migration `20261210020000_staff_invites.sql`. The owner adds staff by name and Google email on the Staff page; the person gets a staff account on their first Google sign-in, with no platform admin approval. The owner can remove an unused invite and turn staff off and on. All logged in the gym activity log.
-- [ ] **Photo cleanup**: a small scheduled Edge Function that deletes files in `member-photos` with no matching `member.photo_url` (orphans left by automatic anonymizing or abandoned registrations).
+- [x] **Photo cleanup** (#30, 2026-12-10): `storage_cleanup` list + daily `fittap-storage-cleanup` job + `storage-cleanup` Edge Function; covers all four picture buckets, not only member photos.
 - [ ] Moving scanners between stock, gym and repair (`hardware_status`, `gym_id`) has no function yet.
 - [ ] Offline check-ins (Wave 3, #10): a `scanner_sync` function that accepts queued check-ins with their own `checkin_id` and ignores ones already saved.
 - [ ] Supabase grants new tables to `anon` and `authenticated` by default: every later migration must repeat the revoke/grant pattern at the end of this one.
@@ -96,11 +96,12 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 
 - [ ] **Test everything on the real project** (go-live.md step 7).
 - [x] Staff screens: Reports, Settings and Staff are owner only (hidden from the menus; opening them shows "owner only"). On a member profile, staff see only the latest payment (`member_latest_payment`). The dashboard's monthly income was already owner only; the Walk-in page keeps today's total for the cash drawer.
-- [ ] Match the freeze rule in `memberAccess()` (`src/lib/membership.ts`): today it denies when *any* running membership is frozen; the server uses "a frozen membership that has started". Add freeze and unfreeze buttons (Wave 2).
+- [x] Freeze and unfreeze buttons (#15, 2026-12-10).
+- [ ] Match the freeze rule in `memberAccess()` (`src/lib/membership.ts`): today it denies when *any* running membership is frozen; the server uses "a frozen membership that has started". (Only matters for a frozen membership that starts in the future, which the website cannot create.)
 - [ ] Link card: show the new `blocked` result ("Card is lost or disabled"); link by card number now returns `not_found` for another gym's number (numbers are only unique within a gym).
 - [ ] Loading: every row is loaded after login. Fine for the first gyms; with years of check-ins, Reports should ask the database for one date range instead.
 - [ ] Live updates: polling (15 s, link mode 2 s) could become Supabase Realtime later.
-- [ ] The website bundle is about 600 KB (the Supabase library); split it later if phones load it slowly.
+- [x] The website bundle was about 600 KB: each screen now loads when opened (#32), first download about 495 KB.
 
 ## Firmware 1.4.0 (written, not yet tested on hardware)
 

@@ -53,9 +53,19 @@ It lists the migrations not applied yet. Answer `Y`.
   is anonymized (roadmap #30), and every picture nothing uses anymore, daily
   at 3:00 AM Manila (`fittap-storage-cleanup`).
 
-After pushing, open **Admin > Settings** on the website and enter your GCash
-and/or Maya number and account name. Until you do, owners see "FitTap has
-not added its GCash or Maya details yet" and cannot pay for cards.
+- `20261210080000_fittap_contact_details.sql`: your contact number, email
+  and Facebook/Instagram/TikTok for gyms (Admin > Settings), shown to owners
+  and staff on **Contact FitTap**.
+
+After pushing, open **Admin > Settings** on the website (admin sidebar, below
+Audit log; on a phone: More > Settings):
+
+- **Your payment details**: your GCash and/or Maya number and account name.
+  Until you do, owners see "FitTap has not added its GCash or Maya details
+  yet" and cannot pay for cards.
+- **Contact details for gyms** (all optional): contact number, email,
+  Facebook page, Instagram, TikTok. A Facebook page with a simple name
+  (facebook.com/yourpage) also gets a Messenger button.
 
 **Picture cleanup (#30), once:**
 

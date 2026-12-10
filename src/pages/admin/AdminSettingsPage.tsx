@@ -3,8 +3,9 @@ import Button from '../../components/Button'
 import ErrorNote from '../../components/ErrorNote'
 import Field from '../../components/Field'
 import PageHeader from '../../components/PageHeader'
-import { setPaymentDetails } from '../../lib/adminData'
-import { usePlatformPayment } from '../../lib/data'
+import { setContactDetails, setPaymentDetails } from '../../lib/adminData'
+import { emailError, linkError, SOCIALS, type SocialKey } from '../../lib/contact'
+import { usePlatformContact, usePlatformPayment } from '../../lib/data'
 import { formatPhoneInput, isValidPhone } from '../../lib/members'
 import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
@@ -51,7 +52,7 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
-      <PageHeader title="Settings" subtitle="Where gyms pay FitTap" />
+      <PageHeader title="Settings" subtitle="Where gyms pay and contact FitTap" />
       <form
         onSubmit={submit}
         noValidate
@@ -114,6 +115,94 @@ export default function AdminSettingsPage() {
           {action.busy ? 'Saving…' : 'Save payment details'}
         </Button>
       </form>
+      <ContactForm />
     </div>
+  )
+}
+
+// How gyms reach FitTap. Owners and staff see these on "Contact FitTap".
+function ContactForm() {
+  const saved = usePlatformContact()
+  const online = useOnline()
+  const action = useAction()
+  const [phone, setPhone] = useState(formatPhoneInput(saved.contact_phone))
+  const [email, setEmail] = useState(saved.contact_email)
+  const [links, setLinks] = useState<Record<SocialKey, string>>({
+    facebook_url: saved.facebook_url,
+    instagram_url: saved.instagram_url,
+    tiktok_url: saved.tiktok_url,
+  })
+  const [tried, setTried] = useState(false)
+  const [done, setDone] = useState(false)
+
+  const phoneError = phone && !isValidPhone(phone) ? 'Use 09XX XXX XXXX.' : null
+  const mailError = emailError(email)
+  const linkErrors = Object.fromEntries(SOCIALS.map((s) => [s.key, linkError(s.key, links[s.key])]))
+  const invalid = Boolean(phoneError || mailError || Object.values(linkErrors).some(Boolean))
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setDone(false)
+    if (!online) return
+    if (invalid) return setTried(true)
+    void action.run(async () => {
+      await setContactDetails({ contact_phone: phone, contact_email: email, ...links })
+      setDone(true)
+    })
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      noValidate
+      className="flex flex-col gap-4 rounded-xl border border-line bg-card p-5"
+    >
+      <h2 className="text-lg font-bold text-navy">Contact details for gyms</h2>
+      <p className="text-sm text-ink-muted">
+        Owners and staff see these on their <strong>Contact FitTap</strong> page. All optional:
+        leave empty what you do not use.
+      </p>
+      <Field
+        label="Contact number"
+        optional
+        inputMode="tel"
+        autoComplete="off"
+        placeholder="09XX XXX XXXX"
+        value={phone}
+        onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+        error={tried ? phoneError : null}
+      />
+      <Field
+        label="Email"
+        optional
+        type="email"
+        autoComplete="off"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        error={tried ? mailError : null}
+      />
+      {SOCIALS.map((s) => (
+        <Field
+          key={s.key}
+          label={s.label}
+          optional
+          inputMode="url"
+          autoComplete="off"
+          placeholder={s.example}
+          value={links[s.key]}
+          onChange={(e) => setLinks({ ...links, [s.key]: e.target.value })}
+          error={tried ? linkErrors[s.key] : null}
+        />
+      ))}
+      <ErrorNote message={action.error} />
+      {done && (
+        <p role="status" className="text-sm font-medium text-success">
+          Saved. Gyms see the new contact details on their Contact FitTap page.
+        </p>
+      )}
+      <Button type="submit" loading={action.busy} disabled={!online}>
+        {action.busy ? 'Saving…' : 'Save contact details'}
+      </Button>
+    </form>
   )
 }

@@ -1,5 +1,6 @@
 import { CreditCard, PackageCheck, PackagePlus, TriangleAlert, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import BatchCard from '../components/BatchCard'
 import Button from '../components/Button'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -336,7 +337,11 @@ function PayDialog({ batch, onClose }: { batch: CardBatch; onClose: () => void }
 
         {wallets.length === 0 ? (
           <p role="alert" className="rounded-xl border border-warning bg-card p-3 text-sm">
-            FitTap has not added its GCash or Maya details yet. Contact FitTap before paying.
+            FitTap has not added its GCash or Maya details yet.{' '}
+            <Link to="/contact" className="font-semibold text-primary underline">
+              Contact FitTap
+            </Link>{' '}
+            before paying.
           </p>
         ) : (
           <>

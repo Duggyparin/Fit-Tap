@@ -20,6 +20,7 @@ import type {
   Payment,
   PaymentMethod,
   Plan,
+  PlatformContact,
   PlatformPaymentDetails,
   AppNotification,
   CardBatch,
@@ -1455,7 +1456,12 @@ export async function cancelCardOrder(batchId: string) {
 
 // Where gyms pay FitTap, set by the platform admin.
 export function usePlatformPayment(): PlatformPaymentDetails {
-  return useAll().platformPayment
+  return useAll().platformSettings
+}
+
+// How gyms reach FitTap, set by the platform admin.
+export function usePlatformContact(): PlatformContact {
+  return useAll().platformSettings
 }
 
 // The owner pays a quote: GCash or Maya, the reference number, and a picture

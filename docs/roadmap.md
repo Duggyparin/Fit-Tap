@@ -4,6 +4,9 @@ Source: Ken's "FitTap Service Improvement Tracker" sheet (Nov 26, 2026) plus
 decisions made in chat. This file is the agreed plan for improving the service.
 AI assistants: treat "Decided" items as fixed. Ask before changing them.
 
+What is left, in order, with checkboxes: [remaining-tasks.md](remaining-tasks.md).
+Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide.md).
+
 ## Who uses FitTap
 
 - Platform admin (Ken): onboards gyms, scanners, card orders, billing.

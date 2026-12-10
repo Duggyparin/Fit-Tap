@@ -16,9 +16,11 @@ import type {
   Gym,
   GymPayment,
   GymPaymentKind,
+  PlatformContact,
   PlatformPaymentDetails,
   Scanner,
 } from '../types'
+import { emailError, linkError, normalizeLink, SOCIALS } from './contact'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts, type NewCard } from './batches'
 import { setDefaultScanner, type Query } from './data'
 import { formatAgo, formatDate, formatPeso, todayInManila } from './format'
@@ -463,7 +465,8 @@ export async function setPaymentDetails(details: PlatformPaymentDetails) {
   }
   commit(
     {
-      platformPayment: {
+      platformSettings: {
+        ...db.platformSettings,
         gcash_name: gcash ? details.gcash_name.trim() : '',
         gcash_number: gcash,
         maya_name: maya ? details.maya_name.trim() : '',
@@ -475,6 +478,35 @@ export async function setPaymentDetails(details: PlatformPaymentDetails) {
       null,
       [gcash && `GCash ${gcash}`, maya && `Maya ${maya}`].filter(Boolean).join(', '),
     ),
+  )
+}
+
+// How gyms reach FitTap: number, email and social pages, all optional.
+export async function setContactDetails(details: PlatformContact) {
+  const phone = details.contact_phone.replace(/\D/g, '')
+  if (phone && !/^09\d{9}$/.test(phone)) throw friendly('bad_phone')
+  if (emailError(details.contact_email)) throw friendly('email_invalid')
+  if (SOCIALS.some((s) => linkError(s.key, details[s.key]))) throw friendly('bad_link')
+  const clean: PlatformContact = {
+    contact_phone: phone,
+    contact_email: details.contact_email.trim().toLowerCase(),
+    facebook_url: normalizeLink(details.facebook_url),
+    instagram_url: normalizeLink(details.instagram_url),
+    tiktok_url: normalizeLink(details.tiktok_url),
+  }
+  if (LIVE) {
+    await save('admin_set_contact_details', {
+      p_phone: clean.contact_phone,
+      p_email: clean.contact_email,
+      p_facebook: clean.facebook_url,
+      p_instagram: clean.instagram_url,
+      p_tiktok: clean.tiktok_url,
+    })
+    return
+  }
+  commit(
+    { platformSettings: { ...db.platformSettings, ...clean } },
+    entry('contact_details_changed', null, 'Contact details for gyms'),
   )
 }
 

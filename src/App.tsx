@@ -27,6 +27,7 @@ const AdminScannersPage = lazy(() => import('./pages/admin/AdminScannersPage'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
 const CardOrdersPage = lazy(() => import('./pages/CardOrdersPage'))
 const CheckinsPage = lazy(() => import('./pages/CheckinsPage'))
+const ContactPage = lazy(() => import('./pages/ContactPage'))
 const LinkCardPage = lazy(() => import('./pages/LinkCardPage'))
 const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage'))
 const MembersPage = lazy(() => import('./pages/MembersPage'))
@@ -87,6 +88,7 @@ export default function App() {
                 <Route path="scanners" element={<ScannersPage />} />
                 <Route path="more" element={<MorePage />} />
                 <Route path="card-orders" element={<CardOrdersPage />} />
+                <Route path="contact" element={<ContactPage />} />
                 {/* Money, settings and staff accounts: the owner only. */}
                 <Route element={<RequireOwner />}>
                   <Route path="reports" element={<ReportsPage />} />

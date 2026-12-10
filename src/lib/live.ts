@@ -31,7 +31,7 @@ import type {
   NfcCard,
   Payment,
   Plan,
-  PlatformPaymentDetails,
+  PlatformSettings,
   RenewalReminder,
   Scanner,
   StaffInvite,
@@ -41,7 +41,7 @@ import { friendly } from './errors'
 import {
   DEFAULT_SETTINGS,
   EMPTY_DB,
-  NO_PLATFORM_PAYMENT,
+  NO_PLATFORM_SETTINGS,
   db,
   update,
   type GymSettings,
@@ -238,7 +238,7 @@ export async function loadAll(): Promise<void> {
     loadNotifications(),
     fetchAll<RenewalReminder>('renewal_reminder', 'sent_at'),
     fetchAll<CardBatchEvent>('card_batch_event', 'created_at'),
-    fetchAll<PlatformPaymentDetails>('platform_setting', 'updated_at'),
+    fetchAll<PlatformSettings>('platform_setting', 'updated_at'),
   ])
 
   await Promise.all([
@@ -279,7 +279,8 @@ export async function loadAll(): Promise<void> {
       proof_url: linkFor(PROOFS, b.payment_proof_path),
     })),
     cardBatchEvents,
-    platformPayment: platformSettings[0] ?? NO_PLATFORM_PAYMENT,
+    // Columns added by a later migration may be missing until it is pushed.
+    platformSettings: { ...NO_PLATFORM_SETTINGS, ...platformSettings[0] },
     cards,
     memberships,
     payments,

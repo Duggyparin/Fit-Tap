@@ -70,6 +70,7 @@ export type AuditAction =
   | 'access_approved'
   | 'access_rejected'
   | 'payment_details_changed'
+  | 'contact_details_changed'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
@@ -284,6 +285,17 @@ export interface PlatformPaymentDetails {
   maya_name: string
   maya_number: string
 }
+
+// How gyms reach FitTap (set by the platform admin). Empty = not shown.
+export interface PlatformContact {
+  contact_phone: string
+  contact_email: string
+  facebook_url: string
+  instagram_url: string
+  tiktok_url: string
+}
+
+export type PlatformSettings = PlatformPaymentDetails & PlatformContact
 
 // One step in a card order's timeline.
 export interface CardBatchEvent {

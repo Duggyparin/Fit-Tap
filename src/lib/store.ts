@@ -12,7 +12,7 @@ import type {
   AppNotification,
   CardBatchEvent,
   GymAuditEntry,
-  PlatformPaymentDetails,
+  PlatformSettings,
   RenewalReminder,
   StaffInvite,
 } from '../types'
@@ -116,22 +116,32 @@ const sampleDb = {
   notifications: sampleNotifications(),
   renewalReminders: [] as RenewalReminder[],
   cardBatchEvents: [] as CardBatchEvent[],
-  // Where gyms pay FitTap (sample numbers).
-  platformPayment: {
+  // Where gyms pay and contact FitTap (sample values).
+  platformSettings: {
     gcash_name: 'FitTap Sample',
     gcash_number: '09171234567',
     maya_name: '',
     maya_number: '',
-  } as PlatformPaymentDetails,
+    contact_phone: '09171234567',
+    contact_email: 'support@fittap.example',
+    facebook_url: 'https://www.facebook.com/fittap.sample',
+    instagram_url: '',
+    tiktok_url: '',
+  } as PlatformSettings,
 }
 
 export type Db = typeof sampleDb
 
-export const NO_PLATFORM_PAYMENT: PlatformPaymentDetails = {
+export const NO_PLATFORM_SETTINGS: PlatformSettings = {
   gcash_name: '',
   gcash_number: '',
   maya_name: '',
   maya_number: '',
+  contact_phone: '',
+  contact_email: '',
+  facebook_url: '',
+  instagram_url: '',
+  tiktok_url: '',
 }
 
 // LIVE mode starts with nothing; live.ts fills it in.
@@ -162,7 +172,7 @@ export const EMPTY_DB: Db = {
   notifications: [],
   renewalReminders: [],
   cardBatchEvents: [],
-  platformPayment: NO_PLATFORM_PAYMENT,
+  platformSettings: NO_PLATFORM_SETTINGS,
 }
 
 // Removes the personal details of members whose retention period has passed.
