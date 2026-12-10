@@ -1,5 +1,5 @@
 import { ShieldCheck } from 'lucide-react'
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import DevRoleSwitch from '../components/DevRoleSwitch'
 import Icon from '../components/Icon'
@@ -8,6 +8,7 @@ import { ADMIN_SIDEBAR_ITEMS, ADMIN_TAB_ITEMS, adminActiveTab } from '../compone
 import BottomNav from '../components/nav/BottomNav'
 import Sidebar from '../components/nav/Sidebar'
 import OfflineBanner from '../components/OfflineBanner'
+import PageLoading from '../components/PageLoading'
 import { stopViewAs } from '../lib/adminData'
 import { useCurrentUser } from '../lib/data'
 import { LIVE } from '../lib/supabase'
@@ -51,7 +52,9 @@ export default function AdminShell() {
           <OfflineBanner />
         </div>
         <main className="flex-1 px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-8 lg:pb-8">
-          <Outlet />
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
       <BottomNav items={ADMIN_TAB_ITEMS} active={adminActiveTab(pathname)} />

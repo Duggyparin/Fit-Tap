@@ -139,6 +139,11 @@ One line per decision, grouped by part.
 - Paying a card order needs GCash or Maya (no cash), the reference number AND a picture of the receipt; the website and the database both refuse it otherwise. Receipts go to the private `payment-proofs` bucket (gym folder; owner uploads, own gym and admin read) and show on the order for the admin to check before "Confirm payment".
 - Revoked scanners, and scanners taken back for repair or stock, are hidden from the gym; the admin still sees them.
 
+## Picture cleanup and loading screens on demand (2026-12-10)
+- Picture files are deleted by the server, never left behind: anonymizing a member (by hand or the daily job) lists the photo, and a daily sweep lists every picture nothing points to that is older than 1 day. The `storage-cleanup` Edge Function deletes the list through the Storage API (Supabase does not allow deleting storage files from SQL), called by pg_cron through pg_net with the project URL kept in Vault.
+- The cleanup function needs no secret: only the database can add to the list (the website cannot read or write it), so a call can only delete files already meant to be deleted.
+- Each screen's code downloads when first opened; the login, gym frame and dashboard are in the first download, the admin area is separate. A page left open across a new deploy reloads once to get the new version.
+
 ## Scanner, reminders, checklist, phone notifications (2026-12-10)
 - Firmware 1.4.0: heartbeat every 2 minutes (a tap also counts), clear messages for every answer, "See front desk" for anything unexpected, HTTPS checked against several public root certificates instead of setInsecure().
 - Scanner-offline alerts only for scanners on 1.4.0+, once per outage, after 30 minutes of silence.

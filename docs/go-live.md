@@ -49,9 +49,33 @@ It lists the migrations not applied yet. Answer `Y`.
   (Admin > Settings) and the receipt picture owners must upload when they pay
   for cards (`payment-proofs` storage folder).
 
+- `20261210070000_storage_cleanup.sql`: deletes the photo FILE when a member
+  is anonymized (roadmap #30), and every picture nothing uses anymore, daily
+  at 3:00 AM Manila (`fittap-storage-cleanup`).
+
 After pushing, open **Admin > Settings** on the website and enter your GCash
 and/or Maya number and account name. Until you do, owners see "FitTap has
 not added its GCash or Maya details yet" and cannot pay for cards.
+
+**Picture cleanup (#30), once:**
+
+1. Deploy the function that deletes the files:
+   ```
+   npx supabase functions deploy storage-cleanup --no-verify-jwt
+   ```
+   (If it fails with a certificate error, that is Avast checking the
+   connection: add `--use-api` to bundle on Supabase's side instead.)
+2. Supabase dashboard > **SQL Editor**, run once (your own project address,
+   the same as `VITE_SUPABASE_URL`):
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co', 'fittap_project_url');
+   ```
+3. Optional check the next day, in the SQL Editor:
+   `select count(*) from public.storage_cleanup;` should be 0 (everything
+   listed was deleted). Rows with `attempts` 5 and a `last_error` need a look.
+
+Until steps 1 and 2 are done the files are only listed, not deleted; nothing
+else breaks.
 
 ## 3. Deploy the invite function
 
@@ -92,9 +116,10 @@ into Supabase, never into the website.
    "FitTap", your Gmail as the support and developer contact. Scopes: only
    the basic ones (email, profile, openid). Save.
    - While the app is in **Testing**, only the Google accounts listed under
-     **Test users** can sign in. Add yours (and any tester's), or click
-     **Publish app** when real owners should use it (basic scopes need no
-     Google review).
+     **Test users** can sign in. **Before real owners use it, click Publish
+     app** (Google Auth Platform > Audience). With only the basic scopes this
+     needs no Google review and no domain of your own; your approval in
+     Access requests still decides who gets in.
 3. **APIs & Services > Credentials > Create credentials > OAuth client ID**:
    - Application type: **Web application**, name "FitTap".
    - **Authorized redirect URIs**: the **Callback URL** that Supabase shows
@@ -196,8 +221,10 @@ browser's console (F12 > Console). Send me both.
 
 ## 8. Phone notifications (pop-ups when FitTap is closed)
 
-Optional. The bell works without this; this adds a pop-up on phones.
-Keep every key below out of chats and out of Git.
+Do this before the first real gym (roadmap #31). The bell works without it,
+but owners would only see notifications while FitTap is open. Keep every key
+below out of chats and out of Git. If a deploy fails with a certificate error
+(Avast), add `--use-api` to the deploy command.
 
 1. **Make the keys** (once), in PowerShell in the project folder:
    ```

@@ -1,5 +1,5 @@
 import { Ban, Nfc } from 'lucide-react'
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import DevRoleSwitch from '../components/DevRoleSwitch'
 import FeedbackLink from '../components/FeedbackLink'
@@ -8,6 +8,7 @@ import { forRole, gymActiveTab, SIDEBAR_ITEMS, TAB_ITEMS } from '../components/n
 import Sidebar from '../components/nav/Sidebar'
 import TopBar from '../components/nav/TopBar'
 import OfflineBanner from '../components/OfflineBanner'
+import PageLoading from '../components/PageLoading'
 import Icon from '../components/Icon'
 import NotificationBell from '../components/NotificationBell'
 import ViewAsBanner from '../components/ViewAsBanner'
@@ -69,13 +70,15 @@ export default function AppShell() {
         <main className="flex-1 px-4 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:px-8 lg:pt-8 lg:pb-8">
           {/* Read-only (View as gym, or suspended): a disabled fieldset turns
               off every button and field inside it. Links still work. */}
-          {readOnly ? (
-            <fieldset disabled className="min-w-0">
+          <Suspense fallback={<PageLoading />}>
+            {readOnly ? (
+              <fieldset disabled className="min-w-0">
+                <Outlet />
+              </fieldset>
+            ) : (
               <Outlet />
-            </fieldset>
-          ) : (
-            <Outlet />
-          )}
+            )}
+          </Suspense>
         </main>
       </div>
       <BottomNav items={TAB_ITEMS} active={gymActiveTab(pathname)} />

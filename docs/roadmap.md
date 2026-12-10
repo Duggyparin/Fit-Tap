@@ -25,6 +25,8 @@ AI assistants: treat "Decided" items as fixed. Ask before changing them.
 | 5 | Support via Messenger with a promised reply time | Support | Not software |  |
 | 24 | Owner feedback: quarterly call and a feedback button | Feedback | Feedback button in the website | done (mock), link is a placeholder |
 | 28 | Scanner heartbeat | Scanner | The scanner pings the server every 2 minutes to update last_seen_at (offline after 5 minutes). The reply also says whether a link request is pending (used by #12). Schema and firmware step | server side done (schema applied, tested); firmware 1.4.0 heartbeat and check-in tested in the Wokwi simulator (2026-12-10, certificate check skipped there), not yet tested on hardware |
+| 30 | Delete picture files that are no longer needed | Privacy | Data Privacy Act. The daily anonymize job left the photo file in storage. Now anonymizing lists the photo for deletion, a daily sweep lists every picture nothing uses (old anonymized photos, replaced QR codes, failed uploads), and the `storage-cleanup` Edge Function deletes them | done (written, tested on a local copy 2026-12-10); live after `db push`, deploying `storage-cleanup` and the Vault URL (go-live.md step 2) |
+| 31 | Phone notifications live | Notifications | Already built; needs the VAPID keys, deploying `send-push` and the database webhook (go-live.md step 8) | open (setup only) |
 | 23 (minimal) | Anonymize member | Privacy | Owner only, with confirmation. Removes name, phone, email and photo; the name becomes "Former member #123". Payments, memberships and check-ins are kept | done (mock) |
 
 ## Wave 2: once one gym is using it
@@ -40,6 +42,7 @@ AI assistants: treat "Decided" items as fixed. Ask before changing them.
 | 13 | Rotate or revoke a scanner token | Scanner | Admin area | done (mock) |
 | 4 | Owner guide in Filipino and Bisaya with short videos | Onboarding | Write after the website is final |  |
 | 8 | Spare scanner swap within 24 to 48 hours | Reliability | Keep 1 spare per 5 gyms. Not software |  |
+| 32 | Load each screen only when it is opened | Performance | Staff and owners never download the admin area. First download 610 KB -> about 495 KB; most of the rest is React and the Supabase library, which every screen needs | done (2026-12-10) |
 
 ## Wave 3: later
 
@@ -47,6 +50,7 @@ AI assistants: treat "Decided" items as fixed. Ask before changing them.
 |---|---|---|---|---|
 | 10 | Offline mode on the scanner (cached list, queued check-ins) | Reliability | Build guide Step 8 |  |
 | 20 | Online payments through a GCash/Maya provider | Payments | Blocked: needs ID and business verification. QR codes (#27) cover payments until then |  |
+| 33 | Gyms pay their FitTap subscription in the website | Payments | Like card orders: your GCash/Maya number (Admin > Settings) plus a required receipt picture; you confirm, and the due date moves. Today the admin records these payments by hand. Later: when FitTap scales up |  |
 | 29 | Owner "Report scanner lost or stolen" | Scanner | See "Report scanner lost or stolen" below. Rotating and revoking tokens stays admin only (#13) |  |
 
 ## Ideas (not planned yet)
