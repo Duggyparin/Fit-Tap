@@ -150,8 +150,9 @@ Written in `20261214000000_scanner_wifi.sql` (2026-12-14), tested on a local cop
 - [x] Rules check: 22 Wi-Fi checks added; 52 of 52 passed (testing-schema.md).
 
 Edge Function `checkin`:
-- [ ] Heartbeat: pass `wifi_version`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime`, `local_ssid`; reply `wifi_version`, `forget_local`.
-- [ ] New `{"type":"wifi_config"}` request.
+- [x] Heartbeat: pass `wifi_version`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime`, `local_ssid` (well-formed values only); reply `wifi_version`, `forget_local` (2026-12-14, curl-tested locally, not deployed).
+- [x] New `{"type":"wifi_config"}` request.
+- [ ] Deploy order on the live project: migration `20261214000000` FIRST, then `npx supabase functions deploy checkin --no-verify-jwt`.
 
 Firmware 1.5.0:
 - [ ] Partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"; size under 85%.

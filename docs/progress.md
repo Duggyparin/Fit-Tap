@@ -34,7 +34,7 @@ firmware 1.5.0 (new folder `firmware/gym_scanner_1_5/`; 1.4.0 untouched),
 then `docs/hardware-test-guide.md`. Nothing is applied to the live project.
 
 - [x] 1. Database: `supabase/migrations/20261214000000_scanner_wifi.sql` (networks, Vault passwords, scanner Wi-Fi status, heartbeat with `wifi_version`/`forget_local`, `scanner_wifi_config`) + 22 rules checks; 52 of 52 passed on a local copy. NOT applied to the live project.
-- [ ] 2. Edge Function `checkin`: heartbeat status, `wifi_config` request, curl tests.
+- [x] 2. Edge Function `checkin`: heartbeat passes the optional Wi-Fi status (malformed fields dropped), new `{"type":"wifi_config"}` request. 9 curl tests passed against a local copy (function code served with Node, since Avast blocks the local Deno runner's downloads). Reusable script: `supabase/tests/checkin_wifi_curl.sh`. NOT deployed. Deploy only AFTER the migration (the new code calls the 3-argument `scanner_heartbeat`).
 - [ ] 3. Website: Settings > Scanner Wi-Fi; Scanners > Set up scanner Wi-Fi (Bluetooth + FitTap-Setup steps, sample-data simulated scanner).
 - [ ] 4. Firmware 1.5.0 compiled with arduino-cli; Wokwi checks.
 - [ ] 5. `docs/hardware-test-guide.md`.
