@@ -21,6 +21,8 @@ const ACTION: Record<GymAuditAction, string> = {
   cards_received: 'Cards received',
   wifi_networks_changed: 'Scanner Wi-Fi networks changed',
   wifi_local_forgotten: 'Scanner told to forget a network',
+  ticket_created: 'Support ticket created',
+  ticket_closed: 'Support ticket closed',
 }
 
 // What the owner, staff or the system changed in this gym, newest first.

@@ -36,6 +36,8 @@ import type {
   RenewalReminder,
   Scanner,
   StaffInvite,
+  SupportTicket,
+  TicketEvent,
   WalkIn,
 } from '../types'
 import { friendly } from './errors'
@@ -66,6 +68,8 @@ const OPTIONAL_TABLES = new Set([
   'card_batch_event',
   'platform_setting',
   'gym_wifi_network',
+  'support_ticket',
+  'ticket_event',
 ])
 
 function isMissingTable(error: { code?: string; message?: string }): boolean {
@@ -151,6 +155,7 @@ const PHOTOS = 'member-photos'
 const QR = 'payment-qr'
 const DESIGNS = 'card-designs'
 const PROOFS = 'payment-proofs'
+const SUPPORT = 'support-attachments'
 const LINK_SECONDS = 6 * 3600 // how long a signed link works
 const signedCache = new Map<string, { url: string; until: number }>()
 
@@ -194,7 +199,7 @@ export function qrPathOf(gymId: string, method: QrMethod): string | null {
 // Uploads a picture made by the website (a data: URL) as a new file in the
 // gym's folder and returns its path. Files are never overwritten.
 export async function uploadPicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments',
   gymId: string,
   dataUrl: string,
 ): Promise<string> {
@@ -210,7 +215,7 @@ export async function uploadPicture(
 
 // Best effort: a file left behind is removed later by the cleanup job.
 export async function removePicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments',
   path: string | null,
 ) {
   if (!path) return
@@ -245,6 +250,8 @@ export async function loadAll(): Promise<void> {
     cardBatchEvents,
     platformSettings,
     wifiNetworks,
+    tickets,
+    ticketEvents,
   ] = await Promise.all([
     fetchAll<GymRow>('gym', 'created_at'),
     fetchAll<AppUser>('app_user', 'user_id'),
@@ -268,6 +275,8 @@ export async function loadAll(): Promise<void> {
     fetchAll<CardBatchEvent>('card_batch_event', 'created_at'),
     fetchAll<PlatformSettings>('platform_setting', 'updated_at'),
     fetchAll<GymWifiNetwork>('gym_wifi_network', 'position'),
+    fetchAll<SupportTicket>('support_ticket', 'created_at'),
+    fetchAll<TicketEvent>('ticket_event', 'created_at'),
   ])
 
   await Promise.all([
@@ -275,6 +284,7 @@ export async function loadAll(): Promise<void> {
     signLinks(QR, gymRows.flatMap((g) => [g.qr_gcash_path, g.qr_maya_path])),
     signLinks(DESIGNS, cardBatches.map((b) => b.logo_path)),
     signLinks(PROOFS, cardBatches.map((b) => b.payment_proof_path)),
+    signLinks(SUPPORT, [...tickets, ...ticketEvents].flatMap((r) => r.attachment_paths ?? [])),
   ])
 
   photoPaths.clear()
@@ -311,6 +321,8 @@ export async function loadAll(): Promise<void> {
     // Columns added by a later migration may be missing until it is pushed.
     platformSettings: { ...NO_PLATFORM_SETTINGS, ...platformSettings[0] },
     wifiNetworks,
+    tickets: tickets.map((t) => withAttachmentLinks(t)),
+    ticketEvents: ticketEvents.map((e) => withAttachmentLinks(e)),
     cards,
     memberships,
     payments,
@@ -325,6 +337,16 @@ export async function loadAll(): Promise<void> {
     notifications,
     renewalReminders,
   })
+}
+
+// Signed links for a support row's photos (missing links are left out).
+function withAttachmentLinks<T extends { attachment_paths: string[] }>(row: T): T & { attachment_urls: string[] } {
+  const paths = row.attachment_paths ?? []
+  return {
+    ...row,
+    attachment_paths: paths,
+    attachment_urls: paths.map((p) => linkFor(SUPPORT, p)).filter((u): u is string => !!u),
+  }
 }
 
 // The newest 50 notifications of the signed-in person (Row Level Security

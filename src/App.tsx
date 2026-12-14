@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
 import AuthGate from './components/AuthGate'
 import PageLoading from './components/PageLoading'
 import ProgressBar from './components/ProgressBar'
@@ -27,7 +27,11 @@ const AdminScannersPage = lazy(() => import('./pages/admin/AdminScannersPage'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
 const CardOrdersPage = lazy(() => import('./pages/CardOrdersPage'))
 const CheckinsPage = lazy(() => import('./pages/CheckinsPage'))
-const ContactPage = lazy(() => import('./pages/ContactPage'))
+const SupportPage = lazy(() => import('./pages/SupportPage'))
+const NewTicketPage = lazy(() => import('./pages/NewTicketPage'))
+const TicketPage = lazy(() => import('./pages/TicketPage'))
+const AdminTicketsPage = lazy(() => import('./pages/admin/AdminTicketsPage'))
+const AdminTicketPage = lazy(() => import('./pages/admin/AdminTicketPage'))
 const LinkCardPage = lazy(() => import('./pages/LinkCardPage'))
 const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage'))
 const MembersPage = lazy(() => import('./pages/MembersPage'))
@@ -67,6 +71,8 @@ export default function App() {
                 <Route path="scanners" element={<AdminScannersPage />} />
                 <Route path="card-orders" element={<AdminCardOrdersPage />} />
                 <Route path="audit" element={<AdminAuditPage />} />
+                <Route path="tickets" element={<AdminTicketsPage />} />
+                <Route path="tickets/:id" element={<AdminTicketPage />} />
                 <Route path="settings" element={<AdminSettingsPage />} />
                 <Route path="more" element={<AdminMorePage />} />
                 <Route path="*" element={<NotFoundPage />} />
@@ -90,7 +96,11 @@ export default function App() {
                 <Route path="scanners/wifi-setup" element={<WifiSetupPage />} />
                 <Route path="more" element={<MorePage />} />
                 <Route path="card-orders" element={<CardOrdersPage />} />
-                <Route path="contact" element={<ContactPage />} />
+                <Route path="support" element={<SupportPage />} />
+                <Route path="support/tickets/new" element={<NewTicketPage />} />
+                <Route path="support/tickets/:id" element={<TicketPage />} />
+                {/* The old Contact FitTap address. */}
+                <Route path="contact" element={<Navigate to="/support?tab=contact" replace />} />
                 {/* Money, settings and staff accounts: the owner only. */}
                 <Route element={<RequireOwner />}>
                   <Route path="reports" element={<ReportsPage />} />

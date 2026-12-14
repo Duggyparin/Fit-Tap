@@ -42,7 +42,7 @@ $repo = (Get-Location).Path
 New-Item -ItemType Directory -Force (Join-Path $folder 'storage') | Out-Null
 Push-Location $folder
 try {
-  foreach ($bucket in 'member-photos', 'payment-qr', 'card-designs') {
+  foreach ($bucket in 'member-photos', 'payment-qr', 'card-designs', 'payment-proofs', 'support-attachments') {
     Write-Host "-> pictures: $bucket"
     npx --prefix $repo supabase storage cp -r --remote --experimental --workdir $repo "ss:///$bucket" 'storage' | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Warning "Could not copy $bucket (empty, or no access). The database backup is still complete." }

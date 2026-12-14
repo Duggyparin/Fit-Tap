@@ -62,6 +62,28 @@ export async function receiptFromFile(file: File): Promise<string> {
   return url
 }
 
+// A support photo (scanner screen, wiring, an error message): keep the whole
+// picture, up to 1280 px on the long side, JPEG lowered until about 250 KB
+// (decided 2026-12-14: small uploads, like member photos).
+export async function supportPhotoFromFile(file: File): Promise<string> {
+  const image = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  const scale = Math.min(1, 1280 / Math.max(image.width, image.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(image.width * scale)
+  canvas.height = Math.round(image.height * scale)
+  const context = canvas.getContext('2d')!
+  context.fillStyle = 'white'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  image.close()
+  let url = ''
+  for (const quality of [0.8, 0.7, 0.6, 0.5, 0.4]) {
+    url = canvas.toDataURL('image/jpeg', quality)
+    if (url.length * 0.75 <= 250 * 1024) break
+  }
+  return url
+}
+
 export async function photoFromFile(file: File): Promise<string> {
   // 'from-image' keeps phone photos the right way up.
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' })

@@ -1,10 +1,13 @@
-import { ScanLine, Wifi } from 'lucide-react'
+import { ScanLine, TriangleAlert, Wifi } from 'lucide-react'
+import { Link } from 'react-router'
 import ButtonLink from '../components/ButtonLink'
 import EmptyState from '../components/EmptyState'
+import Icon from '../components/Icon'
 import ErrorNote from '../components/ErrorNote'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
-import { setDefaultScanner, useIsOwner, useScanners } from '../lib/data'
+import { setDefaultScanner, useIsOwner, useOpenScannerTickets, useScanners } from '../lib/data'
+import { STATUS_LABEL } from '../lib/support'
 import { formatAgo } from '../lib/format'
 import { scannerStatusLook } from '../lib/status'
 import { useNow } from '../lib/useNow'
@@ -21,6 +24,7 @@ export default function ScannersPage() {
   const online = useOnline()
   const now = useNow(30_000)
   const choose = useAction()
+  const openTickets = useOpenScannerTickets()
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
@@ -71,6 +75,26 @@ export default function ScannersPage() {
                   </div>
                 )}
               </dl>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-sm">
+                {openTickets.get(scanner.scanner_id) ? (
+                  <Link
+                    to={`/support/tickets/${openTickets.get(scanner.scanner_id)!.ticket_id}`}
+                    className="min-h-11 content-center font-semibold text-primary underline"
+                  >
+                    Ticket #{openTickets.get(scanner.scanner_id)!.ticket_number} ·{' '}
+                    {STATUS_LABEL[openTickets.get(scanner.scanner_id)!.status]}
+                  </Link>
+                ) : (
+                  <span className="text-ink-muted">No open ticket</span>
+                )}
+                <Link
+                  to={`/support/tickets/new?scanner=${scanner.scanner_id}`}
+                  className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary"
+                >
+                  <Icon icon={TriangleAlert} size={16} />
+                  Report a problem
+                </Link>
+              </div>
               <label className="flex min-h-12 cursor-pointer items-center gap-3 border-t border-line px-4 text-sm font-medium has-disabled:cursor-not-allowed">
                 <input
                   type="radio"

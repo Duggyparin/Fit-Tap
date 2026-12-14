@@ -493,6 +493,163 @@ select 'Wi-Fi: the activity log has the changes, never a password',
 from public.gym_audit_log
 where gym_id = 'a0000000-0000-4000-8000-000000000001' and action in ('wifi_networks_changed', 'wifi_local_forgotten');
 
+-- ---------- Support tickets (#38, migration 20261214020000) ----------
+reset role;
+update public.scanner set firmware_version = '1.5.0', last_seen_at = now()
+where scanner_id = 'f0000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+
+do $$
+declare
+  v_id uuid;
+  v_t  public.support_ticket;
+begin
+  v_id := public.create_ticket('scanner_not_working', 'critical', 'Test door shows Reader not found', 'Since 9 AM',
+    'f0000000-0000-4000-8000-000000000001', array['a0000000-0000-4000-8000-000000000001/photo1.jpg']);
+  insert into fittap_test.vars values ('ticket_a', v_id::text);
+  select * into v_t from public.support_ticket where ticket_id = v_id;
+  insert into fittap_test.results values ('Tickets: the owner opens a ticket with the scanner snapshot (server-made)',
+    v_t.ticket_number = 1 and v_t.scanner_snapshot ->> 'scanner_name' = 'Test door' and (v_t.scanner_snapshot ->> 'online')::boolean,
+    coalesce(v_t.scanner_snapshot::text, 'no snapshot'));
+end $$;
+
+do $$
+begin
+  perform public.create_ticket('website', 'medium', 'Bad path', '', null, array['a0000000-0000-4000-8000-000000000002/x.jpg']);
+  insert into fittap_test.results values ('Tickets: photos must be in the gym''s own folder', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Tickets: photos must be in the gym''s own folder', sqlerrm = 'bad_path', sqlerrm);
+end $$;
+
+-- Staff A: may open and comment, may not close.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_id uuid;
+begin
+  v_id := public.create_ticket('card_linking', 'high', 'Card will not link', '', null, '{}');
+  insert into fittap_test.results values ('Tickets: staff can open a ticket', v_id is not null, null);
+  perform public.comment_ticket(v_id, 'More details', '{}');
+  insert into fittap_test.results values ('Tickets: staff can comment', true, null);
+  begin
+    perform public.owner_close_ticket(v_id);
+    insert into fittap_test.results values ('Tickets: staff cannot close a ticket', false, 'closed');
+  exception when others then
+    insert into fittap_test.results values ('Tickets: staff cannot close a ticket', sqlerrm = 'not_allowed', sqlerrm);
+  end;
+end $$;
+
+-- Rate limit: at most 5 gym tickets an hour (2 so far).
+do $$
+declare
+  i integer;
+begin
+  for i in 1..3 loop
+    perform public.create_ticket('other', 'low', 'Question ' || i, '', null, '{}');
+  end loop;
+  perform public.create_ticket('other', 'low', 'One too many', '', null, '{}');
+  insert into fittap_test.results values ('Tickets: a 6th ticket within the hour is refused', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Tickets: a 6th ticket within the hour is refused', sqlerrm = 'too_many_tickets', sqlerrm);
+end $$;
+
+-- Owner B sees nothing of gym A and cannot comment on it.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: owner B cannot see gym A''s tickets or their history',
+       (select count(*) from public.support_ticket) = 0 and (select count(*) from public.ticket_event) = 0, null;
+do $$
+begin
+  perform public.comment_ticket((select v::uuid from fittap_test.vars where k = 'ticket_a'), 'hi', '{}');
+  insert into fittap_test.results values ('Tickets: owner B cannot comment on gym A''s ticket', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Tickets: owner B cannot comment on gym A''s ticket', sqlerrm = 'ticket_not_found', sqlerrm);
+end $$;
+
+-- Suspended gym C can still open a ticket (billing questions).
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+do $$
+begin
+  perform public.create_ticket('billing', 'low', 'Why am I suspended?', '', null, '{}');
+  insert into fittap_test.results values ('Tickets: a suspended gym can still open a ticket', true, null);
+exception when others then
+  insert into fittap_test.results values ('Tickets: a suspended gym can still open a ticket', false, sqlerrm);
+end $$;
+
+-- Admin: waiting for owner -> owner answers -> open again; resolve; owner closes; admin reopens.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_set_ticket_status((select v::uuid from fittap_test.vars where k = 'ticket_a'), 'waiting_owner', 'Send a photo please');
+select public.admin_comment_ticket((select v::uuid from fittap_test.vars where k = 'ticket_a'), 'Is the reader light on?', '{}');
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select public.comment_ticket((select v::uuid from fittap_test.vars where k = 'ticket_a'), 'Yes, red light', '{}');
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: answering a "waiting for owner" ticket opens it again', status = 'open', status
+from public.support_ticket where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: the admin''s reply reaches the gym''s bell',
+       count(*) >= 1, count(*) || ' notifications'
+from public.notification where kind = 'ticket';   -- only the owner's own rows are visible here
+select public.owner_close_ticket((select v::uuid from fittap_test.vars where k = 'ticket_a'));
+do $$
+begin
+  perform public.comment_ticket((select v::uuid from fittap_test.vars where k = 'ticket_a'), 'again', '{}');
+  insert into fittap_test.results values ('Tickets: a closed ticket takes no comments', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Tickets: a closed ticket takes no comments', sqlerrm = 'ticket_closed', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_set_ticket_status((select v::uuid from fittap_test.vars where k = 'ticket_a'), 'open', 'Reopened');
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: the admin can reopen a closed ticket', status = 'open' and closed_at is null, status
+from public.support_ticket where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: every change is in the timeline', count(*) >= 7, count(*) || ' events'
+from public.ticket_event where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+
+-- Automatic tickets (as pg_cron runs them), auto-close and retention.
+reset role;
+update public.scanner set last_seen_at = now() - interval '40 minutes'
+where scanner_id = 'f0000000-0000-4000-8000-000000000001';
+select public.support_ticket_jobs();
+select public.support_ticket_jobs();   -- again: no duplicate
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: one automatic ticket per outage, only 6 AM to 10 PM Manila',
+       count(*) = case when extract(hour from now() at time zone 'Asia/Manila') between 6 and 21 then 1 else 0 end,
+       count(*) || ' automatic tickets at ' || to_char(now() at time zone 'Asia/Manila', 'HH24:MI') || ' Manila'
+from public.support_ticket where created_by is null and scanner_id = 'f0000000-0000-4000-8000-000000000001';
+update public.scanner set last_seen_at = now() where scanner_id = 'f0000000-0000-4000-8000-000000000001';
+select public.support_ticket_jobs();
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: "back online" is added and the ticket stays open',
+       bool_and(t.back_online_at is not null and t.status = 'open'
+                and exists (select 1 from public.ticket_event e where e.ticket_id = t.ticket_id and e.kind = 'back_online'))
+         or count(*) = 0,
+       count(*) || ' automatic tickets'
+from public.support_ticket t where t.created_by is null and t.scanner_id = 'f0000000-0000-4000-8000-000000000001';
+
+update public.support_ticket set status = 'resolved', resolved_at = now() - interval '8 days'
+where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+select public.support_ticket_jobs();
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: resolved for 7 days with no reply closes automatically', status = 'closed', status
+from public.support_ticket where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+
+update public.support_ticket set closed_at = now() - interval '13 months'
+where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+select public.support_retention();
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: photos are queued for deletion 1 year after closing',
+       (select cardinality(attachment_paths) from public.support_ticket where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a')) = 0
+         and exists (select 1 from public.storage_cleanup where path = 'a0000000-0000-4000-8000-000000000001/photo1.jpg'),
+       null;
+update public.support_ticket set closed_at = now() - interval '25 months'
+where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+select public.support_retention();
+insert into fittap_test.results (name, passed, detail)
+select 'Tickets: tickets are deleted 2 years after closing', count(*) = 0, count(*) || ' left'
+from public.support_ticket where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

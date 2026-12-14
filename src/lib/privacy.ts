@@ -9,7 +9,7 @@ import { SUPPORT_EMAIL } from './config'
 import { todayInManila } from './format'
 import { addMonth } from './platform'
 
-export const PRIVACY_VERSION = '2026-11-draft1'
+export const PRIVACY_VERSION = '2026-12-draft2' // draft2: support chats and photos (2026-12-14)
 export const PRIVACY_STATUS = 'DRAFT - to be reviewed'
 export const RETENTION_MONTHS = 12 // after the last membership ends
 
@@ -42,6 +42,10 @@ export function privacyNotice(
     {
       title: 'How long it is kept',
       text: 'Your name, contact details and photo are kept until 1 year after your last membership ends, then removed. Payment and attendance records stay without your personal details.',
+    },
+    {
+      title: 'Support messages',
+      text: 'When the gym asks FitTap for help (support chat or a ticket, for example with a photo of the scanner’s screen), FitTap sees what is needed to solve the problem. Gym staff are asked not to include members’ names, phone numbers or photos. Support chats and tickets are kept for 2 years; their photos are deleted 1 year after the ticket is closed or the message was sent.',
     },
     {
       title: 'Your rights',

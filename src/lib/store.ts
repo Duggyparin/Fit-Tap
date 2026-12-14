@@ -15,6 +15,8 @@ import type {
   GymWifiNetwork,
   PlatformSettings,
   RenewalReminder,
+  SupportTicket,
+  TicketEvent,
   StaffInvite,
 } from '../types'
 import { mockId } from '../mock/helpers'
@@ -119,6 +121,9 @@ const sampleDb = {
   cardBatchEvents: [] as CardBatchEvent[],
   // Scanner Wi-Fi networks of the gym(s) the user may see (#35).
   wifiNetworks: mock.wifiNetworks as GymWifiNetwork[],
+  // Support tickets and their timelines (#38).
+  tickets: mock.tickets as SupportTicket[],
+  ticketEvents: mock.ticketEvents as TicketEvent[],
   // Where gyms pay and contact FitTap (sample values).
   platformSettings: {
     gcash_name: 'FitTap Sample',
@@ -176,6 +181,8 @@ export const EMPTY_DB: Db = {
   renewalReminders: [],
   cardBatchEvents: [],
   wifiNetworks: [],
+  tickets: [],
+  ticketEvents: [],
   platformSettings: NO_PLATFORM_SETTINGS,
 }
 

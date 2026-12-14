@@ -71,6 +71,8 @@ export type AuditAction =
   | 'access_rejected'
   | 'payment_details_changed'
   | 'contact_details_changed'
+  | 'ticket_status_changed'
+  | 'spare_scanner_sent'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
@@ -94,6 +96,8 @@ export type GymAuditAction =
   | 'cards_received'
   | 'wifi_networks_changed'
   | 'wifi_local_forgotten'
+  | 'ticket_created'
+  | 'ticket_closed'
 
 // ---------- Tables ----------
 
@@ -225,6 +229,67 @@ export interface Scanner {
   forget_local?: boolean // the owner asked it to forget local_ssid
   heap_min?: number | null // lowest free memory since start, bytes
   uptime_s?: number | null
+}
+
+// ---------- Support (#37 chat, #38 tickets) ----------
+
+export type TicketCategory =
+  | 'scanner_not_working'
+  | 'scanner_offline'
+  | 'card_linking'
+  | 'website'
+  | 'billing'
+  | 'other'
+export type TicketSeverity = 'critical' | 'high' | 'medium' | 'low'
+export type TicketStatus = 'open' | 'in_progress' | 'waiting_owner' | 'resolved' | 'closed'
+
+// What FitTap knew about the scanner when the ticket was made.
+export interface ScannerSnapshot {
+  scanner_name: string
+  online: boolean
+  last_seen_at: Timestamp | null
+  offline_minutes: number | null
+  firmware_version: string | null
+  wifi_ssid: string | null
+  wifi_rssi: number | null
+}
+
+export interface SupportTicket {
+  ticket_id: Uuid
+  ticket_number: number // per gym: #1, #2, ...
+  gym_id: Uuid
+  created_by: Uuid | null // null = made automatically (scanner offline)
+  category: TicketCategory
+  severity: TicketSeverity
+  title: string
+  description: string
+  status: TicketStatus
+  scanner_id: Uuid | null
+  scanner_snapshot: ScannerSnapshot | null
+  attachment_paths: string[]
+  attachment_urls?: string[] // signed links (LIVE) or the pictures (sample)
+  spare_sent_at: Timestamp | null
+  back_online_at: Timestamp | null // automatic tickets: when the scanner returned
+  created_at: Timestamp
+  updated_at: Timestamp
+  closed_at: Timestamp | null
+}
+
+export type TicketEventKind = 'created' | 'comment' | 'status' | 'severity' | 'spare_sent' | 'back_online'
+
+export interface TicketEvent {
+  event_id: Uuid
+  ticket_id: Uuid
+  gym_id: Uuid
+  actor_id: Uuid | null // null = FitTap (automatic)
+  actor_role: 'gym' | 'admin' | 'system'
+  kind: TicketEventKind
+  from_value: string | null
+  to_value: string | null
+  body: string
+  attachment_paths: string[]
+  attachment_urls?: string[]
+  created_at: Timestamp
 }
 
 // One of up to 3 Wi-Fi networks a gym's scanners try, in order (#35). The

@@ -29,7 +29,12 @@ import type {
   CardBatchStatus,
   RenewalReminder,
   Scanner,
+  ScannerSnapshot,
   StaffInvite,
+  SupportTicket,
+  TicketCategory,
+  TicketEvent,
+  TicketSeverity,
   WalkIn,
 } from '../types'
 import { anonymizeMembers, memberNumber } from './anonymize'
@@ -55,6 +60,14 @@ import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
 import { inRange, type Range } from './reports'
 import { isScannerOnline } from './scanners'
+import {
+  isOpenStatus,
+  MAX_COMMENTS_PER_HOUR,
+  MAX_PHOTOS,
+  MAX_TEXT,
+  MAX_TICKETS_PER_HOUR,
+  MAX_TITLE,
+} from './support'
 import { LIVE } from './supabase'
 import {
   activeGymId,
@@ -113,6 +126,8 @@ function scoped(all: Db) {
     staffInvites: mine(all.staffInvites),
     renewalReminders: mine(all.renewalReminders),
     wifiNetworks: mine(all.wifiNetworks),
+    tickets: mine(all.tickets),
+    ticketEvents: mine(all.ticketEvents),
   }
 }
 
@@ -591,6 +606,225 @@ function sampleHeartbeat() {
   })
 }
 if (!LIVE) window.setInterval(sampleHeartbeat, 30_000)
+
+// ---------- Support tickets (#38) ----------
+
+export interface TicketView extends SupportTicket {
+  createdByName: string // "FitTap (automatic)" for automatic tickets
+}
+
+export interface TicketEventView extends TicketEvent {
+  actorName: string
+}
+
+function userName(all: Db, id: string | null, role?: string): string {
+  if (!id) return role === 'admin' ? 'FitTap' : 'FitTap (automatic)'
+  const user = all.appUsers.find((u) => u.user_id === id)
+  if (user?.role === 'platform_admin') return 'FitTap'
+  return user?.display_name ?? 'Someone'
+}
+
+// The gym's tickets: open ones first, then the most recently changed.
+export function useTickets(): TicketView[] {
+  const data = useDb()
+  const all = useAll()
+  return useMemo(
+    () =>
+      data.tickets
+        .map((t) => ({ ...t, createdByName: userName(all, t.created_by) }))
+        .sort(
+          (a, b) =>
+            Number(isOpenStatus(b.status)) - Number(isOpenStatus(a.status)) ||
+            b.updated_at.localeCompare(a.updated_at),
+        ),
+    [data.tickets, all],
+  )
+}
+
+export function useTicket(ticketId: string | undefined): { ticket: TicketView | null; events: TicketEventView[] } {
+  const data = useDb()
+  const all = useAll()
+  return useMemo(() => {
+    const t = data.tickets.find((x) => x.ticket_id === ticketId)
+    if (!t) return { ticket: null, events: [] }
+    return {
+      ticket: { ...t, createdByName: userName(all, t.created_by) },
+      events: data.ticketEvents
+        .filter((e) => e.ticket_id === ticketId)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((e) => ({ ...e, actorName: userName(all, e.actor_id, e.actor_role) })),
+    }
+  }, [data.tickets, data.ticketEvents, all, ticketId])
+}
+
+// The open ticket of each scanner, for the Scanners page.
+export function useOpenScannerTickets(): Map<string, SupportTicket> {
+  const tickets = useDb().tickets
+  return useMemo(() => {
+    const map = new Map<string, SupportTicket>()
+    for (const t of tickets) if (t.scanner_id && isOpenStatus(t.status)) map.set(t.scanner_id, t)
+    return map
+  }, [tickets])
+}
+
+// What FitTap knows about a scanner right now (the database takes its own
+// snapshot for real tickets, so it cannot be faked from the browser).
+export function scannerSnapshot(scanner: Scanner, now = Date.now()): ScannerSnapshot {
+  const online = isScannerOnline(scanner, now)
+  return {
+    scanner_name: scanner.scanner_name,
+    online,
+    last_seen_at: scanner.last_seen_at,
+    offline_minutes:
+      online || !scanner.last_seen_at ? null : Math.round((now - Date.parse(scanner.last_seen_at)) / 60_000),
+    firmware_version: scanner.firmware_version,
+    wifi_ssid: scanner.wifi_ssid ?? null,
+    wifi_rssi: scanner.wifi_rssi ?? null,
+  }
+}
+
+export interface NewTicket {
+  category: TicketCategory
+  severity: TicketSeverity
+  title: string
+  description: string
+  scannerId: string | null
+  photos: string[] // pictures as data: URLs (already made small)
+}
+
+function checkTicketText(title: string | null, text: string, photos: string[]) {
+  if (title !== null && (!title.trim() || title.trim().length > MAX_TITLE)) throw friendly('bad_title')
+  if (text.trim().length > MAX_TEXT) throw friendly('bad_text')
+  if (photos.length > MAX_PHOTOS) throw friendly('too_many_photos')
+}
+
+async function uploadPhotos(photos: string[]): Promise<string[]> {
+  const gymId = activeGymId(db)
+  return Promise.all(photos.map((p) => uploadPicture('support-attachments', gymId, p)))
+}
+
+function ticketEvent(
+  ticket: SupportTicket,
+  kind: TicketEvent['kind'],
+  fields: Partial<TicketEvent> = {},
+): TicketEvent {
+  return {
+    event_id: newId(),
+    ticket_id: ticket.ticket_id,
+    gym_id: ticket.gym_id,
+    actor_id: currentUserId(),
+    actor_role: 'gym',
+    kind,
+    from_value: null,
+    to_value: null,
+    body: '',
+    attachment_paths: [],
+    created_at: new Date().toISOString(),
+    ...fields,
+  }
+}
+
+// Owner or staff open a ticket. Returns its id.
+export async function createTicket(input: NewTicket): Promise<string> {
+  checkTicketText(input.title, input.description, input.photos)
+  if (LIVE) {
+    const paths = await uploadPhotos(input.photos)
+    return save<string>('create_ticket', {
+      p_category: input.category,
+      p_severity: input.severity,
+      p_title: input.title.trim(),
+      p_description: input.description.trim(),
+      p_scanner_id: input.scannerId,
+      p_attachment_paths: paths,
+    })
+  }
+  const gymId = activeGymId(db)
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
+  const recent = db.tickets.filter((t) => t.gym_id === gymId && t.created_by && t.created_at > hourAgo)
+  if (recent.length >= MAX_TICKETS_PER_HOUR) throw friendly('too_many_tickets')
+  const scanner = input.scannerId ? db.scanners.find((s) => s.scanner_id === input.scannerId) : null
+  const now = new Date().toISOString()
+  const ticket: SupportTicket = {
+    ticket_id: newId(),
+    ticket_number: Math.max(0, ...db.tickets.filter((t) => t.gym_id === gymId).map((t) => t.ticket_number)) + 1,
+    gym_id: gymId,
+    created_by: currentUserId(),
+    category: input.category,
+    severity: input.severity,
+    title: input.title.trim(),
+    description: input.description.trim(),
+    status: 'open',
+    scanner_id: scanner?.scanner_id ?? null,
+    scanner_snapshot: scanner ? scannerSnapshot(scanner) : null,
+    attachment_paths: input.photos.map(() => 'sample'),
+    attachment_urls: input.photos,
+    spare_sent_at: null,
+    back_online_at: null,
+    created_at: now,
+    updated_at: now,
+    closed_at: null,
+  }
+  update({
+    tickets: [...db.tickets, ticket],
+    ticketEvents: [...db.ticketEvents, ticketEvent(ticket, 'created')],
+    gymAuditLog: gymLog('ticket_created', `#${ticket.ticket_number} ${ticket.title}`),
+  })
+  return ticket.ticket_id
+}
+
+// A comment from the gym. Answering a ticket that waits for the gym (or one
+// marked resolved) opens it again.
+export async function commentTicket(ticketId: string, body: string, photos: string[]) {
+  if (!body.trim() && photos.length === 0) throw friendly('bad_text')
+  checkTicketText(null, body, photos)
+  if (LIVE) {
+    const paths = await uploadPhotos(photos)
+    await save('comment_ticket', { p_ticket_id: ticketId, p_body: body.trim(), p_attachment_paths: paths })
+    return
+  }
+  const ticket = db.tickets.find((t) => t.ticket_id === ticketId)
+  if (!ticket) throw friendly('ticket_not_found')
+  if (ticket.status === 'closed') throw friendly('ticket_closed')
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
+  const recent = db.ticketEvents.filter(
+    (e) => e.ticket_id === ticketId && e.kind === 'comment' && e.actor_role === 'gym' && e.created_at > hourAgo,
+  )
+  if (recent.length >= MAX_COMMENTS_PER_HOUR) throw friendly('too_many_comments')
+  const events = [
+    ticketEvent(ticket, 'comment', { body: body.trim(), attachment_paths: photos.map(() => 'sample'), attachment_urls: photos }),
+  ]
+  const reopen = ticket.status === 'waiting_owner' || ticket.status === 'resolved'
+  if (reopen) events.push(ticketEvent(ticket, 'status', { from_value: ticket.status, to_value: 'open' }))
+  update({
+    tickets: db.tickets.map((t) =>
+      t.ticket_id === ticketId ? { ...t, status: reopen ? 'open' : t.status, updated_at: new Date().toISOString() } : t,
+    ),
+    ticketEvents: [...db.ticketEvents, ...events],
+  })
+}
+
+// "Solved, thanks": the owner closes their own ticket (staff cannot).
+export async function ownerCloseTicket(ticketId: string) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    await save('owner_close_ticket', { p_ticket_id: ticketId })
+    return
+  }
+  const ticket = db.tickets.find((t) => t.ticket_id === ticketId)
+  if (!ticket) throw friendly('ticket_not_found')
+  if (ticket.status === 'closed') return
+  const now = new Date().toISOString()
+  update({
+    tickets: db.tickets.map((t) =>
+      t.ticket_id === ticketId ? { ...t, status: 'closed', updated_at: now, closed_at: now } : t,
+    ),
+    ticketEvents: [
+      ...db.ticketEvents,
+      ticketEvent(ticket, 'status', { from_value: ticket.status, to_value: 'closed', body: 'Solved, thanks' }),
+    ],
+    gymAuditLog: gymLog('ticket_closed', `#${ticket.ticket_number} ${ticket.title}`),
+  })
+}
 
 // ---------- Scanner Wi-Fi (#34, #35, #36) ----------
 

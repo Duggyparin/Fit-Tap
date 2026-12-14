@@ -175,6 +175,21 @@ Website:
 
 Hardware tests (roadmap plan, part 7): heap during taps, 24-hour heap test, Android and iPhone hotspots off/on, both setup paths, tap speed unchanged.
 
+## Planned: support chat, repair tickets, email (#37, #38, #39): IN PROGRESS
+
+Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email".
+
+#38 tickets: built 2026-12-14, NOT applied to the live project:
+- [x] Website: Support page (`/support`, tabs Tickets / Contact; replaces Contact FitTap, `/contact` forwards), `/support/tickets/new` (category → suggested severity with targets, compressed photos, scanner snapshot from "Report a problem"), `/support/tickets/:id` (timeline, comments, owner "Solved, thanks"), `/admin/tickets` (open first, severity, oldest; filters; past-target mark) and `/admin/tickets/:id` (status incl. reopen, severity, reply, spare sent).
+- [x] Migration `20261214020000_support_tickets.sql`: support_ticket, ticket_event, RLS, bucket `support-attachments`, functions (gym: create/comment/close, usable while suspended; admin: comment/status/severity/spare), bell notifications both ways, rate limits (5 tickets/h per gym, 10 comments/h per ticket), automatic offline tickets (cron `fittap-support-tickets` every 10 min: 6 AM-10 PM Manila, one per outage, back-online event, resolved 7 days → closed), retention (cron `fittap-support-retention`: photos 1 year, tickets 2 years after closing), `queue_orphan_files()` covers the new bucket.
+- [x] Rules check: 19 ticket checks; 72 of 72 on a local copy.
+- [x] Privacy notice draft2 ("Support messages"); backup script copies `payment-proofs` and `support-attachments`.
+
+Still to build:
+- [ ] #39 email (below), then #37 chat: support_conversation, support_message (+ orphan sweep and retention for chat photos), /admin/support inbox, Chat tab, unread badges, 10 s polling.
+- [ ] Rules check for #39/#37: admin actions never queue emails; email rows never contain attachment paths or member data; gym A cannot read gym B's chat.
+- [ ] Edge Function `send-email` (Resend HTTPS API, secrets `RESEND_API_KEY` + shared header secret), pg_cron every minute via pg_net, retries 1/5/15/60 min then failed, 10-minute chat digest, skip when already read, 90/day cap.
+
 ## Heartbeat cost
 
 Assumptions: every Edge Function call counts as one invocation; a heartbeat

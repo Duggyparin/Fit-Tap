@@ -32,6 +32,8 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   access_rejected: 'Access declined',
   payment_details_changed: 'Payment details changed',
   contact_details_changed: 'Contact details changed',
+  ticket_status_changed: 'Ticket status changed',
+  spare_scanner_sent: 'Spare scanner sent',
 }
 
 export type SubscriptionState = 'trial' | 'paid' | 'grace' | 'overdue' | 'suspended'

@@ -7,15 +7,25 @@ import { hasContact, messengerLink, SOCIALS } from '../lib/contact'
 import { usePlatformContact } from '../lib/data'
 import { formatPhoneInput } from '../lib/members'
 
+// The old /contact address: everything moved into Support (decided 2026-12-14).
+export default function ContactPage() {
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+      <PageHeader title="Contact FitTap" subtitle="Questions, problems with a scanner or cards, or payments" />
+      <ContactDetails />
+    </div>
+  )
+}
+
 // How owners and staff reach FitTap: set by the platform admin in Admin >
 // Settings. Every row is a link: call, email, Messenger or the social page.
-export default function ContactPage() {
+// Shown on Support's Contact tab.
+export function ContactDetails() {
   const contact = usePlatformContact()
   const messenger = contact.facebook_url ? messengerLink(contact.facebook_url) : null
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
-      <PageHeader title="Contact FitTap" subtitle="Questions, problems with a scanner or cards, or payments" />
+    <div className="flex flex-col gap-4">
       {!hasContact(contact) ? (
         <EmptyState
           icon={Headset}

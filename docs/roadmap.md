@@ -63,9 +63,9 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 
 | # | Improvement | Status |
 |---|---|---|
-| 37 | Support chat | reserved 2026-12-14; plan to come |
-| 38 | Repair tickets | reserved 2026-12-14; plan to come |
-| 39 | Email notifications | reserved 2026-12-14; plan to come |
+| 37 | Support chat (owner ↔ platform admin) | Wave 1, decided 2026-12-14; build step 3 of 3 |
+| 38 | Scanner repair tickets | Wave 1. Built 2026-12-14 (website + migration 20261214020000, 72/72 rules checks and 25/25 browser checks); not applied to the live project yet |
+| 39 | Email notifications to the platform admin | Wave 1, decided 2026-12-14; build step 2 of 3 |
 
 ## Ideas (not planned yet)
 
@@ -368,6 +368,301 @@ These numbers are estimates until measured on the real board:
 7. **Setup button**: outside button on GPIO 4 (pull-up, active low), hold 5 s.
 8. **Scanner token** stays in `secrets.h`; revisit with OTA updates or
    after about 20 scanners.
+
+### Support chat, repair tickets, email (#37, #38, #39): DECIDED (2026-12-14)
+
+**Decisions (2026-12-14), these override the open questions below:**
+1. Staff can use the chat and create tickets. Owners may close their own tickets ("Solved, thanks"); staff cannot close.
+2. **Support replaces "Contact FitTap"**; the contact details move inside it.
+   Built as a page `/support` (tabs Chat / Tickets / Contact), which is full-screen on a phone, so bell
+   notifications and ticket links can open it directly.
+3. All three in **Wave 1**. Build order, committing after each: #38 tickets, then #39 email, then #37 chat.
+4. **Automatic tickets**: scanner offline more than 30 minutes, only between 6 AM and 10 PM
+   Manila, one ticket per outage (no duplicates). When it comes back online, the ticket gets a
+   "Back online at <time>" event but stays open for the admin to close.
+5. Email through **Resend** (free tier), sending to the admin's own email; the API key is a
+   Supabase function secret only.
+6. Notification address: Admin › Settings field `platform_setting.notify_email`.
+7. Limits as proposed:
+   - 5 tickets an hour per gym
+   - 30 messages an hour per gym
+   - 10 comments an hour per ticket
+   - 3 photos of up to 2 MB each
+   - 90 emails a day
+
+   Photos are compressed on the phone before upload.
+8. Retention: chats and tickets 2 years. Ticket and chat photos are deleted 1 year after
+   closing (chat: 1 year after sending), through the #30 storage cleanup. Add a line about
+   support chats and photos to the privacy notice draft.
+9. Owners may close their own tickets; the admin can reopen any ticket. A ticket in
+   Resolved for 7 days with no reply closes automatically.
+
+Original plan (part 7's questions are answered above):
+
+(The brief suggested #33-#35; those numbers are taken, and #37-#39 were
+reserved for these.) Mock data first, then Supabase. Open questions are
+marked **[decide]** and listed in part 7.
+
+#### 1. Screens and flows
+
+**Owner (and staff [decide]):**
+- Sidebar (desktop) and More (phone): **Support**, replacing or next to
+  "Contact FitTap" [decide]. It opens a sheet: full-screen on a phone,
+  a dialog of about 640 px on a desktop. Two tabs:
+  - **Chat**: one ongoing conversation per gym.
+    - Bubbles with the sender's name and the time in Manila ("Today 3:41 PM", "Dec 12, 9:05 AM").
+    - A text box, a photo button (camera or gallery, up to 3 photos, resized like member photos), and Send.
+    - "FitTap usually replies within …" (from the #5 support promise).
+    - A note under the photo button: "Don't send photos of members."
+    - Unread admin replies show a badge on Support and the bell.
+  - **Tickets**: the gym's tickets (newest first, open ones on top) with
+    severity and status badges, plus **New ticket**. Tapping a ticket opens its
+    timeline (status changes, comments, "Spare scanner sent") and a comment box.
+- **New ticket** form, opened from Support or from Scanners ("Report a problem" on a scanner card):
+  1. Category, as big buttons:
+     - Scanner not working
+     - Scanner offline
+     - Card or linking problem
+     - Website problem
+     - Billing
+     - Other
+  2. Severity: suggested from the category and changeable, with its target shown:
+
+     | Severity | Meaning | Target |
+     |---|---|---|
+     | Critical | scanner down, members can't enter | same day; spare swap 24–48 h |
+     | High | scanner unreliable or linking broken | 1 business day |
+     | Medium | website problem with a workaround | 2–3 days |
+     | Low | question or request | within a week |
+
+     Suggested severity per category:
+
+     | Category | Suggested |
+     |---|---|
+     | Scanner not working | Critical |
+     | Scanner offline | High, or Critical if offline over 30 minutes |
+     | Card or linking problem | High |
+     | Website problem | Medium |
+     | Billing | Low |
+     | Other | Low |
+  3. Title (up to 80 characters), description (up to 2,000), up to 3 photos.
+  4. From a scanner, a read-only box attaches what FitTap knows: name, online or
+     offline, last seen ("offline for 2 h 15 min"), firmware, and with 1.5.0
+     the Wi-Fi network and signal.
+  5. Submit shows "Ticket #12 sent. Target: same day." and opens the ticket.
+- Scanners page: an open ticket shows on its scanner's card ("Ticket #12 · In progress").
+
+**Platform admin:**
+- `/admin/support`: inbox of all gyms' conversations, unread first, then newest.
+  Each row: gym name, last message (1 line), time, unread count. Opens the
+  conversation with the same bubbles, plus a link to the gym and "View as gym".
+- `/admin/tickets`: list sorted by severity, then age (oldest first).
+  - Filters: severity, status, gym; "Open only" on by default.
+  - Each row: #, gym, title, severity, status, age, and an "over target" mark
+    when the target time has passed.
+  - Ticket page:
+    - the timeline;
+    - **Reply** (comment), **Status** (Open, In progress, Waiting for owner, Resolved, Closed),
+      **Spare scanner sent** (with a note, e.g. courier and tracking);
+    - the attached scanner details;
+    - a link to the scanner in Admin › Scanners.
+- Admin overview: counts of open Critical/High tickets and unread chats. Menu
+  items "Support" and "Tickets" (on a phone under More), each with a badge.
+- Phone: the same pages as lists; filters in a sheet.
+
+**Updates:** both sides poll every 10 s while the sheet or page is open, and
+otherwise use the existing 15 s / 5 min refresh. Supabase Realtime comes later.
+
+#### 2. Database (one migration, then the revoke/grant pattern)
+
+Tables (all with RLS on; the browser only reads; every write is a function):
+
+- `support_conversation`:
+  - conversation_id, gym_id (unique: one per gym), created_at
+  - last_message_at, last_message_preview (up to 120 characters)
+  - owner_read_at, admin_read_at (unread = messages after these)
+- `support_message`:
+  - message_id, conversation_id, gym_id, sender_id (app_user)
+  - sender_role ('gym' | 'admin'), body (1 to 2,000 characters)
+  - attachment_paths text[] (up to 3), created_at
+- `support_ticket`:
+  - ticket_id, ticket_number (per gym, like member numbers), gym_id
+  - created_by, category, severity, title, description, status
+  - scanner_id (nullable)
+  - scanner_snapshot jsonb (name, online, last_seen_at, offline_minutes, firmware, wifi_ssid, wifi_rssi, taken at creation)
+  - attachment_paths text[]
+  - spare_sent_at, created_at, updated_at, resolved_at
+  - target_at (from the severity table, recomputed when the severity changes)
+- `ticket_event`:
+  - event_id, ticket_id, gym_id, actor_id
+  - kind ('created' | 'comment' | 'status' | 'severity' | 'spare_sent')
+  - from_value, to_value, body, attachment_paths, created_at
+  - Each change and comment is one row (the timeline).
+- `email_outbox`:
+  - email_id, kind ('ticket_new' | 'ticket_owner_update' | 'chat_digest')
+  - gym_id, ticket_id / conversation_id
+  - subject, body_text, link (to /admin/...)
+  - send_after, status ('pending' | 'sent' | 'failed' | 'skipped')
+  - attempts, last_error, provider_id, created_at, sent_at
+
+  This is both the queue and the log for throttling and debugging. The brief's
+  `email_notification_log` is this table.
+- `platform_setting`: add `notify_email` (where emails go; empty = no emails) and
+  `notify_paused` (boolean).
+
+RLS (read):
+- conversation, message, ticket, event: rows of the reader's own gym
+  (`my_gym_id()`), or everything for the platform admin.
+- `email_outbox`: platform admin only.
+- Staff: the same as the owner, if staff are allowed [decide].
+
+Functions (security definer, each checks the role):
+- Gym side:
+  - `send_support_message(body, attachment_paths)`
+  - `mark_support_read()`
+  - `create_ticket(category, severity, title, description, scanner_id, attachment_paths)`:
+    takes the scanner snapshot itself, so it can't be faked
+  - `comment_ticket(ticket_id, body, attachment_paths)`
+  - `owner_close_ticket(ticket_id)`: "Solved, thanks"
+- Admin side:
+  - `admin_send_support_message(gym_id, body, paths)`
+  - `admin_mark_support_read(gym_id)`
+  - `admin_set_ticket_status(ticket_id, status, note)`
+  - `admin_set_ticket_severity(ticket_id, severity)`
+  - `admin_comment_ticket(ticket_id, body, paths)`
+  - `admin_mark_spare_sent(ticket_id, note)`
+- Logs:
+  - Gym actions write `gym_audit_log` (ticket_created, ticket_closed;
+    chat messages are NOT logged, they're already a record).
+  - Admin status and spare changes write `audit_log`.
+- Bell notifications (existing `notify_gym` / `notify_admins`, which also push to phones):
+  - Admin: new ticket, owner comment, new chat message (in-app at once; the
+    email follows the rules in part 3).
+  - Gym: admin reply, status change, spare sent. That covers owner replies
+    with no email to owners.
+- Rate limits, counted in the functions over the last hour (error words
+  `too_many_tickets` / `too_many_messages`):
+  - at most **5 tickets** per gym
+  - at most **30 messages** per gym
+  - at most **10 comments** per ticket
+  - Exact numbers [decide].
+- Attachments: private bucket `support-attachments`:
+  - folder = gym_id
+  - the owner (and staff?) upload to their own folder; the admin uploads to any gym's folder
+  - read: own gym or admin
+  - PNG/JPEG only, up to 2 MB, resized in the browser like member photos
+  - shown with 1-hour signed links (the same as member photos)
+  - add the bucket to `queue_orphan_files()` (#30) and to `scripts/backup.ps1`
+- Retention [decide]: keep chats and tickets 2 years; delete attachments 1
+  year after the ticket is closed or the message is sent (the cleanup job).
+
+#### 3. Email Edge Function `send-email`
+
+- **Queueing in the database, not in the browser**:
+  - `create_ticket` → one `ticket_new` email, `send_after = now()`.
+    Subject: `[CRITICAL] Iron Republic Gym - Front door scanner not working` (severity, gym, title).
+  - Owner comment, or the owner closing a ticket → `ticket_owner_update`, `send_after = now()`.
+  - Gym chat message → one `chat_digest` per conversation:
+    - if a pending digest exists, count it up (no new row);
+    - else `send_after = greatest(now(), last sent digest + 10 minutes)`.
+    - Subject: `New message from Iron Republic Gym (3 messages)`.
+    - If the admin reads the conversation before it's sent, it's skipped
+      ("read on the website, no email needed").
+  - Admin actions never queue emails, so emails can't loop.
+- **Sending**: pg_cron every minute calls `send-email` through pg_net (the same
+  pattern as `storage-cleanup`, with the project URL in Vault).
+  1. The function takes due `pending` rows (up to 20) and renders plain text plus simple HTML.
+  2. It sends through the provider's HTTPS API to `notify_email`.
+  3. It marks each row `sent` with the provider's message id.
+- **Retries**: on an error, `attempts + 1`, then `send_after = now() + 1, 5, 15, 60 min`. After 5 attempts it
+  becomes `failed` and the admin overview shows "Email failed". Errors 400/422
+  (bad address) are not retried.
+- **Daily cap**: with Resend's free tier (100 a day), stop at 90 sent per day. Leave the rest
+  pending and send one "more support activity is waiting" email.
+- **Content**:
+  - Included: the gym, owner name, category, severity, title, the first 300 characters
+    of the text, ticket age, a link to `/admin/tickets/<id>` or `/admin/support/<gym_id>`.
+  - Never included: attachments, member names, phone numbers or photos. The text comes from
+    the owner, so remind owners in the form not to write member details. The
+    email shows only the first 300 characters.
+- **Security**:
+  - The function is called only by pg_cron with a shared secret header (like `send-push`).
+  - The provider API key and the secret are function secrets; never in the website or Git.
+
+#### 4. Email providers (checked 2026-12-14)
+
+| | Resend | Brevo | Gmail SMTP (current Auth email) |
+|---|---|---|---|
+| Free limit | 3,000/month, **100/day** | **300/day** | ~500/day |
+| How the function sends | HTTPS API (one fetch) | HTTPS API | SMTP: Supabase Edge Functions are reported to block outbound SMTP, not confirmed; risky |
+| Without your own domain | send from `onboarding@resend.dev` **to your own Resend account's email only** (enough for emails to you; confirm in its dashboard during setup) | verify a single sender address; a Gmail sender sent through Brevo often lands in spam (Gmail's DMARC); free emails carry a Brevo badge | works for Supabase Auth only |
+| Emails to owners later | needs a domain | possible without a domain, with spam risk | n/a |
+| Setup | sign up, create API key, set `RESEND_API_KEY` secret | sign up, verify sender, API key | already set |
+
+**Recommendation: Resend.** It's free and needs no domain for emails to yourself, and it's one API call.
+Supabase also points to it as an SMTP workaround. 100 a day is plenty with the 10-minute
+chat grouping and the 90-a-day cap. Revisit when owners also get emails ("Later"), which needs a
+domain, or Brevo.
+
+#### 5. Mock data now vs Supabase
+
+- **Now, with mock data:**
+  - all screens (owner sheet, ticket form, scanner "Report a problem", admin inbox and ticket pages)
+  - severity suggestion and targets, scanner snapshot, timelines
+  - unread badges, 10 s polling (a simulated admin reply in sample mode)
+  - rate-limit messages
+  - an "email preview" panel in sample mode that shows what would be sent, with subject and throttling
+- **Needs Supabase:**
+  - the migration (tables, RLS, functions, bucket)
+  - real attachments and signed links
+  - bell/push notifications
+  - `email_outbox` and `send-email` with Resend
+  - the cron job, the Vault secret, function secrets
+  - testing on a local copy (rules check: owner A can't read gym B's chat or tickets; staff rules; rate limits; email rows never contain attachment paths)
+
+#### 6. Roadmap
+
+#37, #38, #39 as above. Suggested order: #38 tickets + #39 email first (they back
+the #5 support promise and the #8 spare swap before the first gym), then #37 chat.
+Wave [decide]: Wave 1 (before the first gym) recommended for #38/#39, Wave 2 for #37.
+
+**Later (not planned):**
+- emailing owners when the admin replies or changes a status (needs a domain)
+- replying to the chat by email
+- SMS for Critical tickets
+- Supabase Realtime instead of polling
+- an automatic High ticket when a scanner is offline (see below)
+
+#### 7. Decisions needed
+
+1. **Staff**: may staff use the chat and create tickets (recommended:
+   yes, the front desk sees problems first; the owner sees everything and only
+   the owner can close tickets), or owners only?
+2. **Where Support lives**: replace "Contact FitTap" with **Support**
+   (chat, tickets, and the contact details underneath; recommended), or two
+   separate menu items?
+3. **Waves**: #38 + #39 in Wave 1 and #37 in Wave 2 (recommended), or all
+   three in Wave 1?
+4. **Automatic ticket** when a scanner has been offline more than 30 minutes during gym hours:
+   FitTap has no opening hours yet. Options:
+   - (a) add opening hours to Settings and auto-create a High ticket (more work);
+   - (b) auto-create only between 6 AM and 10 PM Manila, reusing the existing
+     scanner-offline check (recommended for now);
+   - (c) no auto-tickets, the existing bell alert is enough.
+5. **Email provider**: Resend on the free tier, sending from `onboarding@resend.dev`
+   to your own email (recommended)?
+6. **Notification address**: a field in Admin › Settings (recommended,
+   defaulting to the contact email there), or `src/lib/config.ts`?
+7. **Limits**:
+   - 5 tickets an hour per gym
+   - 30 messages an hour per gym
+   - 10 comments an hour per ticket
+   - 3 photos per message or ticket, 2 MB each
+   - 90 emails a day
+8. **Retention**: keep chats and tickets 2 years, delete photos 1 year after
+   closing (recommended), or keep everything?
+9. **Who may close**: may the owner close their own ticket ("Solved,
+   thanks"; recommended), or only you?
 
 ### Report scanner lost or stolen (#29, Wave 3)
 - Why: if a scanner is stolen or its token leaks at night, the owner should not have to wait for the admin to stop it.

@@ -19,6 +19,10 @@ import type {
   PlatformContact,
   PlatformPaymentDetails,
   Scanner,
+  SupportTicket,
+  TicketEvent,
+  TicketSeverity,
+  TicketStatus,
 } from '../types'
 import { emailError, linkError, normalizeLink, SOCIALS } from './contact'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts, type NewCard } from './batches'
@@ -42,7 +46,8 @@ import {
   subscriptionState,
   type SubscriptionState,
 } from './platform'
-import { call, callInviteFunction, loadAll, save } from './live'
+import { call, callInviteFunction, loadAll, save, uploadPicture } from './live'
+import { isOpenStatus, MAX_PHOTOS, MAX_TEXT, SEVERITY_ORDER, targetAt } from './support'
 import { dayOf } from './reports'
 import { isScannerOnline } from './scanners'
 import { currentUserId, db, newId, rememberUser, update, useAll, type Db } from './store'
@@ -782,6 +787,151 @@ export async function setGymDefaultScanner(scannerId: string) {
 }
 
 // ---------- Card orders ----------
+
+// ---------- Support tickets (#38) ----------
+
+export interface AdminTicketRow extends SupportTicket {
+  gymName: string
+  overTarget: boolean // the severity's response target has passed (open tickets)
+}
+
+// All gyms' tickets: open first, then by severity, then oldest first.
+export function useAdminTickets(): AdminTicketRow[] {
+  const data = useAll()
+  const now = useNow(60_000)
+  return useMemo(
+    () =>
+      data.tickets
+        .map((t) => ({
+          ...t,
+          gymName: data.gyms.find((g) => g.gym_id === t.gym_id)?.gym_name ?? 'Unknown gym',
+          overTarget: isOpenStatus(t.status) && now > targetAt(t.created_at, t.severity),
+        }))
+        .sort(
+          (a, b) =>
+            Number(isOpenStatus(b.status)) - Number(isOpenStatus(a.status)) ||
+            SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+            a.created_at.localeCompare(b.created_at),
+        ),
+    [data.tickets, data.gyms, now],
+  )
+}
+
+export function useAdminTicket(ticketId: string | undefined) {
+  const data = useAll()
+  return useMemo(() => {
+    const t = data.tickets.find((x) => x.ticket_id === ticketId)
+    if (!t) return null
+    const name = (id: string | null, role: string) => {
+      if (!id) return role === 'system' ? 'FitTap (automatic)' : 'FitTap'
+      const u = data.appUsers.find((x) => x.user_id === id)
+      return u ? `${u.display_name}${u.role === 'platform_admin' ? ' (FitTap)' : ` (${u.role})`}` : 'Someone'
+    }
+    const gym = data.gyms.find((g) => g.gym_id === t.gym_id)
+    const owner = data.appUsers.find((u) => u.gym_id === t.gym_id && u.role === 'owner')
+    return {
+      ticket: t,
+      gymName: gym?.gym_name ?? 'Unknown gym',
+      ownerName: owner?.display_name ?? null,
+      createdByName: name(t.created_by, t.created_by ? 'gym' : 'system'),
+      events: data.ticketEvents
+        .filter((e) => e.ticket_id === ticketId)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((e) => ({ ...e, actorName: name(e.actor_id, e.actor_role) })),
+    }
+  }, [data, ticketId])
+}
+
+function adminTicketEvent(ticket: SupportTicket, kind: TicketEvent['kind'], fields: Partial<TicketEvent> = {}): TicketEvent {
+  return {
+    event_id: newId(),
+    ticket_id: ticket.ticket_id,
+    gym_id: ticket.gym_id,
+    actor_id: currentUserId(),
+    actor_role: 'admin',
+    kind,
+    from_value: null,
+    to_value: null,
+    body: '',
+    attachment_paths: [],
+    created_at: new Date().toISOString(),
+    ...fields,
+  }
+}
+
+function sampleTicket(ticketId: string): SupportTicket {
+  const t = db.tickets.find((x) => x.ticket_id === ticketId)
+  if (!t) throw friendly('ticket_not_found')
+  return t
+}
+
+function changeTicket(ticketId: string, changes: Partial<SupportTicket>, events: TicketEvent[], log?: AuditEntry) {
+  commit(
+    {
+      tickets: db.tickets.map((t) =>
+        t.ticket_id === ticketId ? { ...t, ...changes, updated_at: new Date().toISOString() } : t,
+      ),
+      ticketEvents: [...db.ticketEvents, ...events],
+    },
+    ...(log ? [log] : []),
+  )
+}
+
+export async function adminCommentTicket(ticketId: string, body: string, photos: string[]) {
+  if (!body.trim() && photos.length === 0) throw friendly('bad_text')
+  if (body.trim().length > MAX_TEXT) throw friendly('bad_text')
+  if (photos.length > MAX_PHOTOS) throw friendly('too_many_photos')
+  if (LIVE) {
+    const gymId = db.tickets.find((t) => t.ticket_id === ticketId)?.gym_id ?? ''
+    const paths = await Promise.all(photos.map((p) => uploadPicture('support-attachments', gymId, p)))
+    await save('admin_comment_ticket', { p_ticket_id: ticketId, p_body: body.trim(), p_attachment_paths: paths })
+    return
+  }
+  const t = sampleTicket(ticketId)
+  changeTicket(ticketId, {}, [
+    adminTicketEvent(t, 'comment', { body: body.trim(), attachment_paths: photos.map(() => 'sample'), attachment_urls: photos }),
+  ])
+}
+
+// Any status, including reopening a closed ticket.
+export async function adminSetTicketStatus(ticketId: string, status: TicketStatus, note = '') {
+  if (LIVE) {
+    await save('admin_set_ticket_status', { p_ticket_id: ticketId, p_status: status, p_note: note.trim() })
+    return
+  }
+  const t = sampleTicket(ticketId)
+  if (t.status === status) return
+  changeTicket(
+    ticketId,
+    { status, closed_at: status === 'closed' ? new Date().toISOString() : null },
+    [adminTicketEvent(t, 'status', { from_value: t.status, to_value: status, body: note.trim() })],
+    entry('ticket_status_changed', t.gym_id, `#${t.ticket_number} ${t.status} -> ${status}`),
+  )
+}
+
+export async function adminSetTicketSeverity(ticketId: string, severity: TicketSeverity) {
+  if (LIVE) {
+    await save('admin_set_ticket_severity', { p_ticket_id: ticketId, p_severity: severity })
+    return
+  }
+  const t = sampleTicket(ticketId)
+  if (t.severity === severity) return
+  changeTicket(ticketId, { severity }, [adminTicketEvent(t, 'severity', { from_value: t.severity, to_value: severity })])
+}
+
+export async function adminMarkSpareSent(ticketId: string, note: string) {
+  if (LIVE) {
+    await save('admin_mark_spare_sent', { p_ticket_id: ticketId, p_note: note.trim() })
+    return
+  }
+  const t = sampleTicket(ticketId)
+  changeTicket(
+    ticketId,
+    { spare_sent_at: new Date().toISOString(), status: t.status === 'open' ? 'in_progress' : t.status },
+    [adminTicketEvent(t, 'spare_sent', { body: note.trim() })],
+    entry('spare_scanner_sent', t.gym_id, `#${t.ticket_number}${note.trim() ? `: ${note.trim()}` : ''}`),
+  )
+}
 
 export function useAdminBatches(): Query<(BatchCounts & { gymName: string })[]> {
   const data = useAll()

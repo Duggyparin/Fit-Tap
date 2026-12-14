@@ -57,6 +57,18 @@ const MESSAGES: Record<string, string> = {
   proof_required: 'Add a picture of your GCash or Maya receipt.',
   bad_phone: 'Enter an 11-digit mobile number that starts with 09.',
   bad_link: 'Check the links: each must be the full https:// address of that page.',
+  // Support tickets and chat (#37, #38)
+  too_many_tickets: 'Your gym already sent 5 tickets this hour. Add to an open ticket, or try again later.',
+  too_many_comments: 'Too many comments on this ticket this hour. Try again later.',
+  too_many_messages: 'Too many messages this hour. Try again later, or call FitTap if it is urgent.',
+  too_many_photos: 'Add at most 3 photos.',
+  ticket_not_found: 'This ticket was not found. Reload the page.',
+  ticket_closed: 'This ticket is closed. Open a new ticket if the problem is back.',
+  bad_title: 'Enter a short title (up to 80 characters).',
+  bad_text: 'Write a message (up to 2,000 characters).',
+  bad_category: 'Choose what the problem is about.',
+  bad_severity: 'Choose how urgent it is.',
+  bad_ticket_status: 'That status is not allowed.',
   // Scanner Wi-Fi (#35)
   bad_networks: 'The network list could not be read. Reload the page and try again.',
   too_many_networks: 'A scanner can keep at most 3 networks.',
