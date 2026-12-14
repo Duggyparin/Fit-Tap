@@ -175,11 +175,11 @@ Website:
 
 Hardware tests (roadmap plan, part 7): heap during taps, 24-hour heap test, Android and iPhone hotspots off/on, both setup paths, tap speed unchanged.
 
-## Planned: support chat, repair tickets, email (#37, #38, #39): BUILT, go-live open
+## Planned: support chat, repair tickets, email (#37, #38, #39): LIVE since 2026-12-15, Resend setup open
 
 Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email".
 
-#38 tickets: built 2026-12-14, NOT applied to the live project:
+#38 tickets: built 2026-12-14, live 2026-12-15:
 - [x] Website: Support page (`/support`, tabs Tickets / Contact; replaces Contact FitTap, `/contact` forwards), `/support/tickets/new` (category → suggested severity with targets, compressed photos, scanner snapshot from "Report a problem"), `/support/tickets/:id` (timeline, comments, owner "Solved, thanks"), `/admin/tickets` (open first, severity, oldest; filters; past-target mark) and `/admin/tickets/:id` (status incl. reopen, severity, reply, spare sent).
 - [x] Migration `20261214020000_support_tickets.sql`: support_ticket, ticket_event, RLS, bucket `support-attachments`, functions (gym: create/comment/close, usable while suspended; admin: comment/status/severity/spare), bell notifications both ways, rate limits (5 tickets/h per gym, 10 comments/h per ticket), automatic offline tickets (cron `fittap-support-tickets` every 10 min: 6 AM-10 PM Manila, one per outage, back-online event, resolved 7 days → closed), retention (cron `fittap-support-retention`: photos 1 year, tickets 2 years after closing), `queue_orphan_files()` covers the new bucket.
 - [x] Rules check: 19 ticket checks; 72 of 72 on a local copy.
@@ -194,7 +194,8 @@ Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email
 - [x] Website: Chat tab, `/admin/support` inbox and conversation, unread badges, 10 s refresh.
 
 Go live (steps in go-live.md, 2 and 10):
-- [ ] `npx supabase db push --remote`, deploy `send-email` and `storage-cleanup`, rules check on the live project, `git push`.
+- [x] 2026-12-15: migrations pushed, `send-email` and `storage-cleanup` deployed (401 without the secret), timers active, `git push`.
+- [ ] Rules check in the live SQL Editor (expect 0 of 104 failed).
 - [ ] By hand: Resend sign-up and key, notification address, test email, one Critical ticket end to end.
 
 ## Heartbeat cost
