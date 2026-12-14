@@ -98,7 +98,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] Staff screens: Reports, Settings and Staff are owner only (hidden from the menus; opening them shows "owner only"). On a member profile, staff see only the latest payment (`member_latest_payment`). The dashboard's monthly income was already owner only; the Walk-in page keeps today's total for the cash drawer.
 - [x] Freeze and unfreeze buttons (#15, 2026-12-10).
 - [ ] Match the freeze rule in `memberAccess()` (`src/lib/membership.ts`): today it denies when *any* running membership is frozen; the server uses "a frozen membership that has started". (Only matters for a frozen membership that starts in the future, which the website cannot create.)
-- [ ] Link card: show the new `blocked` result ("Card is lost or disabled"); link by card number now returns `not_found` for another gym's number (numbers are only unique within a gym).
+- [x] Link card: shows the `blocked` result ("Card is lost or disabled"); link by card number returns `not_found` for another gym's number (numbers are only unique within a gym).
 - [ ] Loading: every row is loaded after login. Fine for the first gyms; with years of check-ins, Reports should ask the database for one date range instead.
 - [ ] Live updates: polling (15 s, link mode 2 s) could become Supabase Realtime later.
 - [x] The website bundle was about 600 KB: each screen now loads when opened (#32), first download about 495 KB.
@@ -175,7 +175,7 @@ Website:
 
 Hardware tests (roadmap plan, part 7): heap during taps, 24-hour heap test, Android and iPhone hotspots off/on, both setup paths, tap speed unchanged.
 
-## Planned: support chat, repair tickets, email (#37, #38, #39): LIVE since 2026-12-15, Resend setup open
+## Planned: support chat, repair tickets, email (#37, #38, #39): LIVE since 2026-12-15
 
 Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email".
 
@@ -195,8 +195,11 @@ Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email
 
 Go live (steps in go-live.md, 2 and 10):
 - [x] 2026-12-15: migrations pushed, `send-email` and `storage-cleanup` deployed (401 without the secret), timers active, `git push`.
-- [ ] Rules check in the live SQL Editor (expect 0 of 104 failed).
-- [ ] By hand: Resend sign-up and key, notification address, test email, one Critical ticket end to end.
+- [x] Rules check on a local copy of the real data (2026-12-15): 0 of 104 failed, after swapping two test card IDs that already exist in the data.
+- [ ] Rules check in the live SQL Editor: not run yet (expect 0 of 104 failed). Use the command in HANDOVER.md, M3.
+- [ ] Change the card IDs `04AAAAAAAAAAAA` and `04BBBBBBBBBBBB` in `supabase/tests/rules_check.sql`: they clash with simulator cards in the live data.
+- [x] Resend key and notification address set; one Critical ticket and the admin reply worked end to end (2026-12-15).
+- [ ] Confirm that an email really arrives in the inbox (Resend accepted 2; not confirmed).
 
 ## Heartbeat cost
 
@@ -249,10 +252,13 @@ every migration and about once a month.
 3. Upload the `storage\` folders into the buckets of the same names.
 4. Redo what is set in the dashboard, not in migrations: Google sign-in
    (Auth > Providers and the URL configuration), Edge Functions and their
-   secrets (`invite-owner`, `send-push`, `checkin`), the `send-push`
-   database webhook, and the Vercel environment variables (new URL and key).
+   secrets (`checkin`, `invite-owner`, `send-email`, `storage-cleanup`,
+   `send-push`; `RESEND_API_KEY` and the VAPID keys), the `send-push`
+   database webhook, `fittap_project_url` in Vault (go-live.md step 2; the
+   timer secret is made again by itself), and the Vercel environment variables (new URL and key).
 5. Scanners keep their tokens (they are in the data), but each scanner's
    `CHECKIN_URL` must point to the new project: reflash them.
+6. Gym Wi-Fi passwords are in Vault, not in the backup: owners type them again.
 
 (`schema.sql` is kept as a record of the live schema, for example to spot
 changes made in the dashboard that are not in a migration.)
@@ -260,7 +266,7 @@ changes made in the dashboard that are not in a migration.)
   the repo** (or any folder inside it). Keep it in a private, encrypted
   place outside the project, for example an encrypted drive or a private
   cloud folder only the owner of FitTap can open, and keep the last few weeks.
-- [x] Test a restore (Wave 1, #9): `scripts/restore-test.ps1` on 2026-12-10 loaded the backup into a database built from the migrations; all 57 tables matched.
+- [x] Test a restore (Wave 1, #9): `scripts/restore-test.ps1` on 2026-12-10 loaded the backup into a database built from the migrations; all 57 tables matched. Again on 2026-12-15 with the support migrations: all 61 matched.
 
 ## Tooling
 

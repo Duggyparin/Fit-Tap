@@ -1,6 +1,18 @@
 # Progress
 
-Frontend build with mock data. All parts are done.
+Build history. For the current status and what to do next, read
+[HANDOVER.md](HANDOVER.md) first.
+
+## Handover (2026-12-15)
+
+- [x] `docs/HANDOVER.md` (+ PDF) and `.github/copilot-instructions.md`, so the project can continue with GitHub Copilot. No app code, migration or firmware changed.
+- [x] Checked on the way: the live project (read-only), the Git history (no secrets found), and a restore of the newest backup (61 of 61 tables match). Rules check on that local copy: 0 of 104 failed. Live rules check: not run yet.
+- [x] Found: the rules check stops on real data, because two of its test card IDs already exist there. Workaround and fix: HANDOVER.md, M3.
+- Next: the checklist in HANDOVER.md section E, with boxes in [remaining-tasks.md](remaining-tasks.md).
+
+## Website screens, built with sample data
+
+All parts are done.
 
 - [x] Part 1: Members list, member profile, manual check-in (`c98f552`)
 - [x] Part 2: Register member (`7ef20a1`)
@@ -22,9 +34,9 @@ Frontend build with mock data. All parts are done.
 
 ## Website on Supabase
 
-- [x] Real login, every screen on the real database, owner invites (function + migration written), Google-only login with admin approval, suspension banner (2026-12-10, not committed yet). Setup and test steps: [go-live.md](go-live.md).
+- [x] Real login, every screen on the real database, owner invites (function + migration written), Google-only login with admin approval, suspension banner (2026-12-10, live). Setup and test steps: [go-live.md](go-live.md).
 
-Next: the go-live steps (migration, invite function, Auth settings, email), then the test run on the real project.
+The migrations and the invite function are live. Still open: the full test run on the real project (go-live.md step 7).
 
 ## Support: tickets, email, chat (#38, #39, #37), started 2026-12-14
 
@@ -35,7 +47,8 @@ the go-live steps are listed in schema-todo.md under "Planned: support".
 - [x] #38 tickets: website (Support page replacing Contact FitTap, New ticket with severity suggestion/targets and compressed photos, scanner "Report a problem" with snapshot, ticket page; admin /admin/tickets list + page), migration `20261214020000_support_tickets.sql` (tables, RLS, bucket, functions, automatic offline tickets 6 AM-10 PM, back-online event, 7-day auto-close, retention, orphan sweep), privacy notice draft2, backup script copies the new buckets. Rules check 72 of 72 on a local copy; browser test 25 of 25 on sample data.
 - [x] #39 email to the admin (Resend): migration `20261214030000_support_email.sql` (email_outbox queue + log, triggers, 10-minute chat digest, retries, 90/day cap, cron `fittap-send-email`), `send-email` Edge Function (tested against a fake Resend server), Admin > Settings "Your email notifications" (address, pause, test email, log; preview on sample data). The address is in `notify_setting`, readable by the admin only.
 - [x] #37 support chat: migration `20261214040000_support_chat.sql` (one conversation per gym shared by owner and staff, read state per side, 30 messages/h per gym, retention), Chat tab on Support, `/admin/support` inbox and conversation, unread badges, refresh every 10 s while a support screen is open. Usable while suspended. Browser test passed at 390 and 1440 px on sample data. Rules check 104 of 104 on a local copy (2026-12-15).
-- [x] Timer secret: `20261214050000_cron_secret.sql`; `send-email` and `storage-cleanup` answer 401 without the Vault secret in `x-cron-secret` (tested locally).
+- [x] Timer secret: `20261214050000_cron_secret.sql`; `send-email` and `storage-cleanup` answer 401 without the Vault secret in `x-cron-secret` (tested locally, and on the live project 2026-12-15).
+- [x] Resend key set; the first 2 ticket emails were accepted by Resend (2026-12-15). Arrival in the inbox is not confirmed yet.
 
 ## Scanner Wi-Fi setup (#34, #35, #36), built without hardware (started 2026-12-14)
 
@@ -48,8 +61,8 @@ the new scanner columns were not granted to the website. Fix:
 `20261214010000_scanner_wifi_grants.sql` + the website falls back when Wi-Fi
 columns are unreadable + a rules check for it (53 of 53 on a local copy).
 
-- [x] 1. Database: `supabase/migrations/20261214000000_scanner_wifi.sql` (networks, Vault passwords, scanner Wi-Fi status, heartbeat with `wifi_version`/`forget_local`, `scanner_wifi_config`) + 22 rules checks; 52 of 52 passed on a local copy. NOT applied to the live project.
-- [x] 2. Edge Function `checkin`: heartbeat passes the optional Wi-Fi status (malformed fields dropped), new `{"type":"wifi_config"}` request. 9 curl tests passed against a local copy (function code served with Node, since Avast blocks the local Deno runner's downloads). Reusable script: `supabase/tests/checkin_wifi_curl.sh`. NOT deployed. Deploy only AFTER the migration (the new code calls the 3-argument `scanner_heartbeat`).
+- [x] 1. Database: `supabase/migrations/20261214000000_scanner_wifi.sql` (networks, Vault passwords, scanner Wi-Fi status, heartbeat with `wifi_version`/`forget_local`, `scanner_wifi_config`) + 22 rules checks; 52 of 52 passed on a local copy. Applied to the live project 2026-12-14.
+- [x] 2. Edge Function `checkin`: heartbeat passes the optional Wi-Fi status (malformed fields dropped), new `{"type":"wifi_config"}` request. 9 curl tests passed against a local copy (function code served with Node, since Avast blocks the local Deno runner's downloads). Reusable script: `supabase/tests/checkin_wifi_curl.sh`. Deployed 2026-12-14, after the migration (the new code calls the 3-argument `scanner_heartbeat`).
 - [x] 3. Website: Settings > Scanner Wi-Fi (`src/components/wifi/ScannerWifiSettings.tsx`, owner only: list of up to 3, write-only passwords, reorder/remove, order warning, hotspot tips, per-scanner status, "Set on the scanner" + Forget); Scanners > Set up scanner Wi-Fi (`src/pages/WifiSetupPage.tsx`: browser check, Bluetooth flow, code-box fallback, FitTap-Setup steps for iPhone/Android); Bluetooth protocol + simulated scanner in `src/lib/wifiSetup.ts`. Loads without errors before the migration is applied. Browser test on sample data: 28 of 28.
 - [~] 4. Firmware 1.5.0 WRITTEN in `firmware/gym_scanner_1_5/` (normal mode with networks in order + heartbeat Wi-Fi status + list fetch + Forget + GPIO 4 button + heap log; setup mode with FitTap-Setup page and NimBLE Bluetooth; Wokwi test build with `!` Serial commands). **NOT compiled**: the ESP32 board package did not fit on the disk (0.29 GB left; removed again). **NOT tested in Wokwi**: Wokwi needs your account (browser); its steps are in hardware-test-guide.md. Next: compile once ~8 GB is free (command in `firmware/gym_scanner_1_5/README.md`), fix what the compiler reports, then the guide's Part C.
 - [x] 5. `docs/hardware-test-guide.md`: Parts A to G (server update, 1.4.0 first, 1.5.0, hotspot tests, 24-hour heap test, failure table, asking Copilot).

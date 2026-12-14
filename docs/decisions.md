@@ -210,3 +210,8 @@ One line per decision, grouped by part.
 - Scanner tokens are made on the server: 24 random bytes as hex, stored only as SHA-256 lowercase hex (same as `index.ts`).
 - Heartbeat every 2 minutes; offline after 5 minutes; the pending-link hint (#12) is best effort.
 - Owner invites and photo cleanup come later (see schema-todo.md).
+
+## Scanner light ring and handover (2026-12-15)
+- A 24-LED WS2812 ring will replace the green and red LEDs. Not in any firmware yet: 1.4.0 and 1.5.0 still drive two LEDs, so the first breadboard tests use LEDs and the ring gets its own later version. The data pin is not decided (proposal: GPIO 25).
+- The first case is a ready ABS box; laser-cut acrylic or a 3D-printed wedge comes after the real parts are measured.
+- `docs/HANDOVER.md` is the starting point for continuing with GitHub Copilot.

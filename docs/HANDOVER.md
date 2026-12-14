@@ -1,0 +1,856 @@
+# FitTap handover
+
+Written 2026-12-15, so you (and GitHub Copilot) can finish FitTap.
+Facts were checked against the code, the docs and the live project.
+Anything that could not be checked is marked **unverified**.
+
+Short on time? Read section C (what works), section E (what to do next) and
+section H (how to ask Copilot).
+
+Numbers like #28 are roadmap items. They are explained in
+[roadmap.md](roadmap.md).
+
+---
+
+## A. The project in one page
+
+**What it is.** FitTap is a check-in and membership system for small gyms in
+the Philippines. A member taps an NFC card at the door. The scanner asks the
+server if they may enter. The gym runs members, renewals, payments and reports
+on a website made for phones.
+
+**Who uses it**
+
+| Person | What they do |
+|---|---|
+| Platform admin (you) | Adds gyms, approves owners, registers scanners, handles card orders, billing and support |
+| Gym owner | Runs the whole gym: members, plans, money, staff, settings |
+| Gym staff | Registers members, renews, records walk-ins, checks people in. No reports or settings |
+| Member | Only taps a card. No login and no app (decided) |
+
+**How the parts connect**
+
+```
+ Card tap
+    |
+    v
+ Scanner (ESP32 + PN532)          firmware 1.4.0 or 1.5.0
+    |  HTTPS + scanner token
+    v
+ Edge Function "checkin"          Supabase
+    |
+    v
+ Database (PostgreSQL)            decides, saves the check-in
+    ^
+    |  reads (RLS) and saves (database functions)
+ Website (React)                  hosted by Vercel
+```
+
+- The **server** decides every tap. The scanner keeps no member list.
+- The website only **reads** tables. Every change goes through a database function that checks the role again.
+- Timers in the database (pg_cron) send emails, reminders and clean-up jobs.
+
+**Addresses**
+
+| What | Where |
+|---|---|
+| Website | https://fit-tap.vercel.app |
+| Code | https://github.com/Duggyparin/Fit-Tap (**public**: anyone can read it) |
+| Supabase project ref | `lgspnxcgczezbdyjpfzi` (not a secret) |
+| Scanner address (CHECKIN_URL) | `https://lgspnxcgczezbdyjpfzi.supabase.co/functions/v1/checkin` |
+
+The whole Git history was scanned on 2026-12-15: no real keys, tokens or
+passwords were found. Keep it that way, because the repo is public.
+
+**Folders**
+
+| Folder | What is in it |
+|---|---|
+| `src/pages/`, `src/pages/admin/` | One file per screen (gym / admin) |
+| `src/components/`, `src/layouts/` | Shared buttons, forms, menus |
+| `src/lib/data.ts` | ALL gym data access |
+| `src/lib/adminData.ts` | ALL admin data access |
+| `src/lib/live.ts` | Login, loading, saving, pictures |
+| `src/mock/` | Sample data for trying screens safely |
+| `supabase/migrations/` | The database, one file per change |
+| `supabase/functions/` | The 5 server functions |
+| `supabase/tests/` | `rules_check.sql` (104 security checks) |
+| `firmware/gym_scanner/` | Firmware 1.4.0. The fallback. **Do not change** |
+| `firmware/gym_scanner_1_5/` | Firmware 1.5.0 with Wi-Fi setup. Never compiled |
+| `firmware/wokwi/` | Simulator files |
+| `scripts/` | Backup and restore test |
+| `docs/` | Plans, decisions, guides |
+| `design/` | Old Figma exports. Not part of the app. Ignore |
+
+`README.md` is still the standard Vite text. It says nothing about FitTap.
+
+---
+
+## B. Accounts and services
+
+Secret **names** only. Never write the values in a file, a chat or a screenshot.
+
+### The services
+
+| Service | Used for | Where its settings are |
+|---|---|---|
+| GitHub | Stores the code. A push to `main` updates the website | github.com/Duggyparin/Fit-Tap |
+| Vercel (Hobby, free) | Hosts the website | vercel.com > Fit-Tap > Settings |
+| Supabase (Free) | Database, login, pictures, functions, timers | supabase.com/dashboard > Fit-Tap |
+| Resend (free) | Emails to you about tickets and chat | resend.com, and FitTap Admin > Settings |
+| Google Cloud | "Continue with Google" | console.cloud.google.com > Google Auth Platform |
+| Push (VAPID keys) | Phone notifications. **Not set up yet** | Supabase secrets, a database webhook, Vercel |
+| Wokwi | Scanner simulator | wokwi.com |
+
+### The secrets
+
+| Name | Set where | Set now? | Back it up? |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | `.env.local` and Vercel | Yes | No. Public value, in the dashboard |
+| `VITE_SUPABASE_ANON_KEY` | `.env.local` and Vercel | Yes | No. Public value, in the dashboard |
+| `VITE_VAPID_PUBLIC_KEY` | `.env.local` and Vercel | **No** | With the private key |
+| `RESEND_API_KEY` | Supabase secrets | Yes | No. Make a new one if lost |
+| `VAPID_PUBLIC_KEY` | Supabase secrets | **No** | **Yes** |
+| `VAPID_PRIVATE_KEY` | Supabase secrets | **No** | **Yes.** If lost, every phone must turn notifications on again |
+| `VAPID_SUBJECT` | Supabase secrets | **No** | No. It is `mailto:` + your email |
+| `PUSH_WEBHOOK_SECRET` | Supabase secrets **and** the webhook header | **No** | **Yes**, or make a new one in both places |
+| `fittap_project_url` | Supabase Vault | Yes | No. It is your project address |
+| `fittap_cron_secret` | Supabase Vault | Yes | No. The database makes it by itself |
+| Gym Wi-Fi passwords | Supabase Vault | When an owner adds them | No. Not in the backups; owners type them again |
+| Google Client ID and Client secret | Supabase > Authentication > Providers > Google | Yes | No. Make a new secret if lost |
+| Gmail app password (optional, invite emails) | Supabase > Authentication > Emails > SMTP | **unverified** | No |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase gives it to the functions | Yes | **Never copy it anywhere** |
+| `SCANNER_TOKEN` | `secrets.h` on your PC, one per scanner | Per scanner | No. Rotate the token in Admin > Scanners |
+| `WIFI_SSID`, `WIFI_PASS`, `CHECKIN_URL` | `secrets.h` | Per scanner | No |
+
+Optional Supabase secrets, only if you want to change the default:
+`EMAIL_FROM` and `SITE_URL` (used by `send-email`).
+
+### What you must really keep safe
+
+1. **Your logins** for Google, GitHub, Vercel, Supabase and Resend, with 2-step
+   verification and its **recovery codes**. Keep the codes on paper or in a
+   password manager. If you lose the Google account, you lose the admin login.
+2. **The folder `Documents\FitTap-backups`.** It is only on this PC. Copy it to
+   an encrypted USB drive or a private cloud folder. It holds real names and
+   phone numbers, so never put it in GitHub.
+3. The VAPID keys and webhook secret, once you make them.
+
+---
+
+## C. Current status
+
+Meaning: **Live** = working on the real project. **Ready** = written, not
+switched on. **Planned** = agreed, not built. **Dropped** = decided against.
+
+The live project has 1 test gym (on trial), 2 members, 1 owner and 1 staff
+account. No real gym uses it yet.
+
+### Website
+
+| Part | Status | Notes |
+|---|---|---|
+| Google login, admin approval, staff invites | Live | |
+| Members, register with photo, profile, freeze | Live | Freeze is #15 |
+| Link card (tap, recent taps, card number) | Live | Tested with the simulator only |
+| Renew, walk-in, plans, dashboard, reports | Live | |
+| GCash/Maya QR codes (#27) | Live | |
+| Card orders with receipt | Live | |
+| Renewal reminder by SMS (#14, phase 1) | Live | Opens the phone's own SMS app |
+| Privacy notice (#22) | Live | Text is still a **draft** |
+| Admin area: gyms, owners, scanners, billing, audit log | Live | |
+| Monthly summary for owners (#21) | Planned | |
+| Data export and gym deletion (#23) | Planned | Anonymizing a member is done |
+| Owner "Report scanner lost" (#29) | Planned | |
+| Gyms pay FitTap in the website (#33) | Planned | You record payments by hand today |
+| Online payments (#20) | Planned, blocked | Needs a registered business |
+| Member portal and member login (#16) | **Dropped** | |
+
+### Database
+
+| Part | Status | Notes |
+|---|---|---|
+| 16 migrations, up to `20261214050000_cron_secret.sql` | Live | |
+| Security rules (RLS) | Live | See the two results below |
+| Rules check, **local** copy | Passed | 2026-12-15: `0 of 104 failed`, on a copy of the real data with all 16 migrations. Two test card IDs were swapped first (see M3) |
+| Rules check, **live** project | **Not run yet** | Steps in section D, M3 |
+| 7 timers (pg_cron) | Live | All runs of the last 7 days succeeded |
+| Automatic anonymizing after 1 year | Live | |
+| Moving a scanner between stock, gym and repair | Planned | No function yet |
+| Offline check-in sync (#10) | Planned | |
+
+### Edge Functions
+
+| Function | Status | Who calls it |
+|---|---|---|
+| `checkin` | Live | The scanner, with its token |
+| `invite-owner` | Live | The admin area |
+| `storage-cleanup` | Live | A daily timer, with the Vault secret |
+| `send-email` | Live | A timer every minute, when an email waits |
+| `send-push` | **Ready**, not deployed | A database webhook (not created yet) |
+
+### Notifications
+
+| Part | Status | Notes |
+|---|---|---|
+| Bell in the website | Live | |
+| Daily 8 AM notices (expiring, payment due) | Live | |
+| Scanner offline notice after 30 minutes | Live | Firmware 1.4.0 or newer |
+| Phone notifications (#31) | **Ready** | Needs keys, deploy, webhook (go-live.md step 8) |
+| Emails to gym owners | Later | Needs your own domain |
+
+### Support (#37, #38, #39)
+
+| Part | Status | Notes |
+|---|---|---|
+| Tickets (#38) | Live | Owner ticket and admin reply worked on the live site |
+| Automatic ticket when a scanner is offline | Live | Only from 6 AM to 10 PM |
+| Emails to you (#39) | Live | Resend accepted the first 2 ticket emails on 2026-12-15 |
+| Chat (#37) | Live | A first message was sent on the live site |
+
+### Scanner Wi-Fi setup (#34, #35, #36)
+
+| Part | Status | Notes |
+|---|---|---|
+| Database and `checkin` function | Live | |
+| Website: Settings > Scanner Wi-Fi, and Set up scanner Wi-Fi | Live | Useful only with firmware 1.5.0 |
+| Firmware side | Written, **never compiled** | |
+
+### Firmware
+
+| Version | Status | Notes |
+|---|---|---|
+| 1.4.0 | Written. Works in the Wokwi simulator | **Not tested on real hardware.** Wi-Fi is fixed in `secrets.h` |
+| 1.5.0 | Written. **Never compiled** | Adds Wi-Fi setup, the setup button and memory reports |
+| LED ring version | Planned | Needs new code. See section D |
+| Updates over Wi-Fi (OTA) | Later | 1.5.0's memory layout leaves room for it |
+
+### Backups
+
+| Part | Status | Notes |
+|---|---|---|
+| `scripts/backup.ps1` | Works | Last backup: 2026-12-15 01:43, **before** the support migrations |
+| `scripts/restore-test.ps1` | Works | Passed 2026-12-15: all 61 tables match, with all 16 migrations |
+| Automatic backups | None | The Free plan has none. Back up by hand every week |
+| Copy outside this PC | To do | See section B |
+
+---
+
+## D. All gaps
+
+Each gap says what is missing, why it matters, the files, and how you know it
+is done.
+
+### D1. MUST, before the first gym
+
+#### Software
+
+**M1. Placeholder contact addresses**
+- Missing: `SUPPORT_EMAIL` is still `support@fittap.example`. `FEEDBACK_URL` is empty.
+- Why: the fake address shows in the privacy notice, in Settings and behind "Send feedback".
+- Files: `src/lib/config.ts`.
+- Done when: those three places show your real address on the live site.
+
+**M2. Full test on the real project**
+- Missing: one complete run of every flow.
+- Why: the screens were mostly tested with sample data.
+- Files: go-live.md step 7.
+- Done when: owner, staff and admin each finish their steps, on a phone too. Include one iPhone.
+
+**M3. Security check on the live project**
+- Missing: the live check was **not run yet**. The local check passed (`0 of 104 failed`).
+- Why: it proves one gym cannot see another gym's data.
+- **Known problem:** the check makes test cards with the IDs `04AAAAAAAAAAAA` and `04BBBBBBBBBBBB`. Your data already has at least one of them, from the simulator. Pasted as it is, the check stops with `duplicate key value ... nfc_card_card_uid_key`. Nothing is damaged, but nothing is checked either.
+- How: run this in PowerShell. It copies the check with other card IDs to your clipboard. Then paste it into a new Supabase SQL Editor snippet and press **Run**.
+
+```
+(Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8).Replace('04AAAAAAAAAAAA','04FA17AB0000A1').Replace('04BBBBBBBBBBBB','04FA17AB0000B2') | Set-Clipboard
+```
+
+- Lasting fix, for Copilot: change those two IDs inside the test file.
+- Files: `supabase/tests/rules_check.sql`, testing-schema.md.
+- Done when: the red box says `0 of 104 failed`. The red box is normal.
+
+**M4. Fresh backup, and a copy outside the PC**
+- Missing: a backup made after the support migrations.
+- Why: the Free plan has no automatic backups. One broken disk loses everything.
+- Files: `scripts/backup.ps1`, `scripts/restore-test.ps1`.
+- Done when: there is a new folder with `data.sql` and `storage`, the restore test passes, and a copy is on another device.
+
+#### Go-live setup
+
+**M5. Publish the Google sign-in app**
+- Missing: **unverified** if it is published. If not, only your listed test users can log in.
+- Why: a real owner would be refused by Google.
+- Where: Google Auth Platform > Audience > Publish app. Free, no domain needed.
+- Done when: a Google account that is **not** a test user reaches "Waiting for approval".
+
+**M6. Phone notifications (#31)**
+- Missing: VAPID keys, the `send-push` deploy, the webhook, and the public key in Vercel.
+- Why: without it, people only see notices while FitTap is open.
+- Files: go-live.md step 8, `supabase/functions/send-push`, `src/lib/push.ts`.
+- Done when: your phone shows a notification while FitTap is closed. Test Android, and an iPhone with FitTap on the Home Screen.
+- Set the secrets **before** you deploy. Without the keys the function will not start.
+
+**M7. Check that emails really arrive**
+- Missing: your confirmation. Resend accepted 2 emails, but nobody has reported seeing them.
+- Why: "accepted" can still mean Spam.
+- Where: Gmail, search `FitTap`. Admin > Settings > Latest emails.
+- Done when: a Critical ticket email is in your inbox.
+
+**M8. Know the Supabase limits**
+- The Free plan allows **500,000 function calls a month**. One scanner uses about 26,100. That is about **19 scanners**.
+- The project **pauses after 1 week without activity**. A running scanner keeps it awake.
+- There are **no automatic backups**.
+- Other limits (database size, picture storage, data transfer) exist too. **Unverified**: check supabase.com/pricing.
+- Done when: you look at Supabase > Usage once a month.
+
+**M9. Check if Vercel Hobby is allowed for a paid service**
+- Missing: an answer. Vercel's free plan is meant for personal, **non-commercial** use. **Unverified** for your case: read their current fair use rules.
+- Why: once gyms pay you, the website could be blocked.
+- Options: Vercel Pro (paid), or a free host that allows business use. Choose before you charge money.
+- Done when: you have read the rules and picked one.
+
+Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup`, the Resend key, the notification email, your GCash/Maya details, your contact number and email.
+
+#### Firmware
+
+**M10. Test 1.4.0 on a real board**
+- Missing: it has only run in the simulator. The real card reader and the real certificate check were never tested.
+- Files: `firmware/gym_scanner/`, hardware-test-guide.md Parts A and B.
+- Done when: every row of table B3 is filled in as expected.
+
+**M11. Compile 1.5.0**
+- Missing: it was written without a compiler.
+- Why: the first compile will probably show errors. Most likely in the **NimBLE** (Bluetooth) calls, because that library changed between versions.
+- Files: `firmware/gym_scanner_1_5/setup_mode.h`, its `README.md` (exact settings).
+- You need about 8 GB free disk space for the ESP32 package.
+- Done when: **Verify** succeeds with "Minimal SPIFFS" and the size is under 85%.
+- Stuck on NimBLE? Add `#define FITTAP_NO_BLE` in `secrets.h`. Setup then uses only the FitTap-Setup page, which also works on iPhones.
+
+**M12. Memory and hotspot tests on 1.5.0**
+- Missing: all real memory numbers.
+- Why: a classic ESP32 has little memory. Too low means random restarts.
+- Files: hardware-test-guide.md Parts C, D and E; the table in schema-todo.md.
+- Done when: lowest free memory stays above **40 KB** during a tap, and the 24-hour test passes.
+
+**M13. Watchdog timer**
+- Missing: neither firmware turns on a watchdog. A watchdog restarts the board if the program hangs.
+- Why: without it, a frozen scanner stays frozen until someone unplugs it.
+- Also missing: if the PN532 is not found at start, the scanner waits forever. If it stops working later, the scanner still looks **Online**.
+- Files: `firmware/gym_scanner_1_5/gym_scanner_1_5.ino` (`setup()` and `loop()`). **Never 1.4.0.**
+- The timeout must be longer than the slowest normal step. One server request can take several seconds, so start with about 30 seconds.
+- Done when: a test build that hangs on purpose restarts by itself, and the reader is checked again from time to time.
+
+**M14. Setup button (GPIO 4)**
+- Missing: only the real button. The code is already in 1.5.0.
+- Done when: holding it 5 seconds opens setup mode (test C6).
+
+#### Hardware
+
+**M15. Build one scanner and one spare.** Parts, wiring and steps are in D4.
+- Done when: both pass the durability checklist in D4.
+
+#### Business and legal
+
+**M16. Privacy notice review (#22)**
+- Missing: a review by someone who knows the Data Privacy Act (RA 10173). Also ask if you or the gyms must register with the National Privacy Commission. **Unverified.**
+- Files: `src/lib/privacy.ts`. Remove "DRAFT" and raise `PRIVACY_VERSION`.
+- Done when: the reviewed text is live.
+
+**M17. Check your prices (#1)**
+- Missing: real answers from owners. The defaults are guesses: setup ₱1,500, monthly ₱1,500, 10% off for a year.
+- Files: `src/lib/platform.ts` and Admin > Gym > Billing.
+- Done when: 2 or 3 owners said what they would pay.
+
+**M18. A simple gym agreement**
+- Missing: a signed page. Include: who owns the scanner, the **replacement fee** if it is lost, stolen or broken, the monthly fee and due date, the support targets, and who is responsible for member data.
+- Support targets in the app: Critical = same day, spare in 24 to 48 hours. High = 1 business day. Medium = 2 to 3 days. Low = within a week.
+- Done when: someone with legal knowledge has read it, and the first gym signs it.
+
+**M19. Receipts and tax (BIR)**
+- FitTap's payment records are **not official BIR receipts**. The gym must still give its own.
+- Before you charge gyms, ask about registering your own business (DTI and BIR). **Unverified: ask an accountant.**
+
+**M20. Setup visit and training (#2), support promise (#5)**
+- Missing: a one-page visit checklist, and a reply time you can keep.
+- Done when: both are written down.
+
+### D2. SHOULD, soon after
+
+**S1. Owner guide (#4).** Short videos in Filipino or Bisaya: log in, register, link a card, renew, open a ticket. Done when an owner can do it alone.
+
+**S2. Automated tests and a GitHub check.** There are no automatic tests for dates and membership rules, and nothing checks a push. Files: `src/lib/membership.ts`, a new `.github/workflows/` file. Done when each push runs lint and build.
+
+**S3. Checks for the server functions.** `supabase/` is skipped by ESLint and Deno is not installed here. Install Deno, then run:
+```
+deno lint supabase/functions
+deno check supabase/functions/checkin/index.ts
+deno test supabase/functions/checkin/hash_test.ts
+```
+Done when all three pass. They have **never been run**.
+
+**S4. Moving a scanner (stock, gym, repair).** The columns exist (`hardware_status`, `gym_id`), but no function changes them. For now, a spare is registered as a **new** scanner at the gym, then the old one is revoked. Done when the admin can move a scanner on the website.
+
+**S5. Loading too much data.** After login, and again every 5 minutes and after each save, the website loads **all** rows. This is fine for small gyms. After a year of check-ins it will feel slow. Files: `src/lib/live.ts` (`loadAll`), `src/lib/reports.ts`. Done when only recent rows load and Reports asks for its own dates.
+
+**S6. Small mismatch in the freeze rule.** The website says "frozen" if **any** running membership is frozen. The server only counts a frozen one that has **started**. This only matters for a frozen membership with a future start date, which the website cannot create. File: `memberAccess()` in `src/lib/membership.ts`.
+
+**S7. Monthly summary (#21)** and **data export plus gym deletion (#23).**
+
+**S8. Feedback (#24).** Call each owner every 3 months.
+
+**S9. Facebook page.** Create it and paste the link in Admin > Settings. That also adds a Messenger button for owners.
+
+**S10. LED ring.** See D4. It needs new firmware code, so do it after M10 and M11.
+
+**S11. Update the old docs.** `README.md` is still the Vite template. The hardware PDF still says two LEDs and "not compiled".
+
+**S12. Warn about a repeated GCash/Maya reference number.** An idea, **not decided**. Decide first.
+
+### D3. LATER
+
+| Item | Notes |
+|---|---|
+| Offline mode (#10) | Members could enter when the internet is down. Worth moving up once the hardware works |
+| Updates over Wi-Fi (OTA) | Today every update needs a USB cable. Needed at about 20 scanners |
+| Token outside the code | Today each scanner is built with its own `secrets.h` |
+| Report scanner lost (#29) | Also remind the owner to change the Wi-Fi password |
+| Gyms pay in the website (#33) | Like card orders, with a receipt picture |
+| Automatic SMS (#14, phase 2) | Costs money per text |
+| Online payments (#20) | Needs a registered business |
+| **Supabase Pro**, US$25 a month | Move **before about 19 scanners**. Adds daily backups. Check the price first |
+| Own domain | Needed to email owners |
+
+### D4. The scanner: parts, wiring, building, testing
+
+#### Two LEDs first, the ring second
+
+Firmware 1.4.0 and 1.5.0 both drive **two LEDs** (GPIO 25 and 26). They cannot
+drive a WS2812 ring. So:
+
+1. Test on the breadboard with two LEDs.
+2. Later, add the 24-LED ring and write new code for it.
+
+The ring replacing the LEDs is your decision from 2026-12-15. No code for it
+exists yet.
+
+#### Shopping list
+
+"Each" is for one scanner. "Buy" is for one scanner, one spare and a few extras.
+
+| Part | Each | Buy | Notes |
+|---|---|---|---|
+| ESP32 DevKit V1, **30-pin**, ESP32-WROOM-32 | 1 | 3 | The classic ESP32, not S2, S3 or C3. Beginners break boards |
+| PN532 NFC module **V3** (red) | 1 | 2 | Has two small switches: set them to **SPI**. Not an RC522 |
+| OLED 0.96", SSD1306, **I2C**, 4 pins | 1 | 2 | Address 0x3C |
+| Green LED and red LED, 5 mm | 1 + 1 | 5 + 5 | For the breadboard tests |
+| Resistor 220 Ω | 2 | 10 | One for each LED |
+| WS2812 ring, **24 LEDs**, 5 V | 1 | 2 | Measure its outer size before drawing the case |
+| Resistor 330 to 470 Ω | 1 | 5 | On the ring's data wire |
+| Capacitor 1000 µF, 10 V or more | 1 | 3 | Across the ring's 5 V and GND. Mind + and − |
+| Level shifter 74AHCT125 | 1 | 2 | Makes the 3.3 V data signal 5 V. Some rings work without it; it is safer with it |
+| Active buzzer **module** (3 pins) | 1 | 2 | "Active" means it beeps by itself |
+| Push button, momentary, panel-mount | 1 | 2 | Setup button, GPIO 4 to GND |
+| Panel-mount **USB-C** socket | 1 | 2 | Choose one with 5.1 kΩ CC resistors, or some USB-C chargers give no power |
+| 5 V **2 A** adapter and USB-C cable | 1 | 2 | The ring needs the extra current |
+| USB **data** cable for the ESP32 | 1 | 1 | To upload firmware. Not a charge-only cable |
+| Breadboard, half size or larger | - | 1 | For the first build |
+| Jumper wires, M-M and M-F | - | 1 set each | For the breadboard |
+| Perfboard about 5 × 7 cm, pin headers | 1 | 3 | For the soldered version |
+| Wire: thin for signals, 22 AWG for 5 V and GND | - | 1 set | Several colors. Red = 5 V, black = GND |
+| Heat-shrink tube | - | 1 set | |
+| M2 and M3 standoffs, screws, nuts | 1 set | 1 kit | Plastic ones near the antenna |
+| Rubber feet, rubber bumpers | 4 | 1 pack | Protects the box and the wall |
+| ABS project box | 1 | 1 | For the first version. Larger is easier |
+| NFC cards **NTAG215**, 13.56 MHz | - | 10 to 20 | Not 125 kHz cards |
+| Cable clips, mounting tape or wall screws | 1 set | 1 set | |
+
+Tools: soldering iron with stand, solder, flush cutter, wire stripper, small
+screwdrivers, **multimeter** (important), safety glasses, hot glue. A
+desoldering pump helps with mistakes.
+
+Rough cost: the hardware PDF estimates ₱1,300 to ₱2,600 for one basic scanner.
+The ring, USB-C socket and button add to that. Prices are **unverified**.
+
+#### Wiring (matches the code)
+
+| From | To | Note |
+|---|---|---|
+| PN532 VCC, GND | 3V3, GND | **3.3 V, never 5 V** |
+| PN532 SCK | GPIO 18 | |
+| PN532 MISO | GPIO 19 | |
+| PN532 MOSI | GPIO 23 | |
+| PN532 SS | GPIO 5 | |
+| OLED VCC, GND | 3V3, GND | |
+| OLED SDA, SCL | GPIO 21, GPIO 22 | |
+| Green LED, long leg | GPIO 25 through 220 Ω | Short leg to GND |
+| Red LED, long leg | GPIO 26 through 220 Ω | Short leg to GND |
+| Buzzer signal | GPIO 27 | Module: VCC to 3V3, GND to GND |
+| Setup button | GPIO 4 and GND | 1.5.0 only. No resistor needed |
+
+**Later, with the ring (proposal, not in any code yet):**
+
+| From | To | Note |
+|---|---|---|
+| Ring 5V, GND | 5 V supply, GND | **Not** from the 3V3 pin |
+| Ring DIN | GPIO 25 → level shifter → resistor → DIN | GPIO 26 becomes free |
+| 5 V supply | ESP32 pin **VIN / 5V** and the ring | Two separate wire pairs |
+
+- Connect **all GND** together.
+- 24 LEDs at full white can draw about 1.4 A. Limit the brightness in the code.
+- Do not connect the PC's USB **and** the 5 V adapter at the same time.
+
+#### Order of building
+
+1. Learn the basics: iot-learning-guide.md, Stages 0 to 3.
+2. Test each part alone on the breadboard: LED, then OLED, then PN532.
+3. Put everything on the breadboard. Upload **1.4.0**. Pass Part B.
+4. Add the button. Compile and upload **1.5.0**. Pass Parts C, D and E.
+5. Add the ring and its new code. Test again.
+6. Solder it on perfboard. Check each joint with the multimeter's beep **before** power.
+7. Put it in the ABS box. Test the card range through the lid.
+8. Run the durability tests.
+9. Build the spare the same way.
+
+#### Durability checklist
+
+- [ ] Every joint is soldered and shiny. No breadboard or loose jumper wires.
+- [ ] No short between 5 V and GND, or 3.3 V and GND (multimeter).
+- [ ] The USB cable is held by a knot, clamp or panel socket. Pulling it does not move the board.
+- [ ] Boards sit on standoffs. Nothing rattles.
+- [ ] The watchdog works (M13).
+- [ ] **Soak test:** on for 72 hours with no restart (`uptime_s` keeps growing).
+- [ ] **Tap test:** 500 taps in a row, none missed, at 1 to 3 cm.
+- [ ] **Power-cut test:** pull the plug 20 times. It returns to "Ready" each time.
+- [ ] **Wi-Fi test:** router off for 1, 5 and 30 minutes. It reconnects alone.
+- [ ] **Heat test:** after 4 hours closed in its box, it is warm, not hot.
+
+The numbers of hours and taps are suggestions. Change them if you like.
+
+#### The case
+
+1. **First version: a ready ABS box.** No drill needed: cut a small notch for the cable with a hobby knife, and read cards through the closed lid. Good enough to test.
+2. **Final version:** laser-cut acrylic, or a 3D-printed wedge that tilts the screen to the member.
+
+Measure the **real parts** first. Online sizes are often wrong. Write down:
+
+- PN532 board, its holes, and where the antenna is
+- OLED board, its holes, and the **visible** screen area
+- Ring, outer and inner diameter
+- ESP32 length, width and height with its pins
+- USB-C socket and setup button hole sizes
+- Lid thickness that still reads a card
+
+The drawing needs holes for the screen, ring, USB-C, buzzer sound and the
+**setup button**. Keep metal and the ESP32 a few centimeters from the antenna.
+Make the button hard to press by accident (recessed).
+
+---
+
+## E. Recommended order, from today to the first gym
+
+Times are rough guesses for evenings and weekends. Tick as you go.
+
+**This week, no hardware**
+
+1. [ ] Copy `FitTap-backups` to another device. Save your recovery codes. (30 min)
+2. [ ] Make a fresh backup and run the restore test. (30 min)
+3. [ ] Run the rules check on the live project. (15 min)
+4. [ ] Confirm a ticket email arrives. (10 min)
+5. [ ] Publish the Google app and test with a new account. (20 min)
+6. [ ] Replace the placeholder addresses (M1) with Copilot. (30 min)
+7. [ ] Set up phone notifications (go-live.md step 8). (1 to 2 hours)
+8. [ ] Do the full test run on the live site (go-live.md step 7). (2 hours)
+9. [ ] Order the parts. (1 hour, then about 1 to 2 weeks of waiting)
+
+**While waiting for the parts**
+
+10. [ ] Learning guide, Stages 0 to 3. (8 to 11 evenings)
+11. [ ] Free 8 GB, install Arduino IDE, compile **1.4.0**, then **1.5.0**. (1 to 3 evenings)
+12. [ ] Talk to 2 or 3 gym owners about prices. (1 week)
+13. [ ] Privacy review, gym agreement, tax questions. (1 to 3 weeks of waiting)
+
+**With the parts**
+
+14. [ ] Test each part alone. (2 to 4 evenings)
+15. [ ] 1.4.0 on the breadboard, Part B. (1 to 2 evenings)
+16. [ ] 1.5.0: Parts C and D. (3 to 5 evenings)
+17. [ ] Watchdog and reader check. (1 to 2 evenings)
+18. [ ] 24-hour memory test, Part E. (1 day, mostly waiting)
+19. [ ] Optional now: LED ring and its code. (2 to 3 evenings)
+20. [ ] Solder, box, durability tests. (1 to 2 weeks)
+21. [ ] Build the spare. (2 to 3 evenings)
+
+**First gym**
+
+22. [ ] Check Vercel's rules (M9), then back up.
+23. [ ] **Rotate or register** the real scanner's token. An old "Front door" token once appeared in a screenshot.
+24. [ ] Install it, train the staff for 1 hour, stay for the first busy hour. (1 day)
+25. [ ] Watch tickets, emails and Scanners every day for 2 weeks.
+
+Roughly 6 to 10 weeks in total, if the parts arrive on time.
+
+---
+
+## F. Command cheat sheet (Windows)
+
+Open VS Code > **Terminal > New Terminal**. The line must end with `Fit-Tap>`.
+Run these in **PowerShell**, not in the Supabase SQL Editor.
+
+### Website
+
+| Want to | Type |
+|---|---|
+| Install packages (new PC or after a pull) | `npm install` |
+| Start the website | `npm run dev` (stop with Ctrl+C) |
+| Check the code style | `npm run lint` |
+| Check types and build | `npm run build` |
+
+**Careful:** with the keys in `.env.local`, `npm run dev` uses the **live**
+database. For safe practice, add `VITE_USE_SAMPLE_DATA=true` to `.env.local`
+and restart. Remove it to go back.
+
+### Backup and restore test (Docker Desktop must be running)
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\restore-test.ps1
+```
+
+Back up every week and **before every migration**.
+
+### Database
+
+```
+npx supabase db push --remote --dry-run
+npx supabase db push --remote
+```
+
+The first line only shows what would change. The second line does it. Always
+write `--remote`. Without it, the command goes to a local test database.
+
+Test migrations on a local copy first:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\restore-test.ps1 -KeepRunning
+docker cp supabase\tests\rules_check.sql supabase_db_fittap-restore-test:/tmp/rules_check.sql
+docker exec -u root supabase_db_fittap-restore-test sed -i "s/04AAAAAAAAAAAA/04FA17AB0000A1/g; s/04BBBBBBBBBBBB/04FA17AB0000B2/g" /tmp/rules_check.sql
+docker exec supabase_db_fittap-restore-test psql -q -U postgres -d postgres -f /tmp/rules_check.sql
+npx supabase stop --no-backup --workdir "$env:TEMP\fittap-restore-test"
+```
+
+Good result: `0 of 104 failed`, near the end, in a red error. The red error is
+normal. These exact commands were run on 2026-12-15 and worked. The `sed` line
+swaps two test card IDs that your real data already uses (see M3).
+
+### Deploy the functions
+
+| Function | Command |
+|---|---|
+| checkin | `npx supabase functions deploy checkin --no-verify-jwt` |
+| send-email | `npx supabase functions deploy send-email --no-verify-jwt` |
+| storage-cleanup | `npx supabase functions deploy storage-cleanup --no-verify-jwt` |
+| invite-owner | `npx supabase functions deploy invite-owner --no-verify-jwt` |
+| send-push | `npx supabase functions deploy send-push --no-verify-jwt` (after its secrets are set) |
+
+**All five need `--no-verify-jwt`**, because each one checks its caller itself.
+Without the flag, the scanner and the timers are refused. Push the database
+**first**, then deploy. If Avast causes a certificate error, add `--use-api`.
+
+### Secrets
+
+```
+npx supabase secrets list
+npx supabase secrets set NAME=value
+```
+
+No spaces around `=`. The list shows only a fingerprint.
+
+### Git
+
+```
+git status
+git pull
+git add -A
+git commit -m "Say what changed"
+git push
+```
+
+- Read `git status` before `git add -A`. You must never see `secrets.h`, `.env.local` or a backup there.
+- A push to `main` updates the live website in about 1 to 2 minutes.
+- To undo a bad commit that is already pushed: `git revert <commit>` and push. Do not use `git push --force`.
+- Website broken after a push? Vercel > Deployments > the last good one > **Promote** (or Instant Rollback).
+
+### Docker and WSL
+
+1. Quit Docker Desktop (right-click the whale near the clock).
+2. In PowerShell: `wsl --shutdown` (prints nothing: that is normal).
+3. Open Docker Desktop and wait for **Engine running**.
+4. Check with `docker info`.
+
+Last resort, if the engine still will not start: `wsl --unregister docker-desktop`,
+then open Docker again. This **deletes Docker's own system files**, and it
+downloads what it needs again. Your FitTap code, live data and backups are not
+inside Docker.
+
+### Disk space
+
+```
+Get-PSDrive C
+docker system df
+```
+
+Keep at least 5 GB free for a backup, and about 8 GB for the Arduino ESP32
+package.
+
+### A new PC
+
+1. Install Node.js LTS, Git, VS Code and Docker Desktop.
+2. `git clone https://github.com/Duggyparin/Fit-Tap.git`
+3. In the folder: `npm install`
+4. Copy `.env.example` to `.env.local` and fill in the two public values.
+5. `npx supabase login`, then `npx supabase link --project-ref lgspnxcgczezbdyjpfzi`
+
+### If the live project is ever lost
+
+Follow "Real restore" in [schema-todo.md](schema-todo.md). You need
+the newest backup folder for it, so keep a copy outside this PC.
+
+---
+
+## G. Troubleshooting: problems we already had
+
+| What you see | Why | Fix |
+|---|---|---|
+| `npm is not recognized` | Node.js is not installed, or the terminal is old | Install Node.js LTS, then close and reopen VS Code |
+| `ENOSPC` or "not enough space on the disk" | C: is full | `Get-PSDrive C`, empty the Recycle Bin, Disk Cleanup. Docker Desktop > Troubleshoot > Clean / Purge data |
+| `failed to connect to the docker API` | Docker's engine is stopped | Open Docker Desktop and wait for **Engine running**. Else the WSL steps in F |
+| `Get-Process: A positional parameter cannot be found` | You pasted the `PS C:\...>` part too | Paste only the command after `>` |
+| SQL error in PowerShell, or a command error in SQL Editor | Wrong window | `npx`, `git`, `docker` go in **PowerShell**. `select`, `insert` go in the **SQL Editor** |
+| `db push` says up to date, but live did not change | It went to the local database | Add `--remote` |
+| `Invalid secret pair` | A space after `=`, or an empty value | Type `NAME=value` with no spaces |
+| "Confirmation required ... Nothing was changed" | A tool ran the command, so nobody could press Y | Run it yourself, or let Copilot add `--yes` **after** you approve |
+| Certificate error on deploy | Avast checks the connection | Add `--use-api` |
+| "Could not load FitTap" after a migration | A new `scanner` column was not granted to the website (2026-12-14) | Grant the column in a new migration. See `20261214010000_scanner_wifi_grants.sql` |
+| Email "Not sent: no notify_email set" | No address was saved | Admin > Settings > Your email notifications > **Save email settings**. Old ones are not sent later |
+| Email "Failed ... 403" | The address is not your Resend account's address | Use the same address, or verify a domain in Resend |
+| Rules check: `duplicate key ... nfc_card_card_uid_key` | Your data already has a card with the same test ID | Use the command in D, M3 |
+| Rules check ends in a red error | It is made that way, to undo its test data | Read the first line: `0 of 104 failed` is good |
+| Owner cannot log in with Google | The Google app is still in Testing | Publish it (M5) |
+| Project is paused | 1 week without activity on Free | Supabase dashboard > **Restore project** |
+| Wokwi: "HTTPS failed" | The simulator's certificate check is unreliable | Use `TEST_SKIP_CERT_CHECK` in Wokwi **only**, never on a real scanner |
+| "Stopped / Scanner revoked" | The token is wrong, rotated or revoked | Rotate it in Admin > Scanners, update `secrets.h`, upload |
+
+For scanner problems, use the bigger table in
+[hardware-test-guide.md](hardware-test-guide.md), Part F.
+
+---
+
+## H. Working with Copilot on this repo
+
+### Setup
+
+- Open the **Fit-Tap folder** in VS Code and sign in to GitHub Copilot.
+- Copilot Chat reads `.github/copilot-instructions.md` by itself. If it ignores a rule, attach the file.
+- Copilot's free plan has monthly limits. Students can apply for GitHub Education benefits. **Unverified**: check what it includes now.
+- Use **Ask** mode for questions, and **Agent** or **Edit** mode for changes.
+- Commit before each task. Then one bad answer is easy to undo.
+
+### Which files to attach
+
+Use **Add Context**, or type `#` and the file name.
+
+| Task | Attach |
+|---|---|
+| Any task | `docs/HANDOVER.md` |
+| A gym screen | The page, `src/lib/data.ts`, `src/types.ts` |
+| An admin screen | The page, `src/lib/adminData.ts`, `src/types.ts` |
+| Database | The newest migrations, `supabase/tests/rules_check.sql`, `docs/testing-schema.md` |
+| Login or loading | `src/lib/live.ts`, `src/lib/store.ts`, `src/lib/errors.ts` |
+| Firmware 1.5.0 | All `.ino` and `.h` files in `firmware/gym_scanner_1_5/` **except `secrets.h`**, its README, `docs/hardware-test-guide.md` |
+| Planning | `docs/roadmap.md`, `docs/decisions.md` |
+
+### Rules Copilot must follow
+
+1. Never show, ask for or write a real key, token or password.
+2. Never change `firmware/gym_scanner/` (1.4.0).
+3. Never edit a migration that is already live. Make a **new** file with a later number than `20261214050000`.
+4. Every new table: RLS on, then the revoke and grant lines.
+5. A new `scanner` column the website reads must be **granted**, or the login breaks.
+6. Screens use `data.ts` or `adminData.ts`. They never call Supabase directly.
+7. Both modes must work: live and sample data.
+8. Run lint and build before saying "done".
+9. Ask before `db push`, `functions deploy` or `git push`.
+
+### How to check its work
+
+- Read the list of changed files. Ask about any file you did not expect.
+- Run `npm run lint` and `npm run build`.
+- Try it with sample data, at phone width (F12 > phone icon > 375 px).
+- For the database: local copy first, then a backup, then live.
+
+### Ready prompts
+
+**1. Placeholder addresses (M1)**
+> Read docs/HANDOVER.md, gap M1. In src/lib/config.ts, set SUPPORT_EMAIL to
+> `<my public support email>` and FEEDBACK_URL to `<my Messenger link>`. List
+> every screen that shows them. Change nothing else. Run lint and build.
+
+**2. Fix the 1.5.0 compile errors (M11)**
+> I'm compiling firmware/gym_scanner_1_5 for "ESP32 Dev Module" with partition
+> scheme "Minimal SPIFFS". My esp32 core version is `<version>` and
+> NimBLE-Arduino is `<version>`. Here is the full error text: `<paste>`.
+> Explain each error in plain words, then fix only what is needed. Keep the tap
+> flow and the Bluetooth protocol in src/lib/wifiSetup.ts the same. Don't touch
+> firmware/gym_scanner.
+
+**3. Hardware test, Part B (M10)**
+> Guide me through docs/hardware-test-guide.md Part B, one step at a time. I'm
+> a beginner in electronics. After each step, tell me what I should see and wait
+> for my answer. I will paste Serial Monitor lines. Never ask for my secrets.h.
+
+**4. Watchdog and reader check (M13)**
+> Read gap M13 in docs/HANDOVER.md. In firmware/gym_scanner_1_5 only, add the
+> ESP32 task watchdog (about 30 seconds) and check the PN532 from time to time.
+> If the reader stops answering, show "Reader / not found" and try to start it
+> again. Setup mode must not trigger the watchdog. Explain how I can test it.
+
+**5. LED ring (S10)**
+> Plan first, don't write code yet. I want to replace the green and red LEDs
+> with a 24-LED WS2812 ring on GPIO 25, in a new firmware version based on
+> 1.5.0. Green = allowed, red = denied, a soft color = ready. Limit the
+> brightness for a 5 V 2 A supply. Check memory use and tap speed. Show me the
+> plan and the wiring.
+
+**6. Add something to the website**
+> Read docs/HANDOVER.md section H and docs/decisions.md. I want `<feature>` on
+> `<page>`. First list the files you would change and any database change. Wait
+> for my OK. Then build it for sample data and live mode, with labels and
+> buttons at least 44 px high. Run lint and build.
+
+**7. A safe database change**
+> I need `<change>` in the database. Write a new migration with a number after
+> 20261214050000. Follow the style of the newest ones: security definer,
+> search_path = '', role check, audit log, RLS, revoke and grant. Add checks to
+> supabase/tests/rules_check.sql. Show me how to test it on a local copy. Do not
+> run db push.
+
+**8. Move a scanner (S4)**
+> Read gap S4. Plan a way for the platform admin to move a scanner between
+> stock, a gym and repair. List the database function, the audit log entry, the
+> effect on the default scanner and open tickets, and the screen. Plan only.
+
+### When you are stuck
+
+Give Copilot four things: the step you are on, the **exact** error text, what
+you expected, and the file. Remove any key, token or password first.
+
+---
+
+## Keeping this file useful
+
+When you finish a gap, tick it in [remaining-tasks.md](remaining-tasks.md) and
+change its status in section C. The PDF is a snapshot from 2026-12-15. The tool
+that made it is not in the repo. To make a new one, use a "Markdown PDF"
+extension in VS Code, or print the file from GitHub.

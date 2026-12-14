@@ -1,129 +1,106 @@
 # FitTap: what is left to finish
 
-Status on 2026-12-10. The website and database are built and live at
-fit-tap.vercel.app; the scanner firmware works in the Wokwi simulator but has
-not run on real hardware yet. Roadmap numbers (#) refer to
-[roadmap.md](roadmap.md). Tick the boxes as you go.
+Status on 2026-12-15. The website, database, support tickets, chat and emails
+are live at fit-tap.vercel.app. The scanner firmware has only run in the
+simulator.
 
-How to read this list: do the parts **in order**. Part A takes one evening;
-Part B is the big one (the scanner); Parts C and D are needed before a real
-gym pays you; Part E is later.
+This is the **tick list**. The reasons, files and "how do I know it is done"
+are in [HANDOVER.md](HANDOVER.md), section D. Codes like M1 and S4 point there.
+Roadmap numbers (#) refer to [roadmap.md](roadmap.md).
+
+Do the parts **in order**. Part A needs no hardware. Part B is the big one.
+Part C must be done before a real gym pays you.
 
 ---
 
-## Part A: put today's work live (about 1 hour, no hardware)
+## Already done
 
-Step-by-step commands are in [go-live.md](go-live.md) step 2.
+- [x] Website and 16 database migrations live; 7 timers running.
+- [x] `checkin`, `invite-owner`, `send-email` and `storage-cleanup` deployed.
+- [x] Support tickets, chat and emails (#37, #38, #39) live.
+- [x] Scanner Wi-Fi settings (#35) live on the website and server.
+- [x] Resend key, notification address, GCash/Maya details and contact details saved.
+- [x] Restore test passed (61 of 61 tables), and the rules check passed on that
+      local copy: `0 of 104 failed` (2026-12-15).
 
-- [ ] **Commit and push** the latest changes (Contact FitTap page, your
-      contact number). Vercel updates the website by itself.
-- [ ] **Push the database changes**: `npx supabase db push --remote`
-      (applies `20261210080000_fittap_contact_details.sql`; earlier ones are
-      already applied).
-- [ ] **Deploy the picture cleanup**: `npx supabase functions deploy storage-cleanup --no-verify-jwt`
-      (add `--use-api` if Avast causes a certificate error). The Vault
-      address is already saved.
-- [ ] **Admin > Settings**: enter your GCash (and Maya, if used) number and
-      account name. Until then owners cannot pay for cards.
-- [ ] **Admin > Settings > Contact details for gyms**: check your number
-      (0993 820 6844 is filled in by the push), add your email.
-- [ ] **Create the Facebook page** "Fit-Tap" and give it a username without
-      a hyphen (e.g. `fittap.ph`), then paste its address in Admin >
-      Settings. This also turns on the Messenger button for owners.
-- [ ] **Publish the Google sign-in app** (Google Auth Platform > Audience >
-      Publish app). Without this only your test users can log in. Free, no
-      domain needed (go-live.md step 5).
-- [ ] **Phone notifications (#31)**: VAPID keys, deploy `send-push`,
-      database webhook, `VITE_VAPID_PUBLIC_KEY` in Vercel (go-live.md
-      step 8).
-- [ ] **Back up** after the push: `powershell -ExecutionPolicy Bypass -File scripts\backup.ps1`
-      (Docker Desktop running). Then weekly, and before every migration.
+## Part A: this week, no hardware
 
-## Part B: the scanner (hardware): the biggest remaining piece
+- [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
+      login recovery codes (M4).
+- [ ] **Make a fresh backup**, then run the restore test (M4). The last backup
+      is from before the support update.
+- [ ] **Rules check on the live project: not run yet.** First copy it with the
+      command in HANDOVER.md M3 (it swaps two card IDs that clash with your
+      data), then run it in the SQL Editor. Good result: `0 of 104 failed` (M3).
+- [ ] **Check that a ticket email arrives** in your inbox (M7).
+- [ ] **Publish the Google sign-in app**, then test with a Google account that
+      is not a test user (M5, go-live.md step 5).
+- [ ] **Replace the placeholder addresses** `SUPPORT_EMAIL` and `FEEDBACK_URL`
+      in `src/lib/config.ts` (M1).
+- [ ] **Phone notifications (#31)**: keys, secrets, `send-push`, webhook,
+      Vercel (M6, go-live.md step 8).
+- [ ] **Full test run** on the live site, also on a phone (M2, go-live.md step 7).
+- [ ] **Create the Facebook page** and paste its link in Admin > Settings (S9).
+- [ ] **Back up every week**, and before every migration.
 
-You start from zero in electronics, so first follow the learning path in
-[iot-learning-guide.md](iot-learning-guide.md) (about 2 to 4 weeks of
-evenings). The parts list and wiring are in
-[FitTap-Hardware-and-Integration-Guide.pdf](FitTap-Hardware-and-Integration-Guide.pdf).
+## Part B: the scanner (hardware)
 
-- [ ] **Buy the parts** (PDF guide, "Equipment"): ESP32 DevKit, PN532 NFC
-      module (red board), 0.96" SSD1306 OLED (I2C), green + red LED, 2 x 220 Ω
-      resistors, active buzzer, breadboard, jumper wires, USB data cable,
-      a few NTAG215 test cards. Buy 2 ESP32s (one spare: beginners break
-      things, and #8 needs spares anyway). Optional but very useful: a
-      multimeter.
-- [ ] **Learn the basics first** (learning guide, Stages 1 to 3): blink an
-      LED, then the OLED, then the PN532 reading card IDs, each on its own.
-- [ ] **Build the full scanner on a breadboard** with the wiring from the
-      firmware (`firmware/gym_scanner/gym_scanner.ino`):
-      PN532 on SPI (SCK 18, MISO 19, MOSI 23, SS 5, switches set to SPI),
-      OLED on I2C (SDA 21, SCL 22), LEDs on GPIO 25/26 with 220 Ω resistors,
-      buzzer on GPIO 27, everything on **3.3 V**.
-- [ ] **Flash firmware 1.4.0** with Arduino IDE ([firmware/README.md](../firmware/README.md)).
-      Use the real `secrets.h` made from `secrets.example.h`: no
-      `SIMULATED_READER`, no `TEST_SKIP_CERT_CHECK`.
-- [ ] **Rotate the Front door token first** (Admin > Scanners > Rotate
-      token; the old one appeared in a screenshot and in Wokwi) and put the
-      new token in `secrets.h`. Never commit `secrets.h`.
-- [ ] **First power-on checks** (Serial Monitor at 115200):
-      `Found PN532`, `Wi-Fi OK`, `Heartbeat: ok`. If you see
-      `HTTPS failed` + `TLS: ...`, send that line: `ca_roots.h` may need a
-      certificate added. The website should show the scanner **Online**,
-      firmware 1.4.0.
-- [ ] **Test with real cards**: allowed member (green, "Hi" + their name), expired
-      member, frozen member, unknown card (red), and **linking a new card**
-      from the website (#12). Unplug Wi-Fi: after 30 minutes you should get
-      a "scanner offline" notification.
-- [ ] **Run the heartbeat test** in [testing-schema.md](testing-schema.md) part 3.
-- [ ] **Make it permanent**: solder onto a perfboard or buy a ready PN532
-      case, a 5 V USB power adapter, and an enclosure that keeps the reader
-      antenna uncovered (plastic, not metal, in front of the card spot).
-- [ ] **Build a spare scanner** (#8: keep 1 spare per 5 gyms).
+Learn first with [iot-learning-guide.md](iot-learning-guide.md). The shopping
+list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
+[hardware-test-guide.md](hardware-test-guide.md).
 
-## Part C: before the first real gym
+- [ ] **Order the parts** for one scanner and one spare (M15).
+- [ ] **Learn the basics**: Stages 0 to 3 of the learning guide.
+- [ ] **Compile** 1.4.0, then 1.5.0. Needs about 8 GB free disk space (M11).
+- [ ] **Test each part alone**: LED, OLED, then PN532.
+- [ ] **New token**: rotate the "Front door" token, or register a new scanner.
+      The old token appeared in a screenshot.
+- [ ] **1.4.0 on a real board**: hardware guide Part B (M10), and the heartbeat
+      test in [testing-schema.md](testing-schema.md) part 3 (#28).
+- [ ] **1.5.0 on a real board**: Parts C and D, with the setup button on GPIO 4
+      (M12, M14, #34, #35, #36).
+- [ ] **Watchdog timer and card reader check** in 1.5.0 (M13).
+- [ ] **24-hour memory test**: Part E (M12).
+- [ ] **LED ring** (24 LEDs) with its own firmware version (S10). Can wait.
+- [ ] **Solder, ABS box, durability tests** (D4).
+- [ ] **Build the spare** (#8: 1 spare for every 5 gyms).
+- [ ] **Final case**: measure the real parts, then acrylic or a 3D-printed wedge.
 
-- [ ] **Full test run on the real project** (go-live.md step 7): owner
-      signs in with Google, you approve, they add plans, register a member
-      with photo, link a card, the member taps in, renew, freeze, walk-in,
-      reports, staff account, card order with receipt.
-- [ ] **Replace the placeholders** in `src/lib/config.ts`: `SUPPORT_EMAIL`
-      (still `support@fittap.example`) and `FEEDBACK_URL` (your Messenger
-      link, e.g. `https://m.me/fittap.ph`).
-- [ ] **Privacy notice** (#22): the text in `src/lib/privacy.ts` is marked
-      DRAFT. Have someone who knows the Data Privacy Act (RA 10173) read it,
-      then remove "DRAFT" and raise the version.
-- [ ] **Check your prices** (#1) with 2 or 3 gym owners before you charge.
-- [ ] **On-site setup and 1-hour staff training** (#2): write a one-page
-      checklist you bring to every gym.
-- [ ] **Support promise** (#5): decide your reply time on Messenger (for
-      example "within 2 hours, 8 AM to 8 PM") and put it on the Facebook page.
-- [ ] **Owner guide** (#4): short videos in Filipino/Bisaya (sign in, register
-      a member, link a card, renew). Record them with your phone once the
-      website is final.
+## Part C: before the first paying gym
 
-## Part D: after one gym is using it (Wave 2)
+- [ ] **Privacy notice (#22)** reviewed by someone who knows the Data Privacy
+      Act, then remove "DRAFT" (M16).
+- [ ] **Check your prices (#1)** with 2 or 3 gym owners (M17).
+- [ ] **Gym agreement**: scanner ownership, replacement fee, support targets (M18).
+- [ ] **Receipts, BIR and business registration**: ask an accountant (M19).
+- [ ] **Read Vercel's rules** for paid services on the free plan (M9).
+- [ ] **Setup visit checklist and 1-hour training (#2)** (M20).
+- [ ] **Support promise (#5)**: your reply time (M20).
+- [ ] **Owner guide (#4)**: short videos in Filipino or Bisaya (S1).
 
-- [ ] **#21 Monthly summary** for the owner (income, check-ins, expiring).
-- [ ] **#23 Full data export** per member and per gym, and deleting a gym's data.
-- [ ] **#24 Feedback**: a quarterly call with each owner.
-- [ ] **Link card messages**: show "Card is lost or disabled" for the
-      `blocked` result (schema-todo.md "Open: website").
+## Part D: after one gym is using it
 
-## Part E: later (Wave 3, or when FitTap earns money)
+- [ ] **#21 Monthly summary** for the owner.
+- [ ] **#23 Full data export**, and deleting a gym's data.
+- [ ] **#24 Feedback** call with each owner, every 3 months.
+- [ ] **Move scanners** between stock, gym and repair on the website (S4).
+- [ ] **Automated tests and a GitHub check** on every push (S2).
+- [ ] **Deno checks** for the server functions (S3).
+- [ ] **Load only recent data**, so the website stays fast (S5).
+- [ ] **Freeze rule mismatch** in `memberAccess()` (S6).
+- [ ] **Update old docs**: `README.md` and the hardware PDF (S11).
 
-- [ ] **#10 Offline mode on the scanner**: members can still enter when the
-      gym's internet is down. Recommended to move up once the hardware works.
-- [ ] **#29 Owner "Report scanner lost or stolen"**.
-- [ ] **#33 Gyms pay their subscription in the website** (GCash/Maya + receipt).
+## Part E: later
+
+- [ ] **Supabase Pro** (US$25 a month) **before about 19 scanners**. Adds daily backups.
+- [ ] **#10 Offline mode** on the scanner. Worth moving up once the hardware works.
+- [ ] **Firmware updates over Wi-Fi** (OTA).
+- [ ] **#29** Owner "Report scanner lost or stolen".
+- [ ] **#33** Gyms pay their subscription in the website.
+- [ ] **#14 phase 2**: automatic renewal SMS.
 - [ ] **#20 Online payments** (blocked: needs business registration).
-- [ ] **#14 phase 2**: automatic renewal SMS through a provider.
-- [ ] **Supabase Pro** ($25/month) before about 19 scanners; it also adds
-      daily backups.
+- [ ] **Own domain**, so FitTap can email owners.
 
-## Ideas from the system review (not on the roadmap yet: decide first)
+## Ideas, not decided
 
-- Load only recent data (last 60 to 90 days) instead of all history every
-  5 minutes, so the website stays fast after a year of check-ins.
-- Automated tests for the date and membership rules, and a GitHub Action
-  that checks every push.
-- Warn when the same GCash/Maya reference number is used twice.
+- Warn when the same GCash/Maya reference number is used twice (S12).
