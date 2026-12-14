@@ -388,6 +388,19 @@ end $$;
 insert into fittap_test.results (name, passed, detail)
 select 'Wi-Fi: staff can see the network names', count(*) = 2, count(*) || ' visible' from public.gym_wifi_network;
 
+-- Exactly the scanner columns the website loads (src/lib/live.ts SCANNER_COLUMNS
+-- + SCANNER_WIFI_COLUMNS). A new column without a grant breaks the login.
+do $$
+begin
+  perform scanner_id, gym_id, scanner_name, firmware_version, last_seen_at, status, hardware_status,
+          is_default, created_at, wifi_version_applied, wifi_ssid, wifi_rssi, local_ssid,
+          forget_local, heap_min, uptime_s
+  from public.scanner limit 1;
+  insert into fittap_test.results values ('The website can read every scanner column it loads', true, null);
+exception when others then
+  insert into fittap_test.results values ('The website can read every scanner column it loads', false, sqlerrm);
+end $$;
+
 -- Owner B sees nothing of gym A.
 select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
 insert into fittap_test.results (name, passed, detail)

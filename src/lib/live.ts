@@ -123,9 +123,14 @@ async function fetchScanners(): Promise<Scanner[]> {
     try {
       return await fetchAll<Scanner>('scanner', 'created_at', SCANNER_COLUMNS + SCANNER_WIFI_COLUMNS)
     } catch (error) {
-      if ((error as { code?: string }).code !== '42703') throw error // 42703 = no such column
+      // 42703 = no such column (migration not pushed); 42501 = column not
+      // granted to the website (see 20261214010000_scanner_wifi_grants.sql).
+      const code = (error as { code?: string }).code
+      if (code !== '42703' && code !== '42501') throw error
       scannerWifiColumns = false
-      console.warn('FitTap: scanner Wi-Fi columns missing. Run "npx supabase db push --remote".')
+      console.warn(
+        `FitTap: scanner Wi-Fi columns ${code === '42501' ? 'not readable' : 'missing'}. Run "npx supabase db push --remote".`,
+      )
     }
   }
   return fetchAll<Scanner>('scanner', 'created_at', SCANNER_COLUMNS)

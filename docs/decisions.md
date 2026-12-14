@@ -139,6 +139,12 @@ One line per decision, grouped by part.
 - Paying a card order needs GCash or Maya (no cash), the reference number AND a picture of the receipt; the website and the database both refuse it otherwise. Receipts go to the private `payment-proofs` bucket (gym folder; owner uploads, own gym and admin read) and show on the order for the admin to check before "Confirm payment".
 - Revoked scanners, and scanners taken back for repair or stock, are hidden from the gym; the admin still sees them.
 
+## Scanner Wi-Fi setup (2026-12-14)
+- Plan, decisions and status: roadmap.md "Scanner Wi-Fi setup" (#34, #35, #36).
+- Wi-Fi passwords live in Supabase Vault (`gym_wifi_secret` maps networks to secrets, no grants); the website reads names only. Backups (`data.sql`) do not include Vault: after restoring into a new project, re-enter the passwords.
+- The website loads the scanner's Wi-Fi columns but falls back to the old columns if they are missing or not granted, so a database step can never block the login again.
+- Lesson: the first push of the Wi-Fi migration broke the live login ("Could not load FitTap") because new `scanner` columns were not in the scanner column grant. Fixed by `20261214010000_scanner_wifi_grants.sql`; the rules check now reads the website's exact column list.
+
 ## Contact FitTap (2026-12-10)
 - The admin sets FitTap's contact number, email and Facebook/Instagram/TikTok in Admin > Settings (same `platform_setting` row as the payment details; all optional, links must be https pages of that network).
 - Owners and staff open "Contact FitTap" from the sidebar (replaces "Send feedback", which moved onto that page) or More on a phone: call, SMS, email, Messenger (from a simple Facebook page name) and the social pages.

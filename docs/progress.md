@@ -31,7 +31,11 @@ Next: the go-live steps (migration, invite function, Auth settings, email), then
 Plan and decisions: roadmap.md "Scanner Wi-Fi setup". Build order for this
 session (each step committed): 1 database, 2 Edge Function, 3 website, 4
 firmware 1.5.0 (new folder `firmware/gym_scanner_1_5/`; 1.4.0 untouched),
-then `docs/hardware-test-guide.md`. Nothing is applied to the live project.
+then `docs/hardware-test-guide.md`. Live since 2026-12-14: migration `20261214000000` applied, `checkin` function deployed, website pushed (commits up to `886a18a`). Firmware 1.5.0 still not compiled.
+Incident 2026-12-14: the live login broke ("Could not load FitTap") because
+the new scanner columns were not granted to the website. Fix:
+`20261214010000_scanner_wifi_grants.sql` + the website falls back when Wi-Fi
+columns are unreadable + a rules check for it (53 of 53 on a local copy).
 
 - [x] 1. Database: `supabase/migrations/20261214000000_scanner_wifi.sql` (networks, Vault passwords, scanner Wi-Fi status, heartbeat with `wifi_version`/`forget_local`, `scanner_wifi_config`) + 22 rules checks; 52 of 52 passed on a local copy. NOT applied to the live project.
 - [x] 2. Edge Function `checkin`: heartbeat passes the optional Wi-Fi status (malformed fields dropped), new `{"type":"wifi_config"}` request. 9 curl tests passed against a local copy (function code served with Node, since Avast blocks the local Deno runner's downloads). Reusable script: `supabase/tests/checkin_wifi_curl.sh`. NOT deployed. Deploy only AFTER the migration (the new code calls the 3-argument `scanner_heartbeat`).

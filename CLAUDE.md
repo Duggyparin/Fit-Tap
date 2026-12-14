@@ -93,6 +93,10 @@ Desktop running); prove a restore with `scripts/restore-test.ps1`.
 - Pages are lazy-loaded in `App.tsx`; the admin area is a separate download.
 - Every new table: RLS on, then repeat the revoke/grant pattern at the end of
   the migration (Supabase grants new tables to anon/authenticated).
+- `public.scanner` is readable column by column (the token hash must stay
+  hidden): a new scanner column the website loads MUST be added to the
+  column grant, or the whole website fails to load (happened 2026-12-14).
+  The rules check reads the website's exact column list to catch this.
 - Owner/staff actions write `gym_audit_log`; admin actions write `audit_log`.
   Never log personal details of a removed member or any password.
 - Before saying something is done: `npx tsc -b`, `npm run lint`, `npm run build`,

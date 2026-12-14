@@ -140,7 +140,7 @@ switches). Normal mode must stay above 40 KB min free and 30 KB largest
 block during a tap.
 
 Database (one migration, repeat the revoke/grant pattern at the end):
-Written in `20261214000000_scanner_wifi.sql` (2026-12-14), tested on a local copy, **not applied to the live project**:
+Written in `20261214000000_scanner_wifi.sql` (2026-12-14), tested on a local copy, **applied to the live project 2026-12-14**:
 - [x] `gym_wifi_network` (gym_id, position 1 to 3, ssid, has_password; own gym reads) + `gym_wifi_secret` (network_id → Vault secret id; no grants at all).
 - [x] `gym.wifi_version`; `scanner.wifi_version_applied`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime_s`, `local_ssid`, `forget_local`.
 - [x] `owner_forget_local_network(scanner_id)`: owner only, own gym; logs 'wifi_local_forgotten'.
@@ -152,7 +152,7 @@ Written in `20261214000000_scanner_wifi.sql` (2026-12-14), tested on a local cop
 Edge Function `checkin`:
 - [x] Heartbeat: pass `wifi_version`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime`, `local_ssid` (well-formed values only); reply `wifi_version`, `forget_local` (2026-12-14, curl-tested locally, not deployed).
 - [x] New `{"type":"wifi_config"}` request.
-- [ ] Deploy order on the live project: migration `20261214000000` FIRST, then `npx supabase functions deploy checkin --no-verify-jwt`.
+- [x] Deploy order on the live project: migration `20261214000000` FIRST, then `npx supabase functions deploy checkin --no-verify-jwt`. Done 2026-12-14 (both succeeded).
 
 Firmware 1.5.0 (written 2026-12-14 in `firmware/gym_scanner_1_5/`; **not compiled yet**, the PC ran out of disk space for the ESP32 package; [ ] below = still to verify on a compiler/board):
 - [ ] Compile: partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"; size under 85% (record it in the firmware README).
