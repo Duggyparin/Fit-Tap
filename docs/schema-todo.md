@@ -154,17 +154,19 @@ Edge Function `checkin`:
 - [x] New `{"type":"wifi_config"}` request.
 - [ ] Deploy order on the live project: migration `20261214000000` FIRST, then `npx supabase functions deploy checkin --no-verify-jwt`.
 
-Firmware 1.5.0:
-- [ ] Partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"; size under 85%.
-- [ ] Release Bluetooth memory at the start of normal mode; NimBLE only in setup mode.
-- [ ] `Preferences`: mode flag, net0..net2, local network, wifi_ver.
-- [ ] Connect in order (local, net0..2), 15 s each, back-off to 30 s, forever; country PH.
-- [ ] Setup button: GPIO 4 to GND, internal pull-up, active low, software debounce; hold 5 s = setup mode; short press in setup = switch Bluetooth/page (only if they cannot run together).
-- [ ] Setup mode (step b): entry rules (no network / 2 min without Wi-Fi / button 5 s), 8-digit WPA2 code for FitTap-Setup on the OLED (new each time), 5-minute timeout, early exit when a saved network reappears, restart after save.
-- [ ] FitTap-Setup access point + captive page (step b): network list, password, test before saving; saves as the "local" network (tried first, never overwritten by the server list).
-- [ ] On `forget_local`: delete the local network only while connected through another one.
-- [ ] BLE service (step d): networks, credentials, status, command; credentials characteristic requires an encrypted link (passkey pairing with the OLED code); website code box only as a fallback, never a password over an unencrypted link.
-- [ ] Heap logging (free, min, largest block) and `heap_min`/`uptime` in the heartbeat; `char` buffers instead of `String` in `loop()`/`showText()`.
+Firmware 1.5.0 (written 2026-12-14 in `firmware/gym_scanner_1_5/`; **not compiled yet**, the PC ran out of disk space for the ESP32 package; [ ] below = still to verify on a compiler/board):
+- [ ] Compile: partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"; size under 85% (record it in the firmware README).
+- [x] Written: release Bluetooth memory at the start of normal mode; NimBLE only in setup mode.
+- [x] Written: `Preferences` (wifi_store.h): mode flag, n0..n2, local network, ver.
+- [x] Written: connect in order (local, website list, optional WIFI_SSID), 15 s each, back-off 5 s to 30 s, forever; country PH.
+- [x] Written: setup button GPIO 4 to GND, internal pull-up, active low, debounce; hold 5 s = setup mode; short press in setup = switch Bluetooth/page (only when they cannot run together).
+- [x] Written: setup mode entry rules (no network / 2 min without Wi-Fi after start / button 5 s), 8-digit WPA2 code for FitTap-Setup on the OLED (new each time), 5-minute timeout, early exit when a saved network reappears and nobody is connected, restart after save.
+- [x] Written: FitTap-Setup access point + captive page (SSIDs HTML-escaped): network list, password, test before saving; saves as the "local" network.
+- [x] Written: on `forget_local`, delete the local network only while connected through another one.
+- [x] Written: BLE service (NimBLE, protocol = `src/lib/wifiSetup.ts`): credentials need WRITE_ENC + WRITE_AUTHEN (passkey pairing with the OLED code), checked again in the callback; code characteristic = fallback check only.
+- [x] Written: heap log `[heap] label free min largest`, `heap_min`/`uptime` in the heartbeat; `char` buffers instead of `String` in the tap path.
+- [x] Written: Wokwi test build (`wokwi/`: no Bluetooth, `!nets !add !local !forget !clear !setup !heap` Serial commands, setup button on GPIO 4).
+- [ ] Compile, then hardware-test-guide.md Part C on a real board (Wokwi cannot test Bluetooth or the access point; it can test the connect order with `!add`/`!local`, heartbeats, OLED messages and the button).
 
 Website:
 - [x] Settings > Scanner Wi-Fi (owner): list editor, write-only passwords, order warning, hotspot tips, per-scanner status, "Set on the scanner: <name>" with Forget (2026-12-14, sample data tested).

@@ -21,6 +21,8 @@ real hardware.
 - `docs/progress.md`: build history with commits.
 - `docs/go-live.md`: setup steps for Supabase, Google sign-in, Vercel,
   functions, phone notifications.
+- `docs/hardware-test-guide.md`: testing the scanner on real hardware
+  (1.4.0 first, then 1.5.0), hotspot and 24-hour memory tests, failure table.
 
 ## Repository
 
@@ -38,8 +40,9 @@ supabase/migrations/ the database: tables, RLS, functions, cron jobs
 supabase/functions/  Edge Functions: checkin (scanner), invite-owner,
                      send-push, storage-cleanup
 supabase/tests/      rules_check.sql (security rules check)
-firmware/gym_scanner/  scanner firmware (Arduino), ca_roots.h, secrets.example.h
-firmware/wokwi/      simulator files (test mode)
+firmware/gym_scanner/  scanner firmware 1.4.0 (the working fallback; do not change)
+firmware/gym_scanner_1_5/  firmware 1.5.0 with Wi-Fi setup (#34-#36), not compiled yet
+firmware/wokwi/      simulator files for 1.4.0 (1.5.0 has its own wokwi/ folder)
 scripts/             backup.ps1, restore-test.ps1
 docs/                plans, decisions, guides (Markdown + PDFs)
 ```

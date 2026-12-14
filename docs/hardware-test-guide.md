@@ -1,0 +1,391 @@
+# FitTap hardware test guide
+
+For: you, when the parts arrive, working alone or with GitHub Copilot.
+Follow the parts in order. **Do not start Part C until Part B works.**
+Each step says what to do, what you should see, and what to try if you
+don't. Write your results in the boxes and tables as you go.
+
+- Part A: prepare the server and the PC (once)
+- Part B: firmware **1.4.0** on the real board (the working fallback)
+- Part C: firmware **1.5.0** (Wi-Fi setup: #36 page, #35 website list, #34 Bluetooth)
+- Part D: phone hotspot tests
+- Part E: 24-hour memory test
+- Part F: when something goes wrong (failure table)
+- Part G: asking Copilot for help
+
+Background reading if something is unclear:
+[iot-learning-guide.md](iot-learning-guide.md) (beginner stages) and
+[roadmap.md](roadmap.md) "Scanner Wi-Fi setup" (how the features are meant to work).
+
+---
+
+## What you need
+
+- ESP32 DevKit (ESP32-WROOM-32, 30 or 38 pins), PN532 NFC module (red
+  board), 0.96" SSD1306 OLED (I2C, 4 pins), green and red LED, 2 × 220 Ω
+  resistors, active buzzer, **1 push button** (for the setup button),
+  breadboard, jumper wires, a USB **data** cable.
+- 2 or 3 test cards (NTAG215 or MIFARE, 13.56 MHz).
+- A Windows PC with Arduino IDE 2, and the FitTap website open as admin.
+- An Android phone and/or an iPhone (for the hotspot and setup tests).
+
+### Wiring (same for 1.4.0 and 1.5.0, plus the button for 1.5.0)
+
+| From | To ESP32 | Note |
+|---|---|---|
+| PN532 VCC / GND | 3V3 / GND | **3.3 V, never 5 V** |
+| PN532 SCK / MISO / MOSI / SS | GPIO 18 / 19 / 23 / 5 | PN532 switches set to **SPI** (see the board's printed table) |
+| OLED VCC / GND | 3V3 / GND | |
+| OLED SDA / SCL | GPIO 21 / 22 | address 0x3C |
+| Green LED (long leg) | GPIO 25 through 220 Ω | short leg to GND |
+| Red LED (long leg) | GPIO 26 through 220 Ω | short leg to GND |
+| Buzzer + | GPIO 27 | − to GND |
+| **Setup button** (1.5.0) | GPIO 4 and GND | one leg to GPIO 4, the other to GND; no resistor needed |
+
+---
+
+## Part A: prepare (once)
+
+### A1. Arduino IDE and libraries
+
+1. Install **Arduino IDE 2** from arduino.cc.
+2. File › Preferences › *Additional boards manager URLs*: add
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+3. Tools › Board › Boards Manager: install **esp32 by Espressif Systems**
+   (the version used to compile 1.5.0 is written in
+   `firmware/gym_scanner_1_5/README.md`).
+4. Sketch › Include Library › Manage Libraries: install **Adafruit PN532**,
+   **Adafruit SSD1306**, **Adafruit GFX Library**, **ArduinoJson** and (for
+   1.5.0) **NimBLE-Arduino**.
+5. Plug in the ESP32. Tools › Port: a COM port must appear. If none: see
+   Part F, "No COM port".
+
+### A2. A test scanner and its token
+
+1. Website › Admin › Scanners › **Register scanner** for your test gym, named
+   "Bench test". Copy the token shown **once**.
+2. Keep it only in `secrets.h` (never in chats, screenshots or Git).
+3. After all tests, **Revoke** it (or rotate it and reuse it for the real scanner).
+
+### A3. Server update for 1.5.0 (do this before Part C)
+
+1.5.0 also works with the current server (its extra parts just stay off),
+but Parts C3 to C5 need the new database and function:
+
+1. **Back up first**: `powershell -ExecutionPolicy Bypass -File scripts\backup.ps1`
+   (Docker Desktop running).
+2. `npx supabase db push --remote`: applies
+   `20261214000000_scanner_wifi.sql`.
+3. **Then** `npx supabase functions deploy checkin --no-verify-jwt`
+   (add `--use-api` if Avast causes a certificate error). The order matters:
+   the new function needs the new database.
+4. Check with the curl script, using the test token:
+   `URL=https://<project-ref>.supabase.co/functions/v1/checkin TOKEN=<token> bash supabase/tests/checkin_wifi_curl.sh`
+   Every line should match the "->" expectation printed above it.
+
+---
+
+## Part B: firmware 1.4.0 (do this first)
+
+### B1. Upload
+
+1. Open `firmware/gym_scanner/gym_scanner.ino`.
+2. Copy `secrets.example.h` to `secrets.h` in the same folder and fill in
+   the Wi-Fi name and password (2.4 GHz), `CHECKIN_URL` and the token.
+3. Tools › Board: **ESP32 Dev Module**. Partition scheme: Default is fine for 1.4.0.
+4. Upload (→). If it says "Connecting…" for long: hold the **BOOT** button
+   on the ESP32 until "Writing" appears.
+
+### B2. What the Serial Monitor (115200 baud) should show
+
+```
+Found PN532, firmware 1.6
+Wi-Fi OK
+Heartbeat: ok
+```
+
+The OLED shows **Ready / Tap your card**. The website › Admin › Scanners shows
+the test scanner **Online**, firmware **1.4.0**.
+
+- [ ] B2 passed  Date: ________
+
+### B3. Card tests (1.4.0)
+
+Register your test cards first (Admin › Card orders › Register batch, "UID,
+number" lines). To read a card's UID, tap it once: the Serial Monitor prints
+`Card: 04....`.
+
+| Test | Expected | Result |
+|---|---|---|
+| Card linked to a member with time left | green LED, 1 beep, "Hi <name> / N days left" | |
+| Unknown card | red, 2 beeps, "Denied / Unknown card" | |
+| Member with an expired membership | "Denied / Membership expired" | |
+| Frozen member | "Denied / Membership frozen" | |
+| Link card: website › member › Link card, then tap a stock card | "Linked / <name>" | |
+| Unplug the router or hotspot for 1 minute | "Offline / See front desk", then back to "Ready" by itself | |
+
+If HTTPS fails, see Part F ("HTTPS failed" / "TLS:" lines).
+
+- [ ] Part B passed. **1.4.0 is now your fallback**: keep this `secrets.h`.
+
+---
+
+## Part C: firmware 1.5.0
+
+### C0. Compile first (1.5.0 has never been compiled)
+
+1.5.0 was written on 2026-12-14 without a compiler: the PC did not have the
+disk space for the ESP32 package. Before using a board:
+
+1. Free about 8 GB on C: (Docker Desktop › Troubleshoot › "Clean / Purge
+   data" frees the Supabase test images; `scripts/backup.ps1` re-downloads
+   what it needs).
+2. Arduino IDE: open `firmware/gym_scanner_1_5/gym_scanner_1_5.ino`, create
+   `secrets.h` from `secrets.example.h`, choose ESP32 Dev Module and the
+   **Minimal SPIFFS** partition scheme, press **✓ Verify**.
+3. If it reports errors, they are most likely in `setup_mode.h` (NimBLE
+   calls). Give Copilot the full error text and the file (Part G); the
+   expected behaviour is in `firmware/gym_scanner_1_5/README.md`.
+4. When it compiles, write the size line ("Sketch uses … bytes (…%)") into
+   the table in `firmware/gym_scanner_1_5/README.md`. Under 85% is fine.
+
+### C0b. Optional: Wokwi check (no hardware needed)
+
+Same steps as 1.4.0's `firmware/wokwi/README.md`, with the files in
+`firmware/gym_scanner_1_5/wokwi/` (diagram with the setup button, the test
+`secrets.h`; Library Manager: the four libraries in `libraries.txt`).
+Copy `gym_scanner_1_5.ino`, `setup_mode.h`, `wifi_store.h` and `ca_roots.h`
+as files of the Wokwi project. Use a TEST scanner token and don't save the project.
+
+| Test in the Serial Monitor | Expected |
+|---|---|
+| Start | `Networks to try (1): 1) "Wokwi-GUEST"`, `Wi-Fi OK`, `Heartbeat: ok`, OLED "Ready" |
+| Type `!add Fake1,password1` then press ↺ restart | `Networks to try (2): 1) "Fake1" 2) "Wokwi-GUEST"`, then `"Fake1" did not work (reason 201)`, then `Wi-Fi OK: "Wokwi-GUEST"` |
+| Type `!local Fake2,password2`, restart | Fake2 is tried first, then Fake1, then Wokwi-GUEST |
+| Type `04BBBBBBBBBBBB` (a test card) | `Card: …`, `Allowed: …` or `Denied: …` |
+| Type `!heap` | a `[heap]` line |
+| Hold the blue setup button 5 s | `Entering Wi-Fi setup mode: setup button`, restart, `Setup mode 2` (page only in the Wokwi build) |
+
+Wokwi **cannot** test: Bluetooth (#34), the FitTap-Setup access point and page
+(#36), real memory numbers with Bluetooth, real hotspots, tap speed with a
+real PN532, or the HTTPS certificate check (skipped there). Those are the
+real-board tests below. After testing, `!clear` and `!forget`, and revoke the
+test token.
+
+### C1. Upload 1.5.0
+
+1. Open `firmware/gym_scanner_1_5/gym_scanner_1_5.ino`.
+2. Copy `secrets.example.h` to `secrets.h` in that folder. Fill in
+   `CHECKIN_URL` and the token. **Leave WIFI_SSID out** for this test, so
+   the scanner has no network and starts in setup mode.
+3. Tools › Board **ESP32 Dev Module**, and
+   **Tools › Partition Scheme › "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"**.
+   (With the default scheme the sketch is too big: "Sketch too big" means
+   this setting is wrong.)
+4. Upload.
+
+Expected Serial Monitor output:
+
+```
+FitTap 1.5.0, boot mode 0
+[heap] boot           free=... min=... largest=...
+[heap] bt released    free=... min=... largest=...
+Found PN532, firmware 1.6
+Networks to try (0):
+Entering Wi-Fi setup mode: no saved network
+...
+FitTap 1.5.0, boot mode 1
+Setup mode 1 (1 both, 2 page, 3 Bluetooth)
+Setup: 5 networks seen
+Setup: Wi-Fi "FitTap-Setup-7A3C" on, page at http://192.168.4.1
+Setup: Bluetooth on as FitTap-7A3C
+[heap] setup running  free=... min=... largest=...
+```
+
+The OLED shows **Wi-Fi setup**, `FitTap-Setup-XXXX`, `Wi-Fi code ########`
+and `BT ######  4:59`.
+
+If it says `Setup: low memory with both on; switching to the page only`,
+memory is too tight for both together. That is allowed (decided rule): it
+restarts with the page only, and a short press of the setup button switches
+to Bluetooth.
+
+### C2. Record the memory numbers
+
+Copy the `[heap]` numbers into the table in
+[schema-todo.md](schema-todo.md) ("Measured heap"), with the date:
+
+| Moment | Where to read it |
+|---|---|
+| Normal, after boot | `[heap] bt released` |
+| Normal, Wi-Fi connected | `[heap] wifi up` |
+| Normal, during an HTTPS tap | the lowest `min=` after `[heap] after https` |
+| Setup, together | `[heap] setup running` and the `[heap] setup` lines (every 10 s) |
+
+Rules:
+- **Normal mode:** `min` must stay above **40000** and `largest` above
+  **30000** during taps.
+- **Setup together:** `min` above 40000. Otherwise one at a time is used, and
+  that's fine.
+
+### C3. #36 FitTap-Setup page
+
+**iPhone:**
+1. Settings › Wi-Fi › join `FitTap-Setup-XXXX`; the password is the 8-digit
+   code on the OLED.
+2. The setup page should open by itself. If not, Safari › `http://192.168.4.1`.
+3. Pick your network, type a **wrong** password, press Connect. Expect
+   "Wrong password. Nothing was saved."
+4. Type the right password. Expect "Connected!…". The scanner restarts:
+   `boot mode 0`, `Networks to try (1): 1) "<your network>"`, `Wi-Fi OK`,
+   `Heartbeat: ok`.
+5. Website › Settings › Scanner Wi-Fi shows the scanner with
+   "Set on the scanner: <your network>".
+
+**Android:** the same; when the phone says "No internet", choose **Stay
+connected**.
+
+- [ ] C3 iPhone passed   - [ ] C3 Android passed
+
+### C4. #35 networks from the website (needs Part A3)
+
+1. Website › Settings › Scanner Wi-Fi › Add network: your phone hotspot
+   (2.4 GHz settings, see Part D). Save.
+2. Within about 2 minutes the Serial Monitor shows
+   `Heartbeat: new Wi-Fi list (version N)` and
+   `Wi-Fi list version N saved (1 networks)`; the website then says
+   **Has the latest list** for this scanner.
+3. **Forget test**: press **Forget** next to "Set on the scanner". While the
+   scanner is still on that network, Serial shows
+   `Forget requested, but it is the network in use: waiting`. Turn the
+   router off: the scanner moves to your hotspot (`Wi-Fi OK: "<hotspot>"`), then
+   `Forgetting the local network`, and the website stops showing it.
+4. **Order warning test**: change the hotspot password on the website FIRST,
+   wait for "Has the latest list", then change it on the phone. The scanner
+   should be back online within about 1 minute.
+
+### C5. #34 Bluetooth (Chrome on Android, or Chrome/Edge on a computer)
+
+1. Hold the setup button 5 seconds (Serial: `Entering Wi-Fi setup mode: setup button`).
+2. Website › Scanners › **Set up scanner Wi-Fi** › Bluetooth › Connect by
+   Bluetooth. Pick `FitTap-XXXX` (same as the OLED).
+3. The network list appears. Pick one, type the password, press Send.
+4. The **phone/computer asks for a code**: type the 6-digit `BT` code from the OLED.
+5. Expect "Connected to …" and the scanner restarts into normal mode.
+
+| Test | Expected | Result |
+|---|---|---|
+| Wrong code in the pairing prompt | the website shows "did not finish the secure Bluetooth pairing… NOT sent" | |
+| Wrong Wi-Fi password | "the password is wrong. Nothing was saved." | |
+| Right code + password | "Connected to …", Online within 1 minute | |
+| Android Chrome | works | |
+| Windows Chrome or Edge | works (pairing prompts can be flaky on Windows; note what happened) | |
+
+### C6. Setup mode rules
+
+| Test | Expected | Result |
+|---|---|---|
+| Hold the setup button 5 s | restarts into setup mode | |
+| Leave setup mode alone for 5 minutes | `Setup: leaving (5 minutes are up)`, normal mode | |
+| In setup mode, turn on a saved hotspot (and nobody connected) | within about 30 s: `Setup: leaving (a saved network is back)` | |
+| Start with all saved networks off | after 2 minutes: `Entering Wi-Fi setup mode: no Wi-Fi for 2 minutes` | |
+
+### C7. Tap speed and card tests on 1.5.0
+
+Repeat the B3 table on 1.5.0. Tap speed (tap → green LED) must feel the same
+as 1.4.0. Arduino IDE › Serial Monitor › clock icon ("Show timestamp")
+shows the time between `Card:` and `Allowed:`. Note both:
+
+| Firmware | Card → Allowed (ms) |
+|---|---|
+| 1.4.0 | |
+| 1.5.0 | |
+
+---
+
+## Part D: phone hotspot tests (1.5.0)
+
+Set up the hotspot first:
+- **Android:** AP band 2.4 GHz; WPA2 (or WPA2/WPA3); "Turn off hotspot automatically" OFF.
+- **iPhone:** Personal Hotspot; Maximize Compatibility ON; Allow Others to Join ON; phone charging.
+
+Add the hotspot in Settings › Scanner Wi-Fi (C4) or in setup mode (C3/C5).
+
+| Test (Android hotspot, then iPhone hotspot) | Expected | Android | iPhone |
+|---|---|---|---|
+| Hotspot off 1 minute, then on | back online by itself within about 1 minute | | |
+| Hotspot off 5 minutes, then on | back online by itself | | |
+| Hotspot off 30 minutes, then on | back online by itself (it never gives up) | | |
+| Walk away with the phone, come back | back online by itself | | |
+| iPhone: screen locked 1 hour, scanner idle | still online (heartbeats keep it awake) | n/a | |
+| Website shows "On: <hotspot>" with a signal word | yes | | |
+
+When a test fails, keep the Serial lines from `Wi-Fi lost` to `Wi-Fi OK` (or
+the last 30 lines) for Part G.
+
+---
+
+## Part E: 24-hour memory test (1.5.0)
+
+1. Leave the scanner running on the hotspot for 24 hours, laptop attached
+   with the Serial Monitor open, or not: the heartbeat sends `heap_min`
+   and `uptime` to the server anyway.
+2. Tap a card now and then (the heartbeat alone makes 720 HTTPS requests a day).
+3. Read the numbers in the Supabase SQL Editor:
+   ```sql
+   select scanner_name, firmware_version, heap_min, uptime_s / 3600 as hours,
+          wifi_ssid, wifi_rssi, last_seen_at
+   from public.scanner where scanner_name = 'Bench test';
+   ```
+   Run it after 1 hour and after 24 hours.
+4. **Pass**: `heap_min` after 24 h is within about 5 KB of the 1-hour value,
+   and `hours` keeps growing. A `hours` that dropped back to 0 means the
+   scanner restarted by itself: see Part F, "Restarts by itself".
+5. Write the 1 h and 24 h values in the schema-todo.md table.
+
+---
+
+## Part F: when something goes wrong
+
+| What you see | What it means | What to try |
+|---|---|---|
+| No COM port in Arduino IDE | USB driver missing, or a charge-only cable | Install the CP210x or CH340 driver (search the chip name printed near the USB port); try another cable |
+| `Failed to connect to ESP32` / stuck on "Connecting…" | the board is not in upload mode | Hold **BOOT** while the upload starts |
+| `Sketch too big` (1.5.0) | wrong partition scheme | Tools › Partition Scheme › **Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** |
+| `PN532 not found` | SPI switches or a wire | Set the PN532 switches to SPI; check SCK 18, MISO 19, MOSI 23, SS 5 and 3.3 V with the multimeter's beep |
+| OLED stays black | wrong address or SDA/SCL swapped | Swap 21/22; some boards use 0x3D (change `0x3C` in the code) |
+| `Wi-Fi: "<name>" did not work (reason 201)` | network not found | It's 5 GHz, off, or too far. Use 2.4 GHz (Part D settings) |
+| `... (reason 202)` or `(reason 15)` | wrong password (or WPA3-only) | Fix the password; set the hotspot to WPA2 |
+| `HTTPS failed` + `TLS: ...X509 - Certificate verification failed` | the server's certificate is not trusted by `ca_roots.h` | Note the TLS line; the certificate authority must be added to `ca_roots.h` (ask Copilot with the line) |
+| `HTTPS failed: connection refused` / `connection lost` | no internet behind the Wi-Fi | Open a website on the phone using the same Wi-Fi |
+| `Heartbeat: token refused` / OLED "Stopped" | wrong, rotated or revoked token | Copy the current token from Admin › Scanners into `secrets.h` and upload again |
+| `Heartbeat: no answer (400)` after the update | the function is new but the database is old | Run `npx supabase db push --remote` (Part A3, step 2) |
+| Website never says "Has the latest list" | the scanner is offline, or runs 1.4.0, or Part A3 was skipped | Check firmware 1.5.0 and Online; check Part A3 |
+| `Setup: low memory with both on` | not enough memory for Bluetooth + page | Allowed: one at a time (short press switches). Record the numbers |
+| Restarts by itself (`boot mode 0` again, `uptime` back to 0) | crash, often memory or power | Note the lines above `rst:`; check `[heap] min`; use a 2 A USB charger and a short cable |
+| iPhone doesn't open the setup page | captive page not detected | Safari › `http://192.168.4.1` |
+| Bluetooth: no "FitTap-…" in the list | not in setup mode, Bluetooth build off, or too far | Hold the setup button 5 s; check `Setup: Bluetooth on`; move closer |
+| Bluetooth: no code prompt, "did not finish the secure pairing" | the browser/OS could not pair | Try Android Chrome; otherwise use the FitTap-Setup page (it always works) |
+
+**Going back to 1.4.0** at any time: open `firmware/gym_scanner/gym_scanner.ino`
+with its own `secrets.h` and upload. The Wi-Fi networks saved by 1.5.0 stay in
+flash but 1.4.0 ignores them.
+
+---
+
+## Part G: asking Copilot for help
+
+GitHub Copilot Chat (in VS Code) works best with exact text. Give it:
+
+1. The step you are on (for example "hardware-test-guide.md C3 step 4").
+2. **The Serial Monitor lines**, copied as text (Ctrl+A, Ctrl+C in the Serial
+   Monitor), from the restart up to the problem.
+3. What you expected (copy the expected block from this guide).
+4. The file to look at: `firmware/gym_scanner_1_5/gym_scanner_1_5.ino` (normal
+   mode), `setup_mode.h` (setup mode), `wifi_store.h` (saved networks).
+
+Example: *"I'm on hardware-test-guide.md C1. Expected 'Setup: Bluetooth on as
+FitTap-…' but the Serial Monitor shows: <paste>. The code is in
+firmware/gym_scanner_1_5. What does this mean and what should I check?"*
+
+Never paste `secrets.h`, the scanner token or a Wi-Fi password into a chat.
