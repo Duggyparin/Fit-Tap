@@ -92,6 +92,7 @@ export const MAX_PHOTOS = 3
 export const MAX_TITLE = 80
 export const MAX_TEXT = 2000
 export const RESOLVED_AUTO_CLOSE_DAYS = 7
+export const CHAT_EMAIL_MINUTES = 10 // at most one chat email per gym in this time
 
 // "2 h 15 min", "3 days"
 export function durationWords(ms: number): string {

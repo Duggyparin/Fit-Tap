@@ -650,6 +650,106 @@ insert into fittap_test.results (name, passed, detail)
 select 'Tickets: tickets are deleted 2 years after closing', count(*) = 0, count(*) || ' left'
 from public.support_ticket where ticket_id = (select v::uuid from fittap_test.vars where k = 'ticket_a');
 
+-- ---------- Email notifications (#39, migration 20261214030000) ----------
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Email: a new ticket queues one email with severity, gym and title in the subject',
+       count(*) = 1 and bool_and(subject = '[CRITICAL] Test Gym A - Test door shows Reader not found'),
+       string_agg(subject, ' | ')
+from public.email_outbox where kind = 'ticket_new' and subject like '%Test door shows%';
+insert into fittap_test.results (name, passed, detail)
+select 'Email: emails never contain photo paths', count(*) = 0, count(*) || ' with a path'
+from public.email_outbox where body_text like '%a0000000-0000-4000-8000-%';
+insert into fittap_test.results (name, passed, detail)
+select 'Email: gym replies and the owner closing queue an email (admin actions never do)',
+       count(*) filter (where subject like 'Reply from Test Gym A%') >= 2
+         and count(*) filter (where subject like 'Closed by Test Gym A%') = 1
+         and count(*) filter (where body_text like '%Is the reader light on%') = 0,
+       count(*) || ' update emails'
+from public.email_outbox where kind = 'ticket_owner_update';
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Email: owners cannot read the email queue', count(*) = 0, count(*) || ' visible' from public.email_outbox;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Email: the admin can read the email log', count(*) > 0, count(*) || ' visible' from public.email_outbox;
+reset role;
+
+-- Chat digest: two messages, one email.
+select public.queue_chat_digest('a0000000-0000-4000-8000-000000000001', 'Scanner beeps twice');
+select public.queue_chat_digest('a0000000-0000-4000-8000-000000000001', 'Now it works');
+insert into fittap_test.results (name, passed, detail)
+select 'Email: chat messages are grouped into one email per conversation',
+       count(*) = 1 and bool_and(message_count = 2 and subject = 'New message from Test Gym A (2 messages)'),
+       string_agg(subject, ' | ')
+from public.email_outbox where kind = 'chat_digest' and status = 'pending';
+
+-- Sending: no address = skipped; with an address = claimed; failure = retry later; daily cap.
+update public.notify_setting set notify_email = '' where id;
+set local role service_role;
+select count(*) from public.claim_due_emails(20);
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Email: without a notify address nothing is sent (skipped)', count(*) = 0, count(*) || ' still pending'
+from public.email_outbox where status = 'pending' and send_after <= now();
+
+insert into public.notify_setting (id) values (true) on conflict (id) do nothing;
+update public.notify_setting set notify_email = 'admin@example.com' where id;
+select public.queue_chat_digest('a0000000-0000-4000-8000-000000000002', 'Hello from B');
+set local role service_role;
+do $$
+declare
+  v_row record;
+begin
+  select * into v_row from public.claim_due_emails(20) limit 1;
+  insert into fittap_test.results values ('Email: a due email is claimed with the admin''s address',
+    v_row.to_email = 'admin@example.com', coalesce(v_row.to_email, 'nothing claimed'));
+  perform public.finish_email(v_row.email_id, false, null, '500 server error', true);
+  insert into fittap_test.vars values ('email_retry', v_row.email_id::text);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Email: a failed send is retried later', status = 'pending' and send_after > now(), status || ' ' || coalesce(last_error, '')
+from public.email_outbox where email_id = (select v::bigint from fittap_test.vars where k = 'email_retry');
+
+-- An email that waited a long time and is being sent now is not sent twice.
+insert into public.email_outbox (kind, subject, body_text, status, send_after, sent_at)
+values ('test', 'Waited long', 'x', 'sending', now() - interval '3 hours', now() - interval '1 minute');
+set local role service_role;
+select count(*) from public.claim_due_emails(20);
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Email: one that is being sent is never claimed a second time', status = 'sending' and attempts = 0, status || ', attempts ' || attempts
+from public.email_outbox where subject = 'Waited long';
+
+insert into public.email_outbox (kind, subject, body_text, status, sent_at)
+select 'test', 'filler', 'x', 'sent', now() from generate_series(1, 90);
+insert into public.email_outbox (kind, subject, body_text) values ('test', 'Over the cap', 'x');
+set local role service_role;
+select count(*) from public.claim_due_emails(20);
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Email: after 90 a day only one "more is waiting" notice goes out',
+       (select status from public.email_outbox where subject = 'Over the cap') = 'pending'
+         and (select count(*) from public.email_outbox where kind = 'cap_notice' and status = 'sending') = 1,
+       null;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Email: owners cannot read the admin''s notification address', count(*) = 0, count(*) || ' visible'
+from public.notify_setting;
+do $$
+begin
+  perform public.claim_due_emails(20);
+  insert into fittap_test.results values ('Email: the website cannot claim emails', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Email: the website cannot claim emails', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

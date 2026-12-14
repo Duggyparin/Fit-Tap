@@ -34,6 +34,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   contact_details_changed: 'Contact details changed',
   ticket_status_changed: 'Ticket status changed',
   spare_scanner_sent: 'Spare scanner sent',
+  notify_email_changed: 'Email notifications changed',
 }
 
 export type SubscriptionState = 'trial' | 'paid' | 'grace' | 'overdue' | 'suspended'

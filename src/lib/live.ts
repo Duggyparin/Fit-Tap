@@ -22,6 +22,7 @@ import type {
   CardBatch,
   CardBatchEvent,
   Checkin,
+  EmailLogRow,
   Gym,
   GymAuditEntry,
   GymPayment,
@@ -30,6 +31,7 @@ import type {
   Member,
   Membership,
   NfcCard,
+  NotifySetting,
   Payment,
   Plan,
   PlatformSettings,
@@ -70,10 +72,18 @@ const OPTIONAL_TABLES = new Set([
   'gym_wifi_network',
   'support_ticket',
   'ticket_event',
+  'notify_setting',
+  'email_outbox',
 ])
 
+// Missing (migration not pushed yet) or not readable (42501: a grant is
+// missing, as on 2026-12-14). Either way: go on without that table.
 function isMissingTable(error: { code?: string; message?: string }): boolean {
-  return error.code === 'PGRST205' || /could not find the table/i.test(error.message ?? '')
+  return (
+    error.code === 'PGRST205' ||
+    error.code === '42501' ||
+    /could not find the table/i.test(error.message ?? '')
+  )
 }
 
 function warnMissing(table: string) {
@@ -252,6 +262,8 @@ export async function loadAll(): Promise<void> {
     wifiNetworks,
     tickets,
     ticketEvents,
+    notifySettings,
+    emailLog,
   ] = await Promise.all([
     fetchAll<GymRow>('gym', 'created_at'),
     fetchAll<AppUser>('app_user', 'user_id'),
@@ -277,6 +289,8 @@ export async function loadAll(): Promise<void> {
     fetchAll<GymWifiNetwork>('gym_wifi_network', 'position'),
     fetchAll<SupportTicket>('support_ticket', 'created_at'),
     fetchAll<TicketEvent>('ticket_event', 'created_at'),
+    fetchAll<NotifySetting>('notify_setting', 'updated_at'),
+    loadEmailLog(),
   ])
 
   await Promise.all([
@@ -323,6 +337,8 @@ export async function loadAll(): Promise<void> {
     wifiNetworks,
     tickets: tickets.map((t) => withAttachmentLinks(t)),
     ticketEvents: ticketEvents.map((e) => withAttachmentLinks(e)),
+    notifySetting: notifySettings[0] ?? { notify_email: '', notify_paused: false },
+    emailLog,
     cards,
     memberships,
     payments,
@@ -347,6 +363,22 @@ function withAttachmentLinks<T extends { attachment_paths: string[] }>(row: T): 
     attachment_paths: paths,
     attachment_urls: paths.map((p) => linkFor(SUPPORT, p)).filter((u): u is string => !!u),
   }
+}
+
+// The newest 20 emails of the queue/log (#39). Row Level Security gives rows
+// to the platform admin only.
+async function loadEmailLog(): Promise<EmailLogRow[]> {
+  const { data, error } = await client()
+    .from('email_outbox')
+    .select('*')
+    .order('email_id', { ascending: false })
+    .limit(20)
+  if (error && isMissingTable(error)) {
+    warnMissing('email_outbox')
+    return []
+  }
+  if (error) throw error
+  return data as EmailLogRow[]
 }
 
 // The newest 50 notifications of the signed-in person (Row Level Security

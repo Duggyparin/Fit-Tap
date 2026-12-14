@@ -47,6 +47,7 @@ import {
   type SubscriptionState,
 } from './platform'
 import { call, callInviteFunction, loadAll, save, uploadPicture } from './live'
+import { sampleTestEmail } from './sampleEmail'
 import { isOpenStatus, MAX_PHOTOS, MAX_TEXT, SEVERITY_ORDER, targetAt } from './support'
 import { dayOf } from './reports'
 import { isScannerOnline } from './scanners'
@@ -484,6 +485,39 @@ export async function setPaymentDetails(details: PlatformPaymentDetails) {
       [gcash && `GCash ${gcash}`, maya && `Maya ${maya}`].filter(Boolean).join(', '),
     ),
   )
+}
+
+// ---------- Emails to the admin (#39) ----------
+
+export function useEmailNotifications() {
+  const data = useAll()
+  return { setting: data.notifySetting, log: data.emailLog }
+}
+
+// Where new tickets and messages are emailed. Empty = no emails.
+export async function setNotifyEmail(email: string, paused: boolean) {
+  if (emailError(email)) throw friendly('email_invalid')
+  const clean = email.trim().toLowerCase()
+  if (LIVE) {
+    await save('admin_set_notify_email', { p_email: clean, p_paused: paused })
+    return
+  }
+  commit(
+    { notifySetting: { notify_email: clean, notify_paused: paused } },
+    entry(
+      'notify_email_changed',
+      null,
+      `${clean ? `Email notifications to ${clean}` : 'Email notifications off'}${paused ? ' (paused)' : ''}`,
+    ),
+  )
+}
+
+export async function sendTestEmail() {
+  if (LIVE) {
+    await save('admin_send_test_email')
+    return
+  }
+  sampleTestEmail()
 }
 
 // How gyms reach FitTap: number, email and social pages, all optional.

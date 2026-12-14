@@ -3,6 +3,7 @@ import Button from '../../components/Button'
 import ErrorNote from '../../components/ErrorNote'
 import Field from '../../components/Field'
 import PageHeader from '../../components/PageHeader'
+import EmailSettings from '../../components/admin/EmailSettings'
 import { setContactDetails, setPaymentDetails } from '../../lib/adminData'
 import { emailError, linkError, SOCIALS, type SocialKey } from '../../lib/contact'
 import { usePlatformContact, usePlatformPayment } from '../../lib/data'
@@ -52,7 +53,7 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
-      <PageHeader title="Settings" subtitle="Where gyms pay and contact FitTap" />
+      <PageHeader title="Settings" subtitle="Payments, contact details and your email notifications" />
       <form
         onSubmit={submit}
         noValidate
@@ -116,11 +117,12 @@ export default function AdminSettingsPage() {
         </Button>
       </form>
       <ContactForm />
+      <EmailSettings />
     </div>
   )
 }
 
-// How gyms reach FitTap. Owners and staff see these on "Contact FitTap".
+// How gyms reach FitTap. Owners and staff see these on Support > Contact.
 function ContactForm() {
   const saved = usePlatformContact()
   const online = useOnline()
@@ -159,7 +161,7 @@ function ContactForm() {
     >
       <h2 className="text-lg font-bold text-navy">Contact details for gyms</h2>
       <p className="text-sm text-ink-muted">
-        Owners and staff see these on their <strong>Contact FitTap</strong> page. All optional:
+        Owners and staff see these under <strong>Support › Contact</strong>. All optional:
         leave empty what you do not use.
       </p>
       <Field
@@ -197,7 +199,7 @@ function ContactForm() {
       <ErrorNote message={action.error} />
       {done && (
         <p role="status" className="text-sm font-medium text-success">
-          Saved. Gyms see the new contact details on their Contact FitTap page.
+          Saved. Gyms see the new contact details under Support › Contact.
         </p>
       )}
       <Button type="submit" loading={action.busy} disabled={!online}>

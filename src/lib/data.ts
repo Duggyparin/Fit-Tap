@@ -59,6 +59,7 @@ import { endDateFor, latestRunning, memberAccess, renewalStartFor } from './memb
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
 import { inRange, type Range } from './reports'
+import { sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
 import { isScannerOnline } from './scanners'
 import {
   isOpenStatus,
@@ -769,6 +770,7 @@ export async function createTicket(input: NewTicket): Promise<string> {
     ticketEvents: [...db.ticketEvents, ticketEvent(ticket, 'created')],
     gymAuditLog: gymLog('ticket_created', `#${ticket.ticket_number} ${ticket.title}`),
   })
+  sampleTicketEmail(ticket)
   return ticket.ticket_id
 }
 
@@ -801,6 +803,7 @@ export async function commentTicket(ticketId: string, body: string, photos: stri
     ),
     ticketEvents: [...db.ticketEvents, ...events],
   })
+  sampleTicketUpdateEmail(ticket, body.trim())
 }
 
 // "Solved, thanks": the owner closes their own ticket (staff cannot).
@@ -824,6 +827,7 @@ export async function ownerCloseTicket(ticketId: string) {
     ],
     gymAuditLog: gymLog('ticket_closed', `#${ticket.ticket_number} ${ticket.title}`),
   })
+  sampleTicketUpdateEmail(ticket, 'The owner closed the ticket ("Solved, thanks").', true)
 }
 
 // ---------- Scanner Wi-Fi (#34, #35, #36) ----------

@@ -73,6 +73,7 @@ export type AuditAction =
   | 'contact_details_changed'
   | 'ticket_status_changed'
   | 'spare_scanner_sent'
+  | 'notify_email_changed'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
@@ -290,6 +291,29 @@ export interface TicketEvent {
   attachment_paths: string[]
   attachment_urls?: string[]
   created_at: Timestamp
+}
+
+// Emails to the platform admin (#39): the queue and log. Admin only.
+export interface EmailLogRow {
+  email_id: number
+  kind: 'ticket_new' | 'ticket_owner_update' | 'chat_digest' | 'cap_notice' | 'test'
+  gym_id: Uuid | null
+  message_count: number
+  subject: string
+  body_text: string
+  link: string
+  send_after: Timestamp
+  status: 'pending' | 'sending' | 'sent' | 'failed' | 'skipped'
+  attempts: number
+  last_error: string | null
+  created_at: Timestamp
+  sent_at: Timestamp | null
+}
+
+// Where those emails go. Only the platform admin can read it.
+export interface NotifySetting {
+  notify_email: string // empty = no emails
+  notify_paused: boolean
 }
 
 // One of up to 3 Wi-Fi networks a gym's scanners try, in order (#35). The

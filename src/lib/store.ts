@@ -11,8 +11,10 @@ import type {
   AccessRequest,
   AppNotification,
   CardBatchEvent,
+  EmailLogRow,
   GymAuditEntry,
   GymWifiNetwork,
+  NotifySetting,
   PlatformSettings,
   RenewalReminder,
   SupportTicket,
@@ -124,6 +126,9 @@ const sampleDb = {
   // Support tickets and their timelines (#38).
   tickets: mock.tickets as SupportTicket[],
   ticketEvents: mock.ticketEvents as TicketEvent[],
+  // Emails to the platform admin (#39): settings and the newest log rows.
+  notifySetting: { notify_email: 'admin@fittap.example', notify_paused: false } as NotifySetting,
+  emailLog: [] as EmailLogRow[],
   // Where gyms pay and contact FitTap (sample values).
   platformSettings: {
     gcash_name: 'FitTap Sample',
@@ -183,6 +188,8 @@ export const EMPTY_DB: Db = {
   wifiNetworks: [],
   tickets: [],
   ticketEvents: [],
+  notifySetting: { notify_email: '', notify_paused: false },
+  emailLog: [],
   platformSettings: NO_PLATFORM_SETTINGS,
 }
 

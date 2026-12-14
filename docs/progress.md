@@ -33,7 +33,7 @@ committing after each: #38 → #39 → #37. Nothing applied to the live project;
 the go-live steps are listed in schema-todo.md under "Planned: support".
 
 - [x] #38 tickets: website (Support page replacing Contact FitTap, New ticket with severity suggestion/targets and compressed photos, scanner "Report a problem" with snapshot, ticket page; admin /admin/tickets list + page), migration `20261214020000_support_tickets.sql` (tables, RLS, bucket, functions, automatic offline tickets 6 AM-10 PM, back-online event, 7-day auto-close, retention, orphan sweep), privacy notice draft2, backup script copies the new buckets. Rules check 72 of 72 on a local copy; browser test 25 of 25 on sample data.
-- [ ] #39 email to the admin (Resend).
+- [x] #39 email to the admin (Resend): migration `20261214030000_support_email.sql` (email_outbox queue + log, triggers, 10-minute chat digest, retries, 90/day cap, cron `fittap-send-email`), `send-email` Edge Function (tested against a fake Resend server), Admin > Settings "Your email notifications" (address, pause, test email, log; preview on sample data). The address is in `notify_setting`, readable by the admin only.
 - [ ] #37 support chat.
 
 ## Scanner Wi-Fi setup (#34, #35, #36), built without hardware (started 2026-12-14)

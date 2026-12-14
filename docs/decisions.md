@@ -139,6 +139,14 @@ One line per decision, grouped by part.
 - Paying a card order needs GCash or Maya (no cash), the reference number AND a picture of the receipt; the website and the database both refuse it otherwise. Receipts go to the private `payment-proofs` bucket (gym folder; owner uploads, own gym and admin read) and show on the order for the admin to check before "Confirm payment".
 - Revoked scanners, and scanners taken back for repair or stock, are hidden from the gym; the admin still sees them.
 
+## Support: tickets, email, chat (2026-12-14)
+- Plan and decisions: roadmap.md "Support chat, repair tickets, email" (#37, #38, #39).
+- Support is a page (`/support`), not a pop-up: full-screen on a phone, and bell notifications and links can open a ticket directly.
+- Suspended gyms can still use Support (they may need it for billing).
+- The admin's notification address is in its own table `notify_setting` (admin reads only), not in `platform_setting` as first decided: every signed-in user can read `platform_setting`, so the admin's private email would have been visible to them. The field is in Admin > Settings as decided.
+- Emails are queued only by the database and only for what gyms do (new ticket, reply, closing, chat) or a test; admin and automatic events on a ticket never email, so emails cannot loop.
+- `send-email` has no shared secret, like `storage-cleanup`: a call can only send what is already queued, to the admin's own address.
+
 ## Scanner Wi-Fi setup (2026-12-14)
 - Plan, decisions and status: roadmap.md "Scanner Wi-Fi setup" (#34, #35, #36).
 - Wi-Fi passwords live in Supabase Vault (`gym_wifi_secret` maps networks to secrets, no grants); the website reads names only. Backups (`data.sql`) do not include Vault: after restoring into a new project, re-enter the passwords.
