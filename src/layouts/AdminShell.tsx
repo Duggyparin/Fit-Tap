@@ -9,7 +9,7 @@ import BottomNav from '../components/nav/BottomNav'
 import Sidebar from '../components/nav/Sidebar'
 import OfflineBanner from '../components/OfflineBanner'
 import PageLoading from '../components/PageLoading'
-import { stopViewAs } from '../lib/adminData'
+import { stopViewAs, useSupportCounts } from '../lib/adminData'
 import { useCurrentUser } from '../lib/data'
 import { LIVE } from '../lib/supabase'
 
@@ -18,6 +18,7 @@ import { LIVE } from '../lib/supabase'
 export default function AdminShell() {
   const { pathname } = useLocation()
   const user = useCurrentUser().data
+  const { urgentTickets, unreadChats } = useSupportCounts()
   // Coming back to the admin area always ends "View as gym". Only on arrival:
   // starting a view happens while this layout is still on screen.
   useEffect(() => {
@@ -35,6 +36,7 @@ export default function AdminShell() {
         icon={ShieldCheck}
         items={ADMIN_SIDEBAR_ITEMS}
         home="/admin"
+        badges={{ '/admin/tickets': urgentTickets, '/admin/support': unreadChats }}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-10">
@@ -57,7 +59,7 @@ export default function AdminShell() {
           </Suspense>
         </main>
       </div>
-      <BottomNav items={ADMIN_TAB_ITEMS} active={adminActiveTab(pathname)} />
+      <BottomNav items={ADMIN_TAB_ITEMS} active={adminActiveTab(pathname)} badges={{ '/admin/more': urgentTickets + unreadChats }} />
     </div>
   )
 }

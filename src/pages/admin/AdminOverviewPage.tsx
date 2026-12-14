@@ -4,6 +4,8 @@ import {
   CircleCheck,
   Clock,
   CreditCard,
+  LifeBuoy,
+  MessageSquare,
   Store,
   UserCheck,
   WifiOff,
@@ -15,7 +17,7 @@ import KpiCard from '../../components/KpiCard'
 import PageHeader from '../../components/PageHeader'
 import Panel from '../../components/Panel'
 import StatusBadge from '../../components/StatusBadge'
-import { useOverview, type Alert } from '../../lib/adminData'
+import { useOverview, useSupportCounts, type Alert } from '../../lib/adminData'
 import { formatDate, todayInManila } from '../../lib/format'
 import { GYM_STATUS } from '../../lib/status'
 
@@ -28,6 +30,21 @@ const ALERT_ICON: Record<Alert['kind'], typeof Bell> = {
 
 export default function AdminOverviewPage() {
   const overview = useOverview().data
+  const support = useSupportCounts()
+  const supportLines = [
+    {
+      count: support.urgentTickets,
+      to: '/admin/tickets',
+      icon: LifeBuoy,
+      text: support.urgentTickets === 1 ? '1 urgent ticket is open' : `${support.urgentTickets} urgent tickets are open`,
+    },
+    {
+      count: support.unreadChats,
+      to: '/admin/support',
+      icon: MessageSquare,
+      text: support.unreadChats === 1 ? '1 gym sent you a message' : `${support.unreadChats} gyms sent you messages`,
+    },
+  ].filter((line) => line.count > 0)
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 lg:gap-6">
@@ -47,6 +64,18 @@ export default function AdminOverviewPage() {
           <Icon icon={ChevronRight} size={18} className="shrink-0 text-ink-muted" />
         </Link>
       )}
+
+      {supportLines.map((line) => (
+        <Link
+          key={line.to}
+          to={line.to}
+          className="flex min-h-14 items-center gap-3 rounded-xl border border-warning bg-card px-4 py-3 font-semibold hover:bg-page"
+        >
+          <Icon icon={line.icon} className="shrink-0 text-warning" />
+          <span className="flex-1">{line.text}</span>
+          <Icon icon={ChevronRight} size={18} className="shrink-0 text-ink-muted" />
+        </Link>
+      ))}
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-4">
         <KpiCard label="Active members (all gyms)" value={overview.activeMembers} />

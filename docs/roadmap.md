@@ -63,7 +63,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 
 | # | Improvement | Status |
 |---|---|---|
-| 37 | Support chat (owner ↔ platform admin) | Wave 1, decided 2026-12-14; build step 3 of 3 |
+| 37 | Support chat (owner ↔ platform admin) | Wave 1. Built 2026-12-14 (migration 20261214040000, Support > Chat, Admin > Support chat); not live yet |
 | 38 | Scanner repair tickets | Wave 1. Built 2026-12-14 (website + migration 20261214020000, 72/72 rules checks and 25/25 browser checks); not applied to the live project yet |
 | 39 | Email notifications to the platform admin | Wave 1. Built 2026-12-14 (migration 20261214030000, `send-email` function, Admin > Settings); not live yet |
 

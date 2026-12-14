@@ -750,6 +750,177 @@ exception when others then
 end $$;
 reset role;
 
+-- ---------- Support chat (#37, migration 20261214040000) ----------
+reset role;
+delete from public.email_outbox where gym_id::text like 'a0000000-0000-4000-8000-%';
+set local role authenticated;
+
+-- Owner A and staff A share one conversation.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select public.send_support_message('Can the scanner use 2 networks?', array['a0000000-0000-4000-8000-000000000001/chat1.jpg']);
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.send_support_message('Staff here too', '{}');
+  insert into fittap_test.results
+  select 'Chat: staff can write, and share the conversation with the owner', count(*) = 2, count(*) || ' messages visible'
+  from public.support_message;
+exception when others then
+  insert into fittap_test.results values ('Chat: staff can write, and share the conversation with the owner', false, sqlerrm);
+end $$;
+
+do $$
+begin
+  perform public.send_support_message('x', array['a0000000-0000-4000-8000-000000000002/x.jpg']);
+  insert into fittap_test.results values ('Chat: photos must be in the gym''s own folder', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Chat: photos must be in the gym''s own folder', sqlerrm = 'bad_path', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_send_support_message('a0000000-0000-4000-8000-000000000001', 'Pretending to be FitTap', '{}');
+  insert into fittap_test.results values ('Chat: a gym cannot write as FitTap', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Chat: a gym cannot write as FitTap', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+do $$
+begin
+  insert into public.support_message (gym_id, sender_role, body) values ('a0000000-0000-4000-8000-000000000001', 'admin', 'x');
+  insert into fittap_test.results values ('Chat: the browser cannot write messages directly', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Chat: the browser cannot write messages directly', sqlstate = '42501', sqlerrm);
+end $$;
+
+-- Owner B sees nothing of gym A.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Chat: owner B cannot see gym A''s conversation or messages',
+       (select count(*) from public.support_conversation) = 0 and (select count(*) from public.support_message) = 0, null;
+
+-- Suspended gym C can still write.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+do $$
+begin
+  perform public.send_support_message('Why am I suspended?', '{}');
+  insert into fittap_test.results values ('Chat: a suspended gym can still write', true, null);
+exception when others then
+  insert into fittap_test.results values ('Chat: a suspended gym can still write', false, sqlerrm);
+end $$;
+
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Chat: a burst rings the admin''s bell once', count(*) = 1, count(*) || ' notifications'
+from public.notification
+where user_id = 'b0000000-0000-4000-8000-000000000005' and kind = 'support_chat' and title like '%Test Gym A%';
+insert into fittap_test.results (name, passed, detail)
+select 'Chat: a burst is one waiting email', count(*) = 1 and bool_and(message_count = 2), count(*) || ' emails'
+from public.email_outbox where kind = 'chat_digest' and gym_id = 'a0000000-0000-4000-8000-000000000001';
+
+-- The admin reads it: the waiting email is skipped. A reply never queues one.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_mark_support_read('a0000000-0000-4000-8000-000000000001');
+reset role;
+select public.skip_read_chat_digests();
+insert into fittap_test.results (name, passed, detail)
+select 'Chat: messages the admin already read are not emailed',
+       bool_and(status = case when gym_id = 'a0000000-0000-4000-8000-000000000001' then 'skipped' else 'pending' end),
+       string_agg(status, ', ')
+from public.email_outbox where kind = 'chat_digest' and gym_id::text like 'a0000000-0000-4000-8000-%';
+
+insert into fittap_test.vars select 'emails_before', count(*)::text from public.email_outbox;
+set local role authenticated;
+select public.admin_send_support_message('a0000000-0000-4000-8000-000000000001', 'Yes, up to 3', '{}');
+select public.admin_send_support_message('a0000000-0000-4000-8000-000000000001', 'In Settings', '{}');
+reset role;
+do $$
+declare
+  v_id bigint;
+begin
+  select email_id into v_id from public.email_outbox where subject = 'Waited long';
+  perform public.finish_email(v_id, false, null, 'bad address', false);   -- fails for good: a bell, no email
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Email: emails cannot loop (admin messages and failed emails never queue another)',
+       count(*) = (select v::int from fittap_test.vars where k = 'emails_before'), count(*) || ' in the queue'
+from public.email_outbox;
+insert into fittap_test.results (name, passed, detail)
+select 'Email: a send that fails for good rings the admin''s bell', count(*) = 1, count(*) || ' notifications'
+from public.notification where user_id = 'b0000000-0000-4000-8000-000000000005' and kind = 'email_failed';
+insert into fittap_test.results (name, passed, detail)
+select 'Chat: FitTap''s reply rings the owner''s and the staff''s bell once', count(*) = 2 and count(distinct user_id) = 2,
+       count(*) || ' notifications'
+from public.notification where kind = 'support_chat' and title = 'New message from FitTap'
+  and user_id in ('b0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002');
+
+-- At most 30 messages an hour per gym (2 so far).
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  i integer;
+  v_sent integer := 2;
+begin
+  for i in 1..29 loop
+    begin
+      perform public.send_support_message('Message ' || i, '{}');
+      v_sent := v_sent + 1;
+    exception when others then
+      insert into fittap_test.results values ('Chat: message 31 within the hour is refused',
+        sqlerrm = 'too_many_messages' and v_sent = 30, sqlerrm || ' after ' || v_sent);
+      return;
+    end;
+  end loop;
+  insert into fittap_test.results values ('Chat: message 31 within the hour is refused', false, 'accepted');
+end $$;
+
+-- Retention: photos 1 year, messages 2 years.
+reset role;
+update public.support_message set created_at = now() - interval '13 months'
+where attachment_paths = array['a0000000-0000-4000-8000-000000000001/chat1.jpg'];
+select public.support_retention();
+insert into fittap_test.results (name, passed, detail)
+select 'Chat: photos are queued for deletion after 1 year, the text stays',
+       count(*) = 1 and bool_and(cardinality(attachment_paths) = 0)
+         and exists (select 1 from public.storage_cleanup where path = 'a0000000-0000-4000-8000-000000000001/chat1.jpg'),
+       count(*) || ' messages'
+from public.support_message where body = 'Can the scanner use 2 networks?';
+update public.support_message set created_at = now() - interval '25 months' where body = 'Can the scanner use 2 networks?';
+select public.support_retention();
+insert into fittap_test.results (name, passed, detail)
+select 'Chat: messages are deleted after 2 years', count(*) = 0, count(*) || ' left'
+from public.support_message where body = 'Can the scanner use 2 networks?';
+
+-- ---------- The timers' shared secret (migration 20261214050000) ----------
+do $$
+declare
+  v_secret text := public.cron_secret();
+begin
+  insert into fittap_test.results values
+    ('Timers: the secret is random, 64 characters, and stays the same',
+     length(v_secret) = 64 and v_secret = public.cron_secret(), null),
+    ('Timers: only the right secret is accepted',
+     public.check_cron_secret(v_secret) and not public.check_cron_secret('wrong')
+       and not public.check_cron_secret('') and not public.check_cron_secret(null), null);
+end $$;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+begin
+  perform public.cron_secret();
+  insert into fittap_test.results values ('Timers: nobody can read the secret from the website, not even the admin', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Timers: nobody can read the secret from the website, not even the admin', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.check_cron_secret('guess');
+  insert into fittap_test.results values ('Timers: the website cannot try out secrets', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Timers: the website cannot try out secrets', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

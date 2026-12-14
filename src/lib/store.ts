@@ -20,6 +20,8 @@ import type {
   SupportTicket,
   TicketEvent,
   StaffInvite,
+  SupportConversation,
+  SupportMessage,
 } from '../types'
 import { mockId } from '../mock/helpers'
 import { anonymizeMembers } from './anonymize'
@@ -126,6 +128,9 @@ const sampleDb = {
   // Support tickets and their timelines (#38).
   tickets: mock.tickets as SupportTicket[],
   ticketEvents: mock.ticketEvents as TicketEvent[],
+  // The support chat (#37).
+  conversations: mock.conversations as SupportConversation[],
+  supportMessages: mock.supportMessages as SupportMessage[],
   // Emails to the platform admin (#39): settings and the newest log rows.
   notifySetting: { notify_email: 'admin@fittap.example', notify_paused: false } as NotifySetting,
   emailLog: [] as EmailLogRow[],
@@ -188,6 +193,8 @@ export const EMPTY_DB: Db = {
   wifiNetworks: [],
   tickets: [],
   ticketEvents: [],
+  conversations: [],
+  supportMessages: [],
   notifySetting: { notify_email: '', notify_paused: false },
   emailLog: [],
   platformSettings: NO_PLATFORM_SETTINGS,

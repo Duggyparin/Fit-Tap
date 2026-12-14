@@ -87,6 +87,24 @@ Audit log; on a phone: More > Settings):
 Until steps 1 and 2 are done the files are only listed, not deleted; nothing
 else breaks.
 
+- `20261214000000_scanner_wifi.sql` and `20261214010000_scanner_wifi_grants.sql`:
+  scanner Wi-Fi networks (#34-#36), and the grant that lets the website read
+  the new scanner columns.
+- `20261214020000_support_tickets.sql`: support tickets (#38), the
+  `support-attachments` storage folder, automatic scanner-offline tickets
+  (`fittap-support-tickets`, every 10 minutes) and the 1-year/2-year clean-up
+  (`fittap-support-retention`, daily).
+- `20261214030000_support_email.sql`: emails to you (#39), sent every minute
+  when something is waiting (`fittap-send-email`). Set up step 10 as well.
+- `20261214040000_support_chat.sql`: support chat (#37).
+- `20261214050000_cron_secret.sql`: a random secret, made by the database and
+  kept in Vault, that the timers send to `send-email` and `storage-cleanup`.
+  Push it BEFORE deploying those two functions (they answer 401 without it).
+  You do not set or copy anything.
+
+To see the timers, run in the SQL Editor:
+`select jobname, schedule from cron.job;`
+
 ## 3. Deploy the invite function
 
 ```
@@ -275,6 +293,34 @@ Scanners > Register scanner**, put it in `secrets.h`, upload with Arduino
 IDE. The website should then show the scanner **Online** with firmware
 1.4.0. Scanner-offline alerts (bell) only start for scanners on 1.4.0 or
 newer.
+
+## 10. Support emails to yourself (#39)
+
+FitTap emails you about new tickets, gym replies and chat messages through
+Resend (free: 100 emails a day; FitTap stops at 90). Without your own domain
+Resend only sends to **the address you signed up with**, so use that same
+address in step 4.
+
+1. Deploy the sender:
+   ```
+   npx supabase functions deploy send-email --no-verify-jwt
+   ```
+   `--no-verify-jwt` is needed because the database timer calls it without a
+   login. Instead, every call must carry the timer's secret from Vault;
+   any other call is refused (401) and sends nothing.
+2. Sign up at **resend.com** with the email address that should receive the
+   notifications. Then **API Keys > Create API Key**: name `FitTap`,
+   permission **Sending access**. Copy the key (it is shown once).
+3. Give it to Supabase, in PowerShell. Never paste the key in a chat or a file
+   of the project:
+   ```
+   npx supabase secrets set RESEND_API_KEY=<your-key>
+   ```
+4. On the website: **Admin > Settings > Your email notifications**. Enter the
+   same address as in step 2, **Save**, then **Send test email**. It arrives
+   within about a minute (look in Spam the first time).
+5. If it does not arrive, the log on that same screen shows why. "Failed" with
+   a 403 usually means the address is not the one you signed up with.
 
 ## Switching back to sample data
 

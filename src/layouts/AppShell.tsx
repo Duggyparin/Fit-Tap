@@ -1,6 +1,6 @@
 import { Ban, Nfc } from 'lucide-react'
 import { Suspense, useEffect } from 'react'
-import { Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import DevRoleSwitch from '../components/DevRoleSwitch'
 import ContactLink from '../components/ContactLink'
 import BottomNav from '../components/nav/BottomNav'
@@ -12,7 +12,7 @@ import PageLoading from '../components/PageLoading'
 import Icon from '../components/Icon'
 import NotificationBell from '../components/NotificationBell'
 import ViewAsBanner from '../components/ViewAsBanner'
-import { useGym, useIsOwner, useViewingGym } from '../lib/data'
+import { useGym, useIsOwner, useSupportChat, useTickets, useViewingGym } from '../lib/data'
 import { LIVE } from '../lib/supabase'
 
 // The frame around every signed-in page. Below lg: page + bottom tabs.
@@ -23,10 +23,14 @@ export default function AppShell() {
   const gym = useGym().data
   const viewing = useViewingGym()
   const isOwner = useIsOwner()
+  const unreadMessages = useSupportChat().unread
+  const supportWaiting = unreadMessages + useTickets().filter((t) => t.status === 'waiting_owner').length
   // A suspended gym can still look at everything but change nothing (the
   // database refuses its saves too); its scanners keep working.
   const suspended = !viewing && gym.status === 'suspended'
-  const readOnly = viewing !== null || suspended
+  // Support stays usable while suspended (the gym may need to ask about it).
+  const inSupport = pathname === '/support' || pathname.startsWith('/support/')
+  const readOnly = viewing !== null || (suspended && !inSupport)
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
@@ -60,8 +64,14 @@ export default function AppShell() {
               className="flex items-center gap-2 border-b border-danger bg-card px-4 py-2 text-sm font-semibold lg:px-8"
             >
               <Icon icon={Ban} size={18} className="shrink-0 text-danger" />
-              This gym is suspended: you can view everything, but changes cannot be saved. The
-              scanners still work. Please contact FitTap support.
+              <span>
+                This gym is suspended: you can view everything, but changes cannot be saved. The
+                scanners still work. Questions?{' '}
+                <Link to="/support" className="text-primary underline">
+                  Write to FitTap in Support
+                </Link>
+                .
+              </span>
             </p>
           )}
           <OfflineBanner />
@@ -81,7 +91,7 @@ export default function AppShell() {
           </Suspense>
         </main>
       </div>
-      <BottomNav items={TAB_ITEMS} active={gymActiveTab(pathname)} />
+      <BottomNav items={TAB_ITEMS} active={gymActiveTab(pathname)} badges={{ '/more': supportWaiting }} />
     </div>
   )
 }

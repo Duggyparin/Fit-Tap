@@ -25,6 +25,7 @@ import {
   adminSetTicketStatus,
   useAdminTicket,
 } from '../../lib/adminData'
+import { useSupportRefresh } from '../../lib/data'
 import { ADMIN_STATUS_LABEL, CATEGORY_LABEL, SEVERITIES, SEVERITY_INFO, TICKET_STATUSES, targetAt, when } from '../../lib/support'
 import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
@@ -34,6 +35,7 @@ import type { TicketSeverity, TicketStatus } from '../../types'
 // "Spare scanner sent".
 export default function AdminTicketPage() {
   const { id } = useParams()
+  useSupportRefresh()
   const data = useAdminTicket(id)
   const online = useOnline()
   const change = useAction()

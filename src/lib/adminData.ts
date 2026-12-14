@@ -19,6 +19,7 @@ import type {
   PlatformContact,
   PlatformPaymentDetails,
   Scanner,
+  SupportConversation,
   SupportTicket,
   TicketEvent,
   TicketSeverity,
@@ -26,7 +27,7 @@ import type {
 } from '../types'
 import { emailError, linkError, normalizeLink, SOCIALS } from './contact'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts, type NewCard } from './batches'
-import { setDefaultScanner, type Query } from './data'
+import { addSampleMessage, chatView, markChatReadHere, setDefaultScanner, type Query } from './data'
 import { formatAgo, formatDate, formatPeso, todayInManila } from './format'
 import { friendly, FriendlyError, messageFor } from './errors'
 import { buildMemberRecord, canEnter } from './members'
@@ -46,7 +47,7 @@ import {
   subscriptionState,
   type SubscriptionState,
 } from './platform'
-import { call, callInviteFunction, loadAll, save, uploadPicture } from './live'
+import { call, callInviteFunction, loadAll, loadSupport, save, uploadPicture } from './live'
 import { sampleTestEmail } from './sampleEmail'
 import { isOpenStatus, MAX_PHOTOS, MAX_TEXT, SEVERITY_ORDER, targetAt } from './support'
 import { dayOf } from './reports'
@@ -485,6 +486,70 @@ export async function setPaymentDetails(details: PlatformPaymentDetails) {
       [gcash && `GCash ${gcash}`, maya && `Maya ${maya}`].filter(Boolean).join(', '),
     ),
   )
+}
+
+// ---------- Support chat (#37) ----------
+
+export interface ConversationRow extends SupportConversation {
+  gymName: string
+  unread: number
+}
+
+// All gyms' conversations: unread first, then the newest.
+export function useConversations(): ConversationRow[] {
+  const data = useAll()
+  return useMemo(
+    () =>
+      data.conversations
+        .map((c) => ({
+          ...c,
+          gymName: data.gyms.find((g) => g.gym_id === c.gym_id)?.gym_name ?? 'Unknown gym',
+          unread: chatView(data, c.gym_id, 'admin').unread,
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.unread > 0) - Number(a.unread > 0) || b.last_message_at.localeCompare(a.last_message_at),
+        ),
+    [data],
+  )
+}
+
+export function useAdminChat(gymId: string | undefined) {
+  const data = useAll()
+  return useMemo(() => {
+    const gym = data.gyms.find((g) => g.gym_id === gymId)
+    return gym ? { gym, chat: chatView(data, gym.gym_id, 'admin') } : null
+  }, [data, gymId])
+}
+
+export async function adminSendSupportMessage(gymId: string, body: string, photos: string[]) {
+  if (!body.trim() && photos.length === 0) throw friendly('bad_text')
+  if (body.trim().length > MAX_TEXT) throw friendly('bad_text')
+  if (photos.length > MAX_PHOTOS) throw friendly('too_many_photos')
+  if (LIVE) {
+    const paths = await Promise.all(photos.map((p) => uploadPicture('support-attachments', gymId, p)))
+    await call('admin_send_support_message', { p_gym_id: gymId, p_body: body.trim(), p_attachment_paths: paths })
+    await loadSupport()
+    return
+  }
+  addSampleMessage(gymId, 'admin', body, photos)
+}
+
+export async function adminMarkSupportRead(gymId: string) {
+  markChatReadHere(gymId, 'admin')
+  if (LIVE) await call('admin_mark_support_read', { p_gym_id: gymId })
+}
+
+// What waits for the admin, for the menu badges and the Overview.
+export function useSupportCounts() {
+  const tickets = useAdminTickets()
+  const conversations = useConversations()
+  const open = tickets.filter((t) => isOpenStatus(t.status))
+  return {
+    openTickets: open.length,
+    urgentTickets: open.filter((t) => t.severity === 'critical' || t.severity === 'high').length,
+    unreadChats: conversations.filter((c) => c.unread > 0).length,
+  }
 }
 
 // ---------- Emails to the admin (#39) ----------

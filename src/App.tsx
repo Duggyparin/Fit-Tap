@@ -30,6 +30,8 @@ const CheckinsPage = lazy(() => import('./pages/CheckinsPage'))
 const SupportPage = lazy(() => import('./pages/SupportPage'))
 const NewTicketPage = lazy(() => import('./pages/NewTicketPage'))
 const TicketPage = lazy(() => import('./pages/TicketPage'))
+const AdminSupportPage = lazy(() => import('./pages/admin/AdminSupportPage'))
+const AdminChatPage = lazy(() => import('./pages/admin/AdminChatPage'))
 const AdminTicketsPage = lazy(() => import('./pages/admin/AdminTicketsPage'))
 const AdminTicketPage = lazy(() => import('./pages/admin/AdminTicketPage'))
 const LinkCardPage = lazy(() => import('./pages/LinkCardPage'))
@@ -71,6 +73,8 @@ export default function App() {
                 <Route path="scanners" element={<AdminScannersPage />} />
                 <Route path="card-orders" element={<AdminCardOrdersPage />} />
                 <Route path="audit" element={<AdminAuditPage />} />
+                <Route path="support" element={<AdminSupportPage />} />
+                <Route path="support/:gymId" element={<AdminChatPage />} />
                 <Route path="tickets" element={<AdminTicketsPage />} />
                 <Route path="tickets/:id" element={<AdminTicketPage />} />
                 <Route path="settings" element={<AdminSettingsPage />} />

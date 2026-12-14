@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, NavLink } from 'react-router'
 import Icon from '../Icon'
+import NavBadge from './NavBadge'
 import { LOG_OUT_ITEM, type NavItem } from './navItems'
 
 // Desktop only (lg and up). Used by the gym and the admin layouts.
@@ -12,6 +13,7 @@ export default function Sidebar({
   items,
   home,
   extra,
+  badges = {},
 }: {
   title: string
   subtitle: string
@@ -19,6 +21,7 @@ export default function Sidebar({
   items: NavItem[]
   home: string // only highlighted on exactly this address
   extra?: ReactNode // shown above "Log out"
+  badges?: Record<string, number> // item address -> how many wait
 }) {
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto bg-navy px-3 py-5 text-card lg:flex">
@@ -50,7 +53,8 @@ export default function Sidebar({
                 }
               >
                 <Icon icon={item.icon} />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                <NavBadge count={badges[item.to] ?? 0} label="waiting" />
               </NavLink>
             </li>
           ))}

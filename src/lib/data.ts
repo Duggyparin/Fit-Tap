@@ -31,6 +31,8 @@ import type {
   Scanner,
   ScannerSnapshot,
   StaffInvite,
+  SupportConversation,
+  SupportMessage,
   SupportTicket,
   TicketCategory,
   TicketEvent,
@@ -48,6 +50,7 @@ import {
   call,
   loadAll,
   loadLinkRequest,
+  loadSupport,
   mergeLinkRequest,
   photoPathOf,
   qrPathOf,
@@ -59,11 +62,12 @@ import { endDateFor, latestRunning, memberAccess, renewalStartFor } from './memb
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
 import { inRange, type Range } from './reports'
-import { sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
+import { sampleChatEmail, sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
 import { isScannerOnline } from './scanners'
 import {
   isOpenStatus,
   MAX_COMMENTS_PER_HOUR,
+  MAX_MESSAGES_PER_HOUR,
   MAX_PHOTOS,
   MAX_TEXT,
   MAX_TICKETS_PER_HOUR,
@@ -129,6 +133,8 @@ function scoped(all: Db) {
     wifiNetworks: mine(all.wifiNetworks),
     tickets: mine(all.tickets),
     ticketEvents: mine(all.ticketEvents),
+    conversations: mine(all.conversations),
+    supportMessages: mine(all.supportMessages),
   }
 }
 
@@ -619,7 +625,8 @@ export interface TicketEventView extends TicketEvent {
 }
 
 function userName(all: Db, id: string | null, role?: string): string {
-  if (!id) return role === 'admin' ? 'FitTap' : 'FitTap (automatic)'
+  if (role === 'admin') return 'FitTap' // a gym cannot read the admin's account row
+  if (!id) return 'FitTap (automatic)'
   const user = all.appUsers.find((u) => u.user_id === id)
   if (user?.role === 'platform_admin') return 'FitTap'
   return user?.display_name ?? 'Someone'
@@ -828,6 +835,121 @@ export async function ownerCloseTicket(ticketId: string) {
     gymAuditLog: gymLog('ticket_closed', `#${ticket.ticket_number} ${ticket.title}`),
   })
   sampleTicketUpdateEmail(ticket, 'The owner closed the ticket ("Solved, thanks").', true)
+}
+
+// ---------- Support chat (#37) ----------
+
+// Refreshes tickets and chat every 10 s while a support screen is open.
+export function useSupportRefresh() {
+  useEffect(() => {
+    if (!LIVE) return
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      loadSupport().catch((e) => console.warn('FitTap: support refresh failed', e))
+    }
+    refresh()
+    const timer = window.setInterval(refresh, 10_000)
+    return () => window.clearInterval(timer)
+  }, [])
+}
+
+export interface ChatMessageView extends SupportMessage {
+  senderName: string
+}
+
+export interface ChatView {
+  messages: ChatMessageView[] // oldest first
+  unread: number
+  seenUntil: string | null // how far the other side has read
+}
+
+// One gym's chat as one side sees it (also used by the admin screens).
+export function chatView(all: Db, gymId: string, side: 'gym' | 'admin'): ChatView {
+  const conversation = all.conversations.find((c) => c.gym_id === gymId)
+  const read = (side === 'gym' ? conversation?.gym_read_at : conversation?.admin_read_at) ?? ''
+  const messages = all.supportMessages
+    .filter((m) => m.gym_id === gymId)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((m) => ({
+      ...m,
+      senderName: m.sender_role === 'admin' ? 'FitTap' : m.sender_id ? userName(all, m.sender_id) : 'Gym',
+    }))
+  return {
+    messages,
+    unread: messages.filter((m) => m.sender_role !== side && m.created_at > read).length,
+    seenUntil: (side === 'gym' ? conversation?.admin_read_at : conversation?.gym_read_at) ?? null,
+  }
+}
+
+export function useSupportChat(): ChatView {
+  const all = useAll()
+  return useMemo(() => chatView(all, activeGymId(all), 'gym'), [all])
+}
+
+// SAMPLE MODE: adds a message and keeps the conversation row in step.
+export function addSampleMessage(gymId: string, role: 'gym' | 'admin', body: string, photos: string[]) {
+  const now = new Date().toISOString()
+  const message: SupportMessage = {
+    message_id: newId(),
+    gym_id: gymId,
+    sender_id: currentUserId(),
+    sender_role: role,
+    body: body.trim(),
+    attachment_paths: photos.map(() => 'sample'),
+    attachment_urls: photos,
+    created_at: now,
+  }
+  const old = db.conversations.find((c) => c.gym_id === gymId)
+  const conversation: SupportConversation = {
+    gym_id: gymId,
+    gym_read_at: role === 'gym' ? now : (old?.gym_read_at ?? null),
+    admin_read_at: role === 'admin' ? now : (old?.admin_read_at ?? null),
+    last_message_at: now,
+    last_message_preview: body.trim().slice(0, 120) || '(photo)',
+  }
+  update({
+    supportMessages: [...db.supportMessages, message],
+    conversations: [...db.conversations.filter((c) => c.gym_id !== gymId), conversation],
+  })
+}
+
+// Marks one side's messages as read in the store (and nothing else).
+export function markChatReadHere(gymId: string, side: 'gym' | 'admin') {
+  const now = new Date().toISOString()
+  update({
+    conversations: db.conversations.map((c) =>
+      c.gym_id === gymId ? { ...c, [side === 'gym' ? 'gym_read_at' : 'admin_read_at']: now } : c,
+    ),
+  })
+}
+
+// Owner or staff write to FitTap.
+export async function sendSupportMessage(body: string, photos: string[]) {
+  if (!body.trim() && photos.length === 0) throw friendly('bad_text')
+  checkTicketText(null, body, photos)
+  if (LIVE) {
+    const paths = await uploadPhotos(photos)
+    await call('send_support_message', { p_body: body.trim(), p_attachment_paths: paths })
+    await loadSupport()
+    return
+  }
+  const gymId = activeGymId(db)
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
+  const recent = db.supportMessages.filter(
+    (m) => m.gym_id === gymId && m.sender_role === 'gym' && m.created_at > hourAgo,
+  )
+  if (recent.length >= MAX_MESSAGES_PER_HOUR) throw friendly('too_many_messages')
+  addSampleMessage(gymId, 'gym', body, photos)
+  sampleChatEmail(gymId, body.trim() || '(photo: see the website)')
+}
+
+// Called while the chat is on screen. Not in "View as gym": looking at a
+// gym's screens must not mark its messages as read.
+export async function markSupportRead() {
+  const gymId = activeGymId(db)
+  if (db.viewGymId) return
+  markChatReadHere(gymId, 'gym')
+  if (LIVE) await call('mark_support_read')
 }
 
 // ---------- Scanner Wi-Fi (#34, #35, #36) ----------

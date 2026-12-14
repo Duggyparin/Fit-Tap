@@ -175,7 +175,7 @@ Website:
 
 Hardware tests (roadmap plan, part 7): heap during taps, 24-hour heap test, Android and iPhone hotspots off/on, both setup paths, tap speed unchanged.
 
-## Planned: support chat, repair tickets, email (#37, #38, #39): IN PROGRESS
+## Planned: support chat, repair tickets, email (#37, #38, #39): BUILT, go-live open
 
 Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email".
 
@@ -185,10 +185,17 @@ Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email
 - [x] Rules check: 19 ticket checks; 72 of 72 on a local copy.
 - [x] Privacy notice draft2 ("Support messages"); backup script copies `payment-proofs` and `support-attachments`.
 
-Still to build:
-- [ ] #39 email (below), then #37 chat: support_conversation, support_message (+ orphan sweep and retention for chat photos), /admin/support inbox, Chat tab, unread badges, 10 s polling.
-- [ ] Rules check for #39/#37: admin actions never queue emails; email rows never contain attachment paths or member data; gym A cannot read gym B's chat.
-- [ ] Edge Function `send-email` (Resend HTTPS API, secrets `RESEND_API_KEY` + shared header secret), pg_cron every minute via pg_net, retries 1/5/15/60 min then failed, 10-minute chat digest, skip when already read, 90/day cap.
+#39 email: built 2026-12-14:
+- [x] Migration `20261214030000_support_email.sql`: `email_outbox` (queue + log), `notify_setting` (admin only), 10-minute chat digest, skip when already read, retries 1/5/15/60 min then failed (bell), 90/day cap, cron `fittap-send-email` every minute via pg_net.
+- [x] Edge Function `send-email` (Resend; secret `RESEND_API_KEY`; header `x-cron-secret` from Vault, migration `20261214050000_cron_secret.sql`, also for `storage-cleanup`), Admin > Settings "Your email notifications".
+
+#37 chat: built 2026-12-14:
+- [x] Migration `20261214040000_support_chat.sql`: support_conversation, support_message, functions, limits, retention and orphan sweep for chat photos.
+- [x] Website: Chat tab, `/admin/support` inbox and conversation, unread badges, 10 s refresh.
+
+Go live (steps in go-live.md, 2 and 10):
+- [ ] `npx supabase db push --remote`, deploy `send-email` and `storage-cleanup`, rules check on the live project, `git push`.
+- [ ] By hand: Resend sign-up and key, notification address, test email, one Critical ticket end to end.
 
 ## Heartbeat cost
 

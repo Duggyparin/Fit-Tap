@@ -145,7 +145,8 @@ One line per decision, grouped by part.
 - Suspended gyms can still use Support (they may need it for billing).
 - The admin's notification address is in its own table `notify_setting` (admin reads only), not in `platform_setting` as first decided: every signed-in user can read `platform_setting`, so the admin's private email would have been visible to them. The field is in Admin > Settings as decided.
 - Emails are queued only by the database and only for what gyms do (new ticket, reply, closing, chat) or a test; admin and automatic events on a ticket never email, so emails cannot loop.
-- `send-email` has no shared secret, like `storage-cleanup`: a call can only send what is already queued, to the admin's own address.
+- Chat read state is per side (gym / FitTap), not per person, and the website asks for new messages every 10 seconds only while a support screen is open (no Realtime connections to pay for or keep alive).
+- `send-email` and `storage-cleanup` run without a login (the timer has none) but require a shared secret in the header `x-cron-secret`; without it they answer 401 and do nothing. The database makes the secret itself (Vault, `fittap_cron_secret`) and the functions ask the database whether it matches, so nobody ever has to copy it.
 
 ## Scanner Wi-Fi setup (2026-12-14)
 - Plan, decisions and status: roadmap.md "Scanner Wi-Fi setup" (#34, #35, #36).
@@ -160,7 +161,7 @@ One line per decision, grouped by part.
 
 ## Picture cleanup and loading screens on demand (2026-12-10)
 - Picture files are deleted by the server, never left behind: anonymizing a member (by hand or the daily job) lists the photo, and a daily sweep lists every picture nothing points to that is older than 1 day. The `storage-cleanup` Edge Function deletes the list through the Storage API (Supabase does not allow deleting storage files from SQL), called by pg_cron through pg_net with the project URL kept in Vault.
-- The cleanup function needs no secret: only the database can add to the list (the website cannot read or write it), so a call can only delete files already meant to be deleted.
+- The cleanup function can only delete files the database listed (the website cannot read or write the list). Since 2026-12-15 it also requires the timer's secret (see Support).
 - Each screen's code downloads when first opened; the login, gym frame and dashboard are in the first download, the admin area is separate. A page left open across a new deploy reloads once to get the new version.
 
 ## Scanner, reminders, checklist, phone notifications (2026-12-10)

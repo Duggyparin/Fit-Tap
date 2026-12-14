@@ -6,8 +6,9 @@
 // when something is due.
 //
 // Only the database can queue emails, and they always go to the admin's
-// own address (notify_setting.notify_email), so a call can only send
-// what was already meant to be sent. That is why it needs no secret.
+// own address (notify_setting.notify_email). Every call must carry the
+// shared secret from Vault in x-cron-secret (the timer adds it); any other
+// call gets 401 and nothing is sent.
 //
 // Secrets (npx supabase secrets set ...):
 //   RESEND_API_KEY  from resend.com > API Keys (never in the website or Git)
@@ -59,8 +60,18 @@ async function finish(id: number, ok: boolean, providerId: string | null, error:
   if (e) console.error("finish_email failed:", e.message);
 }
 
+// Only the database's timer knows the secret (made and kept in Vault).
+async function fromTimer(req: Request): Promise<boolean> {
+  const secret = req.headers.get("x-cron-secret");
+  if (!secret) return false;
+  const { data, error } = await db.rpc("check_cron_secret", { p_secret: secret });
+  if (error) console.error("check_cron_secret failed:", error.message);
+  return data === true;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+  if (!(await fromTimer(req))) return new Response("unauthorized", { status: 401 });
 
   const { data, error } = await db.rpc("claim_due_emails", { p_limit: 20 });
   if (error) {

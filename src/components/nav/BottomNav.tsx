@@ -6,9 +6,11 @@ import type { NavItem } from './navItems'
 export default function BottomNav({
   items,
   active,
+  badges = {},
 }: {
   items: NavItem[]
   active: string | undefined // the highlighted tab's address
+  badges?: Record<string, number> // item address -> how many wait (shown as a dot)
 }) {
   return (
     <nav
@@ -27,7 +29,15 @@ export default function BottomNav({
                   isActive ? 'font-semibold text-primary' : 'text-ink-muted'
                 }`}
               >
-                <Icon icon={item.icon} size={22} />
+                <span className="relative">
+                  <Icon icon={item.icon} size={22} />
+                  {(badges[item.to] ?? 0) > 0 && (
+                    <span
+                      aria-label={`${badges[item.to]} waiting`}
+                      className="absolute -top-0.5 -right-1.5 size-2.5 rounded-full bg-danger"
+                    />
+                  )}
+                </span>
                 {item.label}
               </Link>
             </li>

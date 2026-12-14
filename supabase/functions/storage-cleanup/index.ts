@@ -5,8 +5,9 @@
 // from the list. Called once a day by pg_cron (run_storage_cleanup()).
 //
 // Only the database can add files to the list (the website cannot read or
-// write it), so calling this function can only delete files that were
-// already meant to be deleted. That is why it needs no secret.
+// write it). Every call must carry the shared secret from Vault in
+// x-cron-secret (the timer adds it); any other call gets 401 and nothing
+// is deleted.
 //
 // Deploy: npx supabase functions deploy storage-cleanup --no-verify-jwt
 // =====================================================================
@@ -22,8 +23,18 @@ const db = createClient(
 const BATCH = 500;
 const MAX_ATTEMPTS = 5;
 
+// Only the database's timer knows the secret (made and kept in Vault).
+async function fromTimer(req: Request): Promise<boolean> {
+  const secret = req.headers.get("x-cron-secret");
+  if (!secret) return false;
+  const { data, error } = await db.rpc("check_cron_secret", { p_secret: secret });
+  if (error) console.error("check_cron_secret failed:", error.message);
+  return data === true;
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+  if (!(await fromTimer(req))) return new Response("unauthorized", { status: 401 });
 
   const { data: rows, error } = await db
     .from("storage_cleanup")

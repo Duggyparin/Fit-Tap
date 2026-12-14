@@ -5,25 +5,40 @@ import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import { SeverityBadge, TicketStatusBadge } from '../components/support/TicketParts'
-import { useTickets } from '../lib/data'
+import ChatPanel from '../components/support/ChatPanel'
+import NavBadge from '../components/nav/NavBadge'
+import {
+  markSupportRead,
+  sendSupportMessage,
+  useSupportChat,
+  useSupportRefresh,
+  useTickets,
+  useViewingGym,
+} from '../lib/data'
 import { CATEGORY_LABEL, isOpenStatus, when } from '../lib/support'
 import { ContactDetails } from './ContactPage'
 
-type Tab = 'tickets' | 'contact'
+type Tab = 'tickets' | 'chat' | 'contact'
 
 // Support (replaces "Contact FitTap", decided 2026-12-14): the gym's tickets
-// (#38) and FitTap's contact details. Owners and staff.
+// (#38), the chat with FitTap (#37) and FitTap's contact details. Owners and
+// staff.
 export default function SupportPage() {
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'contact' ? 'contact' : 'tickets'
+  const wanted = params.get('tab')
+  const tab: Tab = wanted === 'contact' || wanted === 'chat' ? wanted : 'tickets'
+  useSupportRefresh()
+  const chat = useSupportChat()
+  const viewing = useViewingGym() !== null
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <PageHeader title="Support" subtitle="Report a problem or reach FitTap" />
-      <div role="tablist" aria-label="Support" className="grid grid-cols-2 gap-2">
+      <div role="tablist" aria-label="Support" className="grid grid-cols-3 gap-2">
         {(
           [
             ['tickets', 'Tickets'],
+            ['chat', 'Chat'],
             ['contact', 'Contact'],
           ] as const
         ).map(([value, label]) => (
@@ -33,15 +48,33 @@ export default function SupportPage() {
             role="tab"
             aria-selected={tab === value}
             onClick={() => setParams(value === 'tickets' ? {} : { tab: value }, { replace: true })}
-            className={`min-h-12 rounded-xl border font-semibold ${
+            className={`flex min-h-12 items-center justify-center gap-2 rounded-xl border font-semibold ${
               tab === value ? 'border-primary bg-primary text-card' : 'border-line bg-card'
             }`}
           >
             {label}
+            {value === 'chat' && <NavBadge count={chat.unread} label="unread messages" />}
           </button>
         ))}
       </div>
-      {tab === 'tickets' ? <TicketsTab /> : <ContactDetails />}
+      {tab === 'tickets' && <TicketsTab />}
+      {tab === 'chat' && (
+        <>
+          <p className="text-sm text-ink-muted">
+            For questions. If a scanner is not working, open a ticket instead: FitTap sees its urgency
+            and the scanner’s details.
+          </p>
+          <ChatPanel
+            chat={chat}
+            side="gym"
+            emptyText="Ask FitTap anything. The owner and staff share this conversation."
+            onSend={sendSupportMessage}
+            onRead={markSupportRead}
+            disabled={viewing}
+          />
+        </>
+      )}
+      {tab === 'contact' && <ContactDetails />}
     </div>
   )
 }

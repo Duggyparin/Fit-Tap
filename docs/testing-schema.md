@@ -45,12 +45,25 @@ What it checks:
 | Each scanner gets only its own gym's networks (#35) | Gym A's scanner gets its list in order with passwords; gym B's gets none; a wrong token gets `unauthorized` |
 | Heartbeat Wi-Fi status (#34–#36) | The reply carries `wifi_version` and `forget_local`; the reported network, signal, local network and memory are saved; a 1.4.0 heartbeat still works |
 | Vault clean-up and log (#35) | Removing a network deletes its Vault secret; the activity log has the changes and never a password |
-
 | The website can read its scanner columns | Reads exactly the columns `src/lib/live.ts` loads, as a signed-in user (a new column without a grant breaks the login) |
+| Tickets stay inside the gym (#38) | Owner B sees none of gym A's tickets or history and cannot comment on them; photos only from the gym's own folder |
+| Who may close a ticket (#38) | Staff can open and comment but not close; the owner can close; a closed ticket takes no comments; the admin can reopen |
+| Ticket limit (#38) | A 6th ticket within the hour is refused |
+| Automatic tickets (#38) | One per outage (only 6 AM to 10 PM Manila), "back online" is added and the ticket stays open, Resolved for 7 days closes |
+| Suspended gyms can still ask for help (#38, #37) | Owner C can open a ticket and write in the chat |
+| Emails cannot loop (#39) | Admin messages and failed emails never add another email to the queue |
+| Email queue is private (#39) | Owners cannot read the queue or the admin's notification address, or claim emails; emails never contain photo paths |
+| Email limits (#39) | Chat messages are grouped into one email; a failed send is retried later; nothing is sent twice; after 90 a day only one notice goes out |
+| Timer secret (#39, #30) | Made at random in Vault; only the right value is accepted; the website cannot read it or try values |
+| Chat stays inside the gym (#37) | Owner B sees none of gym A's conversation; a gym cannot write as FitTap; the browser cannot write messages directly |
+| Chat limit and bells (#37) | Message 31 within the hour is refused; a burst rings the bell once; messages the admin already read are not emailed |
+| Support retention (#38, #37) | Photos are deleted 1 year after closing (chat: after sending), tickets and messages after 2 years |
 
-Last run: 2026-12-14 on a local copy (`npx supabase db reset --local` in a
-throwaway folder, all migrations up to `20261214010000_scanner_wifi_grants.sql`):
-**53 of 53 passed**. Without that last migration the scanner-columns check
+Last run: 2026-12-15 on a local copy (`npx supabase db reset --local` in a
+throwaway folder, all migrations up to `20261214050000_cron_secret.sql`):
+**104 of 104 passed**. All PASS looks like this: a red error box whose first
+line says `FitTap schema checks: 0 of 104 failed`, then only `PASS` lines.
+Without `20261214010000_scanner_wifi_grants.sql` the scanner-columns check
 fails with "permission denied for table scanner", the same error that broke
 the live login on 2026-12-14. Run it on a database WITHOUT real data: the test card
 IDs (for example `04BBBBBBBBBBBB`) may clash with real test cards.

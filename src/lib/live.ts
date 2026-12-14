@@ -8,7 +8,8 @@
 //   unchanged.
 // - Each save calls one database function, then reloads the store.
 // - Recent check-ins, scanners and link requests are refreshed every 15 s,
-//   everything else every 5 minutes, while the tab is visible.
+//   everything else every 5 minutes, while the tab is visible. Support
+//   (tickets and chat) every 10 s while a support screen is open.
 // - Member photos and QR pictures live in private storage buckets; the store
 //   holds short-lived signed links to them.
 
@@ -38,6 +39,8 @@ import type {
   RenewalReminder,
   Scanner,
   StaffInvite,
+  SupportConversation,
+  SupportMessage,
   SupportTicket,
   TicketEvent,
   WalkIn,
@@ -72,6 +75,8 @@ const OPTIONAL_TABLES = new Set([
   'gym_wifi_network',
   'support_ticket',
   'ticket_event',
+  'support_conversation',
+  'support_message',
   'notify_setting',
   'email_outbox',
 ])
@@ -260,8 +265,7 @@ export async function loadAll(): Promise<void> {
     cardBatchEvents,
     platformSettings,
     wifiNetworks,
-    tickets,
-    ticketEvents,
+    support,
     notifySettings,
     emailLog,
   ] = await Promise.all([
@@ -287,8 +291,7 @@ export async function loadAll(): Promise<void> {
     fetchAll<CardBatchEvent>('card_batch_event', 'created_at'),
     fetchAll<PlatformSettings>('platform_setting', 'updated_at'),
     fetchAll<GymWifiNetwork>('gym_wifi_network', 'position'),
-    fetchAll<SupportTicket>('support_ticket', 'created_at'),
-    fetchAll<TicketEvent>('ticket_event', 'created_at'),
+    fetchSupport(),
     fetchAll<NotifySetting>('notify_setting', 'updated_at'),
     loadEmailLog(),
   ])
@@ -298,7 +301,6 @@ export async function loadAll(): Promise<void> {
     signLinks(QR, gymRows.flatMap((g) => [g.qr_gcash_path, g.qr_maya_path])),
     signLinks(DESIGNS, cardBatches.map((b) => b.logo_path)),
     signLinks(PROOFS, cardBatches.map((b) => b.payment_proof_path)),
-    signLinks(SUPPORT, [...tickets, ...ticketEvents].flatMap((r) => r.attachment_paths ?? [])),
   ])
 
   photoPaths.clear()
@@ -335,8 +337,7 @@ export async function loadAll(): Promise<void> {
     // Columns added by a later migration may be missing until it is pushed.
     platformSettings: { ...NO_PLATFORM_SETTINGS, ...platformSettings[0] },
     wifiNetworks,
-    tickets: tickets.map((t) => withAttachmentLinks(t)),
-    ticketEvents: ticketEvents.map((e) => withAttachmentLinks(e)),
+    ...support,
     notifySetting: notifySettings[0] ?? { notify_email: '', notify_paused: false },
     emailLog,
     cards,
@@ -353,6 +354,29 @@ export async function loadAll(): Promise<void> {
     notifications,
     renewalReminders,
   })
+}
+
+// Tickets with their history, and the chat (#37, #38), with photo links.
+async function fetchSupport() {
+  const [tickets, ticketEvents, conversations, supportMessages] = await Promise.all([
+    fetchAll<SupportTicket>('support_ticket', 'created_at'),
+    fetchAll<TicketEvent>('ticket_event', 'created_at'),
+    fetchAll<SupportConversation>('support_conversation', 'last_message_at'),
+    fetchAll<SupportMessage>('support_message', 'created_at'),
+  ])
+  const rows = [...tickets, ...ticketEvents, ...supportMessages]
+  await signLinks(SUPPORT, rows.flatMap((r) => r.attachment_paths ?? []))
+  return {
+    tickets: tickets.map((t) => withAttachmentLinks(t)),
+    ticketEvents: ticketEvents.map((e) => withAttachmentLinks(e)),
+    conversations,
+    supportMessages: supportMessages.map((m) => withAttachmentLinks(m)),
+  }
+}
+
+// Only the support data: while a support screen is open, and after a message.
+export async function loadSupport(): Promise<void> {
+  update(await fetchSupport())
 }
 
 // Signed links for a support row's photos (missing links are left out).

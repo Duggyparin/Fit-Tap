@@ -39,7 +39,7 @@ create table public.email_outbox (
   gym_id        uuid references public.gym (gym_id) on delete cascade,
   ticket_id     uuid references public.support_ticket (ticket_id) on delete set null,
   message_count integer not null default 1,      -- chat digests: messages grouped
-  last_event_at timestamptz not null default now(),
+  last_event_at timestamptz not null default clock_timestamp(),
   subject       text not null,
   body_text     text not null,
   link          text not null default '/admin',   -- a page of the website
@@ -165,7 +165,7 @@ begin
   if found then
     update public.email_outbox e
     set message_count = e.message_count + 1,
-        last_event_at = now(),
+        last_event_at = clock_timestamp(),
         subject = left('New message from ' || v_gym || ' (' || (e.message_count + 1) || ' messages)', 200),
         body_text = public.email_gym_line(p_gym_id) || E'\n' || (e.message_count + 1)
                     || E' new messages. Latest:\n\n' || left(p_preview, 300)

@@ -38,7 +38,7 @@ src/                 website: React 19 + Vite + TypeScript + Tailwind 4
   mock/              sample data (VITE_USE_SAMPLE_DATA=true)
 supabase/migrations/ the database: tables, RLS, functions, cron jobs
 supabase/functions/  Edge Functions: checkin (scanner), invite-owner,
-                     send-push, storage-cleanup
+                     send-push, storage-cleanup, send-email
 supabase/tests/      rules_check.sql (security rules check)
 firmware/gym_scanner/  scanner firmware 1.4.0 (the working fallback; do not change)
 firmware/gym_scanner_1_5/  firmware 1.5.0 with Wi-Fi setup (#34-#36), not compiled yet

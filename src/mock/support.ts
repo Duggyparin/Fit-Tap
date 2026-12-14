@@ -1,4 +1,4 @@
-import type { SupportTicket, TicketEvent } from '../types'
+import type { SupportConversation, SupportMessage, SupportTicket, TicketEvent } from '../types'
 import { ADMIN_ID, OWNER_ID, STAFF_ID } from './appUsers'
 import { GYM_ID } from './gym'
 import { minutesAgo, mockId } from './helpers'
@@ -93,6 +93,54 @@ export const tickets: SupportTicket[] = [
     created_at: minutesAgo(60 * 10),
     updated_at: minutesAgo(60 * 10),
     closed_at: null,
+  },
+]
+
+// Sample chats (#37): one answered but unread by the gym, one waiting for the admin.
+export const conversations: SupportConversation[] = [
+  {
+    gym_id: GYM_ID,
+    last_message_at: minutesAgo(35),
+    last_message_preview: 'Yes, up to 3 networks. Open Settings, then Scanner Wi-Fi.',
+    gym_read_at: minutesAgo(60),
+    admin_read_at: minutesAgo(35),
+  },
+  {
+    gym_id: BARRIO_ID,
+    last_message_at: minutesAgo(12),
+    last_message_preview: 'Is the spare scanner on its way?',
+    gym_read_at: minutesAgo(12),
+    admin_read_at: minutesAgo(60 * 24),
+  },
+]
+
+export const supportMessages: SupportMessage[] = [
+  {
+    message_id: mockId(751),
+    gym_id: GYM_ID,
+    sender_id: OWNER_ID,
+    sender_role: 'gym',
+    body: 'Hi! Can the scanner keep more than one Wi-Fi network?',
+    ...NONE,
+    created_at: minutesAgo(60),
+  },
+  {
+    message_id: mockId(752),
+    gym_id: GYM_ID,
+    sender_id: ADMIN_ID,
+    sender_role: 'admin',
+    body: 'Yes, up to 3 networks. Open Settings, then Scanner Wi-Fi.',
+    ...NONE,
+    created_at: minutesAgo(35),
+  },
+  {
+    message_id: mockId(753),
+    gym_id: BARRIO_ID,
+    sender_id: null,
+    sender_role: 'gym',
+    body: 'Is the spare scanner on its way?',
+    ...NONE,
+    created_at: minutesAgo(12),
   },
 ]
 

@@ -7,11 +7,13 @@ import PageHeader from '../../components/PageHeader'
 import SelectField from '../../components/SelectField'
 import { SeverityBadge, TicketStatusBadge } from '../../components/support/TicketParts'
 import { useAdminTickets } from '../../lib/adminData'
+import { useSupportRefresh } from '../../lib/data'
 import { ADMIN_STATUS_LABEL, CATEGORY_LABEL, durationWords, isOpenStatus, SEVERITIES, TICKET_STATUSES } from '../../lib/support'
 import { useNow } from '../../lib/useNow'
 
 // /admin/tickets (#38): every gym's tickets, open first, by severity, then oldest.
 export default function AdminTicketsPage() {
+  useSupportRefresh()
   const all = useAdminTickets()
   const now = useNow(60_000)
   const [status, setStatus] = useState('open_all') // every open status

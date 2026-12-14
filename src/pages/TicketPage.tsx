@@ -15,7 +15,14 @@ import {
   TicketStatusBadge,
   TicketTimeline
 } from '../components/support/TicketParts'
-import { commentTicket, ownerCloseTicket, useIsOwner, useTicket, useViewingGym } from '../lib/data'
+import {
+  commentTicket,
+  ownerCloseTicket,
+  useIsOwner,
+  useSupportRefresh,
+  useTicket,
+  useViewingGym,
+} from '../lib/data'
 import { CATEGORY_LABEL, SEVERITY_INFO, when } from '../lib/support'
 import { useOnline } from '../lib/useOnline'
 
@@ -24,6 +31,7 @@ import { useOnline } from '../lib/useOnline'
 export default function TicketPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
+  useSupportRefresh()
   const { ticket, events } = useTicket(id)
   const isOwner = useIsOwner()
   const viewing = useViewingGym() !== null

@@ -293,6 +293,26 @@ export interface TicketEvent {
   created_at: Timestamp
 }
 
+// The support chat (#37): one conversation per gym.
+export interface SupportConversation {
+  gym_id: Uuid
+  last_message_at: Timestamp
+  last_message_preview: string
+  gym_read_at: Timestamp | null // read up to here by the gym (owner or staff)
+  admin_read_at: Timestamp | null
+}
+
+export interface SupportMessage {
+  message_id: Uuid
+  gym_id: Uuid
+  sender_id: Uuid | null
+  sender_role: 'gym' | 'admin'
+  body: string
+  attachment_paths: string[]
+  attachment_urls?: string[]
+  created_at: Timestamp
+}
+
 // Emails to the platform admin (#39): the queue and log. Admin only.
 export interface EmailLogRow {
   email_id: number
