@@ -57,6 +57,15 @@ const MESSAGES: Record<string, string> = {
   proof_required: 'Add a picture of your GCash or Maya receipt.',
   bad_phone: 'Enter an 11-digit mobile number that starts with 09.',
   bad_link: 'Check the links: each must be the full https:// address of that page.',
+  // Scanner Wi-Fi (#35)
+  bad_networks: 'The network list could not be read. Reload the page and try again.',
+  too_many_networks: 'A scanner can keep at most 3 networks.',
+  bad_ssid: 'Enter the network name (up to 32 characters).',
+  duplicate_ssid: 'Each network can be in the list only once.',
+  bad_wifi_password: 'A Wi-Fi password has 8 to 63 characters.',
+  network_not_found: 'This network was already removed. Reload the page.',
+  password_required: 'Enter the network’s password, or tick "Open network".',
+  no_local_network: 'This scanner has no network set on it.',
   payment_details_required: 'Enter at least one: GCash or Maya.',
   payment_details_missing: 'FitTap has not added its GCash or Maya details yet. Contact FitTap.',
   invite_service_missing:

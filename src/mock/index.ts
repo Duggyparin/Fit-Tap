@@ -2,7 +2,7 @@
 // Replace these imports with Supabase queries once the backend is connected.
 export { gym, GYM_ID } from './gym'
 export { appUsers, OWNER_ID, STAFF_ID, ADMIN_ID } from './appUsers'
-export { scanners, FRONT_DOOR_ID, BACK_DOOR_ID } from './scanners'
+export { scanners, wifiNetworks, FRONT_DOOR_ID, BACK_DOOR_ID } from './scanners'
 export { plans, PLAN } from './plans'
 export { cardBatches, BATCH_ID } from './cardBatches'
 export { members, M } from './members'

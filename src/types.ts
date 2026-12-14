@@ -92,6 +92,8 @@ export type GymAuditAction =
   | 'card_order_cancelled'
   | 'card_payment_sent'
   | 'cards_received'
+  | 'wifi_networks_changed'
+  | 'wifi_local_forgotten'
 
 // ---------- Tables ----------
 
@@ -112,6 +114,7 @@ export interface Gym {
   annual_discount_percent: number // used when billing_cycle is 'annual'
   setup_fee_centavos: number // one-time
   setup_fee_paid_at: Timestamp | null
+  wifi_version?: number // goes up on every change of the scanner Wi-Fi list (#35)
 }
 
 export interface GymPayment {
@@ -214,6 +217,25 @@ export interface Scanner {
   status: ScannerStatus
   hardware_status: HardwareStatus
   is_default: boolean // the scanner the Link card page uses automatically
+  // Wi-Fi status reported by firmware 1.5.0+ (#34-#36); missing on older scanners.
+  wifi_version_applied?: number | null // the gym's network list version it has
+  wifi_ssid?: string | null // the network it is on
+  wifi_rssi?: number | null // signal, dBm (-50 strong, -80 weak)
+  local_ssid?: string | null // network typed on the scanner in setup mode
+  forget_local?: boolean // the owner asked it to forget local_ssid
+  heap_min?: number | null // lowest free memory since start, bytes
+  uptime_s?: number | null
+}
+
+// One of up to 3 Wi-Fi networks a gym's scanners try, in order (#35). The
+// password is never sent to the website; has_password says whether one is saved.
+export interface GymWifiNetwork {
+  network_id: Uuid
+  gym_id: Uuid
+  position: number // 1 = tried first
+  ssid: string
+  has_password: boolean
+  updated_at: Timestamp
 }
 
 export interface Member {

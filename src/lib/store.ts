@@ -12,6 +12,7 @@ import type {
   AppNotification,
   CardBatchEvent,
   GymAuditEntry,
+  GymWifiNetwork,
   PlatformSettings,
   RenewalReminder,
   StaffInvite,
@@ -116,6 +117,8 @@ const sampleDb = {
   notifications: sampleNotifications(),
   renewalReminders: [] as RenewalReminder[],
   cardBatchEvents: [] as CardBatchEvent[],
+  // Scanner Wi-Fi networks of the gym(s) the user may see (#35).
+  wifiNetworks: mock.wifiNetworks as GymWifiNetwork[],
   // Where gyms pay and contact FitTap (sample values).
   platformSettings: {
     gcash_name: 'FitTap Sample',
@@ -172,6 +175,7 @@ export const EMPTY_DB: Db = {
   notifications: [],
   renewalReminders: [],
   cardBatchEvents: [],
+  wifiNetworks: [],
   platformSettings: NO_PLATFORM_SETTINGS,
 }
 

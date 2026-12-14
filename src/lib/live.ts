@@ -25,6 +25,7 @@ import type {
   Gym,
   GymAuditEntry,
   GymPayment,
+  GymWifiNetwork,
   LinkRequest,
   Member,
   Membership,
@@ -64,6 +65,7 @@ const OPTIONAL_TABLES = new Set([
   'renewal_reminder',
   'card_batch_event',
   'platform_setting',
+  'gym_wifi_network',
 ])
 
 function isMissingTable(error: { code?: string; message?: string }): boolean {
@@ -108,6 +110,26 @@ async function fetchSince<T>(table: string, column: string, since: string, colum
 // The scanner's token hash is never readable, so its columns are listed.
 const SCANNER_COLUMNS =
   'scanner_id, gym_id, scanner_name, firmware_version, last_seen_at, status, hardware_status, is_default, created_at'
+// Wi-Fi status columns from migration 20261214000000 (#34-#36).
+const SCANNER_WIFI_COLUMNS =
+  ', wifi_version_applied, wifi_ssid, wifi_rssi, local_ssid, forget_local, heap_min, uptime_s'
+let scannerWifiColumns = true
+
+// Scanners with their Wi-Fi status. If the website is updated before the
+// database (the migration is not pushed yet), the new columns do not exist:
+// load without them instead of blocking the login.
+async function fetchScanners(): Promise<Scanner[]> {
+  if (scannerWifiColumns) {
+    try {
+      return await fetchAll<Scanner>('scanner', 'created_at', SCANNER_COLUMNS + SCANNER_WIFI_COLUMNS)
+    } catch (error) {
+      if ((error as { code?: string }).code !== '42703') throw error // 42703 = no such column
+      scannerWifiColumns = false
+      console.warn('FitTap: scanner Wi-Fi columns missing. Run "npx supabase db push --remote".')
+    }
+  }
+  return fetchAll<Scanner>('scanner', 'created_at', SCANNER_COLUMNS)
+}
 
 // Extra columns on the gym row that the website keeps in GymSettings.
 interface GymRow extends Gym {
@@ -217,11 +239,12 @@ export async function loadAll(): Promise<void> {
     renewalReminders,
     cardBatchEvents,
     platformSettings,
+    wifiNetworks,
   ] = await Promise.all([
     fetchAll<GymRow>('gym', 'created_at'),
     fetchAll<AppUser>('app_user', 'user_id'),
     fetchAll<Plan>('plan', 'created_at'),
-    fetchAll<Scanner>('scanner', 'created_at', SCANNER_COLUMNS),
+    fetchScanners(),
     fetchAll<Member>('member', 'created_at'),
     fetchAll<CardBatch>('card_batch', 'ordered_at'),
     fetchAll<NfcCard>('nfc_card', 'card_id'),
@@ -239,6 +262,7 @@ export async function loadAll(): Promise<void> {
     fetchAll<RenewalReminder>('renewal_reminder', 'sent_at'),
     fetchAll<CardBatchEvent>('card_batch_event', 'created_at'),
     fetchAll<PlatformSettings>('platform_setting', 'updated_at'),
+    fetchAll<GymWifiNetwork>('gym_wifi_network', 'position'),
   ])
 
   await Promise.all([
@@ -281,6 +305,7 @@ export async function loadAll(): Promise<void> {
     cardBatchEvents,
     // Columns added by a later migration may be missing until it is pushed.
     platformSettings: { ...NO_PLATFORM_SETTINGS, ...platformSettings[0] },
+    wifiNetworks,
     cards,
     memberships,
     payments,
@@ -318,7 +343,7 @@ async function loadRecent(): Promise<void> {
   const since = new Date(Date.now() - 2 * 86_400_000).toISOString()
   const [checkins, scanners, linkRequests, notifications] = await Promise.all([
     fetchSince<Checkin>('checkin', 'scanned_at', since),
-    fetchAll<Scanner>('scanner', 'created_at', SCANNER_COLUMNS),
+    fetchScanners(),
     fetchSince<LinkRequest>('link_request', 'created_at', since),
     loadNotifications(),
   ])

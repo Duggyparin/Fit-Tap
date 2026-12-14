@@ -40,6 +40,7 @@ const ScannersPage = lazy(() => import('./pages/ScannersPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const StaffPage = lazy(() => import('./pages/StaffPage'))
 const WalkInPage = lazy(() => import('./pages/WalkInPage'))
+const WifiSetupPage = lazy(() => import('./pages/WifiSetupPage'))
 
 export default function App() {
   return (
@@ -86,6 +87,7 @@ export default function App() {
 
                 <Route path="plans" element={<PlansPage />} />
                 <Route path="scanners" element={<ScannersPage />} />
+                <Route path="scanners/wifi-setup" element={<WifiSetupPage />} />
                 <Route path="more" element={<MorePage />} />
                 <Route path="card-orders" element={<CardOrdersPage />} />
                 <Route path="contact" element={<ContactPage />} />

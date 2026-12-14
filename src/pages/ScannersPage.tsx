@@ -1,4 +1,5 @@
-import { ScanLine } from 'lucide-react'
+import { ScanLine, Wifi } from 'lucide-react'
+import ButtonLink from '../components/ButtonLink'
 import EmptyState from '../components/EmptyState'
 import ErrorNote from '../components/ErrorNote'
 import PageHeader from '../components/PageHeader'
@@ -9,6 +10,7 @@ import { scannerStatusLook } from '../lib/status'
 import { useNow } from '../lib/useNow'
 import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
+import { signalWords } from '../lib/wifiSetup'
 
 export default function ScannersPage() {
   // A fixed order, so rows do not jump when the default changes.
@@ -22,7 +24,15 @@ export default function ScannersPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <PageHeader title="Scanners" subtitle="The default scanner is used when linking cards" />
+      <PageHeader
+        title="Scanners"
+        subtitle="The default scanner is used when linking cards"
+        action={
+          <ButtonLink variant="secondary" icon={Wifi} to="/scanners/wifi-setup">
+            Set up scanner Wi-Fi
+          </ButtonLink>
+        }
+      />
       <ErrorNote message={choose.error} />
       {scanners.length === 0 && (
         <EmptyState
@@ -51,6 +61,15 @@ export default function ScannersPage() {
                   <dt className="text-ink-muted">Firmware</dt>
                   <dd className="font-medium">{scanner.firmware_version ?? 'Unknown'}</dd>
                 </div>
+                {scanner.wifi_ssid && (
+                  <div className="col-span-2">
+                    <dt className="text-ink-muted">Wi-Fi</dt>
+                    <dd className="font-medium">
+                      {scanner.wifi_ssid}
+                      {scanner.wifi_rssi != null && ` · ${signalWords(scanner.wifi_rssi)}`}
+                    </dd>
+                  </div>
+                )}
               </dl>
               <label className="flex min-h-12 cursor-pointer items-center gap-3 border-t border-line px-4 text-sm font-medium has-disabled:cursor-not-allowed">
                 <input

@@ -20,6 +20,7 @@ import type {
   Payment,
   PaymentMethod,
   Plan,
+  GymWifiNetwork,
   PlatformContact,
   PlatformPaymentDetails,
   AppNotification,
@@ -111,6 +112,7 @@ function scoped(all: Db) {
     gymAuditLog: mine(all.gymAuditLog),
     staffInvites: mine(all.staffInvites),
     renewalReminders: mine(all.renewalReminders),
+    wifiNetworks: mine(all.wifiNetworks),
   }
 }
 
@@ -570,17 +572,114 @@ export function useScanners(): Query<ScannerView[]> {
 }
 
 // SAMPLE MODE ONLY: pretend the scanners that are online keep reporting in.
-// Real scanners send a heartbeat every 2 minutes.
-if (!LIVE) {
-  const beating = mock.scanners.filter((s) => isScannerOnline(s)).map((s) => s.scanner_id)
-  window.setInterval(() => {
-    const now = new Date().toISOString()
-    update({
-      scanners: db.scanners.map((s) =>
-        beating.includes(s.scanner_id) ? { ...s, last_seen_at: now } : s,
-      ),
+// Real scanners send a heartbeat every 2 minutes; firmware 1.5.0 also picks
+// up a newer Wi-Fi list (#35) and forgets its local network when asked.
+const beating = LIVE ? [] : mock.scanners.filter((s) => isScannerOnline(s)).map((s) => s.scanner_id)
+function sampleHeartbeat() {
+  const now = new Date().toISOString()
+  update({
+    scanners: db.scanners.map((s) => {
+      if (!beating.includes(s.scanner_id)) return s
+      const version = db.gyms.find((g) => g.gym_id === s.gym_id)?.wifi_version ?? 0
+      return {
+        ...s,
+        last_seen_at: now,
+        wifi_version_applied: version,
+        ...(s.forget_local ? { local_ssid: null, forget_local: false } : {}),
+      }
+    }),
+  })
+}
+if (!LIVE) window.setInterval(sampleHeartbeat, 30_000)
+
+// ---------- Scanner Wi-Fi (#34, #35, #36) ----------
+
+// The gym's networks, in the order scanners try them.
+export function useWifiNetworks(): GymWifiNetwork[] {
+  const networks = useDb().wifiNetworks
+  return useMemo(() => [...networks].sort((a, b) => a.position - b.position), [networks])
+}
+
+// One network as the owner edits it. password: null = keep the saved one,
+// '' = open network (no password).
+export interface WifiNetworkInput {
+  network_id: string | null // null = new
+  ssid: string
+  password: string | null
+}
+
+export const MAX_WIFI_NETWORKS = 3
+
+// Same checks as owner_save_wifi_networks(); null when fine.
+export function wifiNetworkProblem(n: WifiNetworkInput): string | null {
+  const bytes = new TextEncoder().encode(n.ssid).length
+  if (!n.ssid.trim() || bytes > 32) return 'bad_ssid'
+  if (n.password !== null && n.password !== '' && (n.password.length < 8 || n.password.length > 63)) {
+    return 'bad_wifi_password'
+  }
+  if (n.network_id === null && n.password === null) return 'password_required'
+  return null
+}
+
+// Saves the whole list, in order (owner only). Scanners pick it up at their
+// next heartbeat (within about 2 minutes).
+export async function saveWifiNetworks(list: WifiNetworkInput[]) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (list.length > MAX_WIFI_NETWORKS) throw friendly('too_many_networks')
+  const names = new Set<string>()
+  for (const n of list) {
+    const problem = wifiNetworkProblem(n)
+    if (problem) throw friendly(problem)
+    if (names.has(n.ssid)) throw friendly('duplicate_ssid')
+    names.add(n.ssid)
+  }
+  if (LIVE) {
+    await save<number>('owner_save_wifi_networks', {
+      p_networks: list.map((n) => ({ network_id: n.network_id, ssid: n.ssid, password: n.password })),
     })
-  }, 30_000)
+    return
+  }
+  const gymId = activeGymId(db)
+  const old = db.wifiNetworks.filter((n) => n.gym_id === gymId)
+  const now = new Date().toISOString()
+  update({
+    wifiNetworks: [
+      ...db.wifiNetworks.filter((n) => n.gym_id !== gymId),
+      ...list.map((n, i) => ({
+        network_id: n.network_id ?? newId(),
+        gym_id: gymId,
+        position: i + 1,
+        ssid: n.ssid,
+        has_password:
+          n.password === null
+            ? (old.find((o) => o.network_id === n.network_id)?.has_password ?? false)
+            : n.password !== '',
+        updated_at: now,
+      })),
+    ],
+    gyms: db.gyms.map((g) => (g.gym_id === gymId ? { ...g, wifi_version: (g.wifi_version ?? 0) + 1 } : g)),
+    gymAuditLog: gymLog('wifi_networks_changed', list.map((n) => n.ssid).join(', ') || 'no networks'),
+  })
+  // Online sample scanners "hear" the change a few seconds later.
+  window.setTimeout(sampleHeartbeat, 4000)
+}
+
+// Asks a scanner to forget the network typed on it in setup mode (owner
+// only). The scanner does it at its next heartbeat, and only while it is
+// connected through another network.
+export async function forgetLocalNetwork(scannerId: string) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (LIVE) {
+    await save('owner_forget_local_network', { p_scanner_id: scannerId })
+    return
+  }
+  const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
+  if (!scanner?.local_ssid) throw friendly('no_local_network')
+  update({
+    scanners: db.scanners.map((s) => (s.scanner_id === scannerId ? { ...s, forget_local: true } : s)),
+    gymAuditLog: gymLog('wifi_local_forgotten', `${scanner.scanner_name}: ${scanner.local_ssid}`),
+  })
+  window.setTimeout(sampleHeartbeat, 4000)
 }
 
 // ---------- Link mode ----------

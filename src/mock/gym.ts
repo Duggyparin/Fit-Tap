@@ -17,6 +17,7 @@ export const gym: Gym = {
   annual_discount_percent: 10,
   setup_fee_centavos: 150_000,
   setup_fee_paid_at: `${daysFromToday(-199)}T02:00:00.000Z`,
+  wifi_version: 1,
   next_due_date: daysFromToday(20),
   created_at: `${daysFromToday(-200)}T01:00:00.000Z`,
 }

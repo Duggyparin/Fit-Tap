@@ -167,9 +167,9 @@ Firmware 1.5.0:
 - [ ] Heap logging (free, min, largest block) and `heap_min`/`uptime` in the heartbeat; `char` buffers instead of `String` in `loop()`/`showText()`.
 
 Website:
-- [ ] Settings > Scanner Wi-Fi (owner): list editor, write-only passwords, order warning, hotspot tips, per-scanner status, "Set on the scanner: <name>" with Forget.
+- [x] Settings > Scanner Wi-Fi (owner): list editor, write-only passwords, order warning, hotspot tips, per-scanner status, "Set on the scanner: <name>" with Forget (2026-12-14, sample data tested).
+- [x] Scanners > Set up scanner Wi-Fi: Web Bluetooth check, Bluetooth flow (`src/lib/wifiSetup.ts`, page lazy-loaded), code-box fallback (never sends a password without the encrypted link), FitTap-Setup steps; simulated scanner in sample mode (code 123456, password "wrongpass" = wrong).
 - [ ] #29 lost/stolen flow: tell the owner to change their Wi-Fi/hotspot password (passwords are stored unencrypted on the scanner).
-- [ ] Scanners > Set up scanner Wi-Fi: Web Bluetooth check, Bluetooth flow (`src/lib/bluetooth.ts`, lazy), FitTap-Setup steps for iPhone/Safari/Firefox.
 
 Hardware tests (roadmap plan, part 7): heap during taps, 24-hour heap test, Android and iPhone hotspots off/on, both setup paths, tap speed unchanged.
 

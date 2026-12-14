@@ -8,6 +8,7 @@ import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import PrivacyNoticeDialog from '../components/PrivacyNoticeDialog'
 import QrSettings from '../components/QrSettings'
+import ScannerWifiSettings from '../components/wifi/ScannerWifiSettings'
 import { SUPPORT_EMAIL } from '../lib/config'
 import { EXPIRING_DAYS } from '../lib/constants'
 import {
@@ -143,6 +144,7 @@ export default function SettingsPage() {
       {isOwner && (
         <>
           <QrSettings disabled={!online || readOnly} />
+          <ScannerWifiSettings disabled={!online || readOnly} />
           <ActivityLog />
         </>
       )}
