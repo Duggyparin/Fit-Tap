@@ -115,6 +115,62 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] Replace `setInsecure()` with `setCACert()` (`ca_roots.h`: 11 public root certificates, so a change of certificate authority at Supabase does not break scanners).
 - [ ] Compile and test on a real scanner (Arduino IDE; see firmware/README.md).
 
+## Planned: scanner Wi-Fi setup (#34, #35, #36, firmware 1.5.0): NOT BUILT
+
+Full plan and decisions (made 2026-12-14): roadmap.md "Scanner Wi-Fi setup".
+Wave 1, build order: **(a)** 1.4.0 on a real board (section above) →
+**(b)** setup mode + #36 FitTap-Setup page → **(c)** #35 networks from the
+website → **(d)** #34 Bluetooth. Do not start (b) until (a) works.
+
+Measured heap (fill in from the real board; Serial log `free / min / largest block`):
+
+| Moment | Free | Min free | Largest block | Date, firmware |
+|---|---|---|---|---|
+| Normal, after boot (Bluetooth released) | | | | |
+| Normal, Wi-Fi connected | | | | |
+| Normal, during an HTTPS tap | | | | |
+| Normal, after 24 h (`heap_min` from heartbeat) | | | | |
+| Setup, FitTap-Setup page only | | | | |
+| Setup, Bluetooth only | | | | |
+| Setup, Bluetooth + page together | | | | |
+
+Rule: run Bluetooth and the page together only if "Setup, together" stays
+above **40 KB** min free; otherwise one at a time (short button press
+switches). Normal mode must stay above 40 KB min free and 30 KB largest
+block during a tap.
+
+Database (one migration, repeat the revoke/grant pattern at the end):
+- [ ] `gym_wifi_network` (gym_id, position 1 to 3, ssid, Vault `secret_id`); RLS: own gym reads ssid/position only, `secret_id` not granted.
+- [ ] `gym.wifi_version`; `scanner.wifi_version_applied`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime_s`, `local_ssid`, `forget_local`.
+- [ ] `owner_forget_local_network(scanner_id)`: owner only, own gym; logs 'wifi_local_forgotten'.
+- [ ] `owner_save_wifi_networks(jsonb)`: owner only, ≤ 3, SSID ≤ 32 bytes, password empty or 8 to 63 chars, null password = keep; Vault write; bump version; `gym_audit_log` 'wifi_networks_changed' (names only).
+- [ ] `scanner_wifi_config(token_hash)`: service role only, own gym only, returns decrypted list + version.
+- [ ] `scanner_heartbeat`: store the new scanner columns, return `wifi_version`.
+- [ ] Rules check: owner can save, staff cannot, website can never read a password, scanner of gym A never gets gym B's list.
+
+Edge Function `checkin`:
+- [ ] Heartbeat: pass `wifi_version`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime`, `local_ssid`; reply `wifi_version`, `forget_local`.
+- [ ] New `{"type":"wifi_config"}` request.
+
+Firmware 1.5.0:
+- [ ] Partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"; size under 85%.
+- [ ] Release Bluetooth memory at the start of normal mode; NimBLE only in setup mode.
+- [ ] `Preferences`: mode flag, net0..net2, local network, wifi_ver.
+- [ ] Connect in order (local, net0..2), 15 s each, back-off to 30 s, forever; country PH.
+- [ ] Setup button: GPIO 4 to GND, internal pull-up, active low, software debounce; hold 5 s = setup mode; short press in setup = switch Bluetooth/page (only if they cannot run together).
+- [ ] Setup mode (step b): entry rules (no network / 2 min without Wi-Fi / button 5 s), 8-digit WPA2 code for FitTap-Setup on the OLED (new each time), 5-minute timeout, early exit when a saved network reappears, restart after save.
+- [ ] FitTap-Setup access point + captive page (step b): network list, password, test before saving; saves as the "local" network (tried first, never overwritten by the server list).
+- [ ] On `forget_local`: delete the local network only while connected through another one.
+- [ ] BLE service (step d): networks, credentials, status, command; credentials characteristic requires an encrypted link (passkey pairing with the OLED code); website code box only as a fallback, never a password over an unencrypted link.
+- [ ] Heap logging (free, min, largest block) and `heap_min`/`uptime` in the heartbeat; `char` buffers instead of `String` in `loop()`/`showText()`.
+
+Website:
+- [ ] Settings > Scanner Wi-Fi (owner): list editor, write-only passwords, order warning, hotspot tips, per-scanner status, "Set on the scanner: <name>" with Forget.
+- [ ] #29 lost/stolen flow: tell the owner to change their Wi-Fi/hotspot password (passwords are stored unencrypted on the scanner).
+- [ ] Scanners > Set up scanner Wi-Fi: Web Bluetooth check, Bluetooth flow (`src/lib/bluetooth.ts`, lazy), FitTap-Setup steps for iPhone/Safari/Firefox.
+
+Hardware tests (roadmap plan, part 7): heap during taps, 24-hour heap test, Android and iPhone hotspots off/on, both setup paths, tap speed unchanged.
+
 ## Heartbeat cost
 
 Assumptions: every Edge Function call counts as one invocation; a heartbeat
