@@ -26,5 +26,18 @@ Frontend build with mock data. All parts are done.
 
 Next: the go-live steps (migration, invite function, Auth settings, email), then the test run on the real project.
 
+## Scanner Wi-Fi setup (#34, #35, #36), built without hardware (started 2026-12-14)
+
+Plan and decisions: roadmap.md "Scanner Wi-Fi setup". Build order for this
+session (each step committed): 1 database, 2 Edge Function, 3 website, 4
+firmware 1.5.0 (new folder `firmware/gym_scanner_1_5/`; 1.4.0 untouched),
+then `docs/hardware-test-guide.md`. Nothing is applied to the live project.
+
+- [x] 1. Database: `supabase/migrations/20261214000000_scanner_wifi.sql` (networks, Vault passwords, scanner Wi-Fi status, heartbeat with `wifi_version`/`forget_local`, `scanner_wifi_config`) + 22 rules checks; 52 of 52 passed on a local copy. NOT applied to the live project.
+- [ ] 2. Edge Function `checkin`: heartbeat status, `wifi_config` request, curl tests.
+- [ ] 3. Website: Settings > Scanner Wi-Fi; Scanners > Set up scanner Wi-Fi (Bluetooth + FitTap-Setup steps, sample-data simulated scanner).
+- [ ] 4. Firmware 1.5.0 compiled with arduino-cli; Wokwi checks.
+- [ ] 5. `docs/hardware-test-guide.md`.
+
 Decisions are in [decisions.md](decisions.md); database changes still needed are in
 [schema-todo.md](schema-todo.md).

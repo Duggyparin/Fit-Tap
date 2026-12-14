@@ -140,13 +140,14 @@ switches). Normal mode must stay above 40 KB min free and 30 KB largest
 block during a tap.
 
 Database (one migration, repeat the revoke/grant pattern at the end):
-- [ ] `gym_wifi_network` (gym_id, position 1 to 3, ssid, Vault `secret_id`); RLS: own gym reads ssid/position only, `secret_id` not granted.
-- [ ] `gym.wifi_version`; `scanner.wifi_version_applied`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime_s`, `local_ssid`, `forget_local`.
-- [ ] `owner_forget_local_network(scanner_id)`: owner only, own gym; logs 'wifi_local_forgotten'.
-- [ ] `owner_save_wifi_networks(jsonb)`: owner only, ≤ 3, SSID ≤ 32 bytes, password empty or 8 to 63 chars, null password = keep; Vault write; bump version; `gym_audit_log` 'wifi_networks_changed' (names only).
-- [ ] `scanner_wifi_config(token_hash)`: service role only, own gym only, returns decrypted list + version.
-- [ ] `scanner_heartbeat`: store the new scanner columns, return `wifi_version`.
-- [ ] Rules check: owner can save, staff cannot, website can never read a password, scanner of gym A never gets gym B's list.
+Written in `20261214000000_scanner_wifi.sql` (2026-12-14), tested on a local copy, **not applied to the live project**:
+- [x] `gym_wifi_network` (gym_id, position 1 to 3, ssid, has_password; own gym reads) + `gym_wifi_secret` (network_id → Vault secret id; no grants at all).
+- [x] `gym.wifi_version`; `scanner.wifi_version_applied`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime_s`, `local_ssid`, `forget_local`.
+- [x] `owner_forget_local_network(scanner_id)`: owner only, own gym; logs 'wifi_local_forgotten'.
+- [x] `owner_save_wifi_networks(jsonb)`: owner only, ≤ 3, SSID 1 to 32 bytes, no duplicates, password "" (open) or 8 to 63 chars, null = keep; Vault write/delete; bump version; 'wifi_networks_changed' (names only). Error words: bad_networks, too_many_networks, bad_ssid, duplicate_ssid, bad_wifi_password, network_not_found, password_required.
+- [x] `scanner_wifi_config(token_hash)`: service role only, own gym only, returns `{version, networks:[{ssid,password}]}`.
+- [x] `scanner_heartbeat(token_hash, firmware, status jsonb default '{}')` replaces the 2-argument version: stores the status, returns `wifi_version` and `forget_local`; 1.4.0 heartbeats unchanged.
+- [x] Rules check: 22 Wi-Fi checks added; 52 of 52 passed (testing-schema.md).
 
 Edge Function `checkin`:
 - [ ] Heartbeat: pass `wifi_version`, `wifi_ssid`, `wifi_rssi`, `heap_min`, `uptime`, `local_ssid`; reply `wifi_version`, `forget_local`.

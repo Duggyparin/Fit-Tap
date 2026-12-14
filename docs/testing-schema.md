@@ -40,6 +40,16 @@ What it checks:
 | Token round trip | A token from `admin_register_scanner` is accepted by `scanner_heartbeat` |
 | Link results saved | Tapping another member's card in link mode saves `already_linked` on the request, which stays pending |
 | Heartbeat reply (#28, #12) | `pending_link` is true while a link request waits |
+| Wi-Fi networks, owner only (#35) | Owner A saves and reorders networks; staff and other gyms cannot change them; bad passwords, more than 3 networks and a new network without a password are refused |
+| Wi-Fi passwords never reach the browser (#35) | `gym_wifi_secret` and Vault are refused for signed-in users; `scanner_wifi_config` too |
+| Each scanner gets only its own gym's networks (#35) | Gym A's scanner gets its list in order with passwords; gym B's gets none; a wrong token gets `unauthorized` |
+| Heartbeat Wi-Fi status (#34–#36) | The reply carries `wifi_version` and `forget_local`; the reported network, signal, local network and memory are saved; a 1.4.0 heartbeat still works |
+| Vault clean-up and log (#35) | Removing a network deletes its Vault secret; the activity log has the changes and never a password |
+
+Last run: 2026-12-14 on a local copy (`npx supabase db reset --local` in a
+throwaway folder, all migrations up to `20261214000000_scanner_wifi.sql`):
+**52 of 52 passed**. Run it on a database WITHOUT real data: the test card
+IDs (for example `04BBBBBBBBBBBB`) may clash with real test cards.
 
 The script is in [supabase/tests/rules_check.sql](../supabase/tests/rules_check.sql): open it, press **Ctrl+A** and **Ctrl+C**, and paste it into a new SQL Editor snippet.
 

@@ -294,6 +294,192 @@ select 'The link result is saved on the request, which stays open',
        l.result = 'already_linked' and l.status = 'pending', l.status || ' / ' || coalesce(l.result, 'no result')
 from public.link_request l where l.request_id = (select v::uuid from fittap_test.vars where k = 'request');
 
+-- ---------- Scanner Wi-Fi networks (#35, migration 20261214000000) ----------
+reset role;
+insert into public.scanner (scanner_id, gym_id, scanner_name, token_hash, hardware_status, is_default) values
+  ('f0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000002', 'Gym B door',
+   encode(extensions.digest('test-token-gym-b', 'sha256'), 'hex'), 'at_gym', true);
+insert into fittap_test.vars values
+  ('hash_b', encode(extensions.digest('test-token-gym-b', 'sha256'), 'hex')),
+  ('vault_before', (select count(*)::text from vault.secrets where description = 'FitTap Wi-Fi password'));
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+
+do $$
+declare
+  v_version integer;
+begin
+  v_version := public.owner_save_wifi_networks(
+    '[{"ssid":"Test Gym WiFi","password":"gympass123"},{"ssid":"Juan’s iPhone","password":"hotspot99"}]');
+  insert into fittap_test.results values ('Wi-Fi: the owner saves 2 networks (version 1)', v_version = 1, v_version::text);
+end $$;
+
+insert into fittap_test.vars
+select 'net_' || position, network_id::text from public.gym_wifi_network;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Wi-Fi: the owner reads the names in order, never a password',
+       string_agg(ssid, ' > ' order by position) = 'Test Gym WiFi > Juan’s iPhone' and bool_and(has_password),
+       string_agg(ssid, ' > ' order by position)
+from public.gym_wifi_network;
+
+do $$
+begin
+  perform 1 from public.gym_wifi_secret limit 1;
+  insert into fittap_test.results values ('Wi-Fi: the browser cannot read which secret holds a password', false, 'it was readable');
+exception when others then
+  insert into fittap_test.results values ('Wi-Fi: the browser cannot read which secret holds a password', sqlstate = '42501', sqlerrm);
+end $$;
+
+do $$
+begin
+  perform 1 from vault.decrypted_secrets limit 1;
+  insert into fittap_test.results values ('Wi-Fi: the browser cannot read Vault', false, 'it was readable');
+exception when others then
+  insert into fittap_test.results values ('Wi-Fi: the browser cannot read Vault', sqlstate = '42501', sqlerrm);
+end $$;
+
+do $$
+begin
+  perform public.owner_save_wifi_networks('[{"ssid":"Short","password":"1234"}]');
+  insert into fittap_test.results values ('Wi-Fi: a password under 8 characters is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Wi-Fi: a password under 8 characters is refused', sqlerrm = 'bad_wifi_password', sqlerrm);
+end $$;
+
+do $$
+begin
+  perform public.owner_save_wifi_networks(
+    '[{"ssid":"A","password":""},{"ssid":"B","password":""},{"ssid":"C","password":""},{"ssid":"D","password":""}]');
+  insert into fittap_test.results values ('Wi-Fi: more than 3 networks are refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Wi-Fi: more than 3 networks are refused', sqlerrm = 'too_many_networks', sqlerrm);
+end $$;
+
+do $$
+begin
+  perform public.owner_save_wifi_networks('[{"ssid":"New one","password":null}]');
+  insert into fittap_test.results values ('Wi-Fi: a new network needs a password (or "" for open)', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Wi-Fi: a new network needs a password (or "" for open)', sqlerrm = 'password_required', sqlerrm);
+end $$;
+
+-- Reorder: the hotspot first, both passwords kept (password null).
+do $$
+declare
+  v_version integer;
+begin
+  v_version := public.owner_save_wifi_networks(jsonb_build_array(
+    jsonb_build_object('network_id', (select v from fittap_test.vars where k = 'net_2'), 'password', null, 'ssid', 'Juan’s iPhone'),
+    jsonb_build_object('network_id', (select v from fittap_test.vars where k = 'net_1'), 'password', null, 'ssid', 'Test Gym WiFi')));
+  insert into fittap_test.results values ('Wi-Fi: reordering keeps the passwords (version 2)', v_version = 2, v_version::text);
+end $$;
+
+-- Staff A cannot change networks.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.owner_save_wifi_networks('[]');
+  insert into fittap_test.results values ('Wi-Fi: staff cannot change the networks (owner only)', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Wi-Fi: staff cannot change the networks (owner only)', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Wi-Fi: staff can see the network names', count(*) = 2, count(*) || ' visible' from public.gym_wifi_network;
+
+-- Owner B sees nothing of gym A.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Wi-Fi: owner B cannot see gym A''s networks', count(*) = 0, count(*) || ' visible' from public.gym_wifi_network;
+
+do $$
+begin
+  perform public.scanner_wifi_config('x');
+  insert into fittap_test.results values ('Wi-Fi: a signed-in user cannot call scanner_wifi_config', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Wi-Fi: a signed-in user cannot call scanner_wifi_config', sqlstate = '42501', sqlerrm);
+end $$;
+
+-- The scanners (what the check-in Edge Function does).
+reset role;
+set local role service_role;
+do $$
+declare
+  v_reply jsonb;
+begin
+  v_reply := public.scanner_wifi_config((select v from fittap_test.vars where k = 'hash_a'));
+  insert into fittap_test.results values ('Wi-Fi: gym A''s scanner gets its list in order, with passwords',
+    v_reply ->> 'version' = '2'
+      and v_reply -> 'networks' -> 0 ->> 'ssid' = 'Juan’s iPhone'
+      and v_reply -> 'networks' -> 0 ->> 'password' = 'hotspot99'
+      and v_reply -> 'networks' -> 1 ->> 'password' = 'gympass123',
+    (v_reply -> 'networks' -> 0 ->> 'ssid') || ' / version ' || (v_reply ->> 'version'));
+
+  v_reply := public.scanner_wifi_config((select v from fittap_test.vars where k = 'hash_b'));
+  insert into fittap_test.results values ('Wi-Fi: gym B''s scanner never gets gym A''s networks',
+    jsonb_array_length(v_reply -> 'networks') = 0, v_reply::text);
+
+  v_reply := public.scanner_wifi_config((select v from fittap_test.vars where k = 'hash_wrong'));
+  insert into fittap_test.results values ('Wi-Fi: a wrong token gets no networks',
+    v_reply ->> 'error' = 'unauthorized', v_reply::text);
+
+  v_reply := public.scanner_heartbeat((select v from fittap_test.vars where k = 'hash_a'), '1.5.0',
+    '{"wifi_version":2,"wifi_ssid":"Juan’s iPhone","wifi_rssi":-61,"local_ssid":"Setup Net","heap_min":151000,"uptime":3600}');
+  insert into fittap_test.results values ('Wi-Fi: the heartbeat reply carries the list version',
+    (v_reply ->> 'wifi_version')::int = 2 and not (v_reply ->> 'forget_local')::boolean, v_reply::text);
+
+  v_reply := public.scanner_heartbeat((select v from fittap_test.vars where k = 'hash_b'), '1.4.0');
+  insert into fittap_test.results values ('Wi-Fi: a 1.4.0 heartbeat (no status) still works',
+    (v_reply ->> 'ok')::boolean, v_reply::text);
+end $$;
+
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Wi-Fi: the scanner''s status is saved (network, signal, local network, memory)',
+       s.wifi_ssid = 'Juan’s iPhone' and s.wifi_rssi = -61 and s.local_ssid = 'Setup Net'
+         and s.heap_min = 151000 and s.wifi_version_applied = 2,
+       coalesce(s.wifi_ssid, '-') || ' ' || coalesce(s.local_ssid, '-')
+from public.scanner s where s.scanner_id = 'f0000000-0000-4000-8000-000000000001';
+
+-- "Forget" the local network: owner asks, the heartbeat tells the scanner, the scanner confirms.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select public.owner_forget_local_network('f0000000-0000-4000-8000-000000000001');
+reset role;
+set local role service_role;
+do $$
+declare
+  v_reply jsonb;
+begin
+  v_reply := public.scanner_heartbeat((select v from fittap_test.vars where k = 'hash_a'), '1.5.0', '{"local_ssid":"Setup Net"}');
+  insert into fittap_test.results values ('Wi-Fi: "Forget" reaches the scanner in the heartbeat',
+    (v_reply ->> 'forget_local')::boolean, v_reply::text);
+  v_reply := public.scanner_heartbeat((select v from fittap_test.vars where k = 'hash_a'), '1.5.0', '{"local_ssid":""}');
+  insert into fittap_test.results values ('Wi-Fi: once the scanner forgot it, the request is cleared',
+    not (v_reply ->> 'forget_local')::boolean, v_reply::text);
+end $$;
+
+-- Removing a network deletes its password from Vault.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+select public.owner_save_wifi_networks(jsonb_build_array(
+  jsonb_build_object('network_id', (select v from fittap_test.vars where k = 'net_1'), 'password', null, 'ssid', 'Test Gym WiFi')));
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Wi-Fi: removing a network deletes its password from Vault',
+       count(*) = (select v::int + 1 from fittap_test.vars where k = 'vault_before'),
+       count(*) || ' FitTap Wi-Fi secrets'
+from vault.secrets where description = 'FitTap Wi-Fi password';
+
+insert into fittap_test.results (name, passed, detail)
+select 'Wi-Fi: the activity log has the changes, never a password',
+       count(*) >= 3 and bool_and(detail not like '%gympass123%' and detail not like '%hotspot99%'),
+       count(*) || ' entries'
+from public.gym_audit_log
+where gym_id = 'a0000000-0000-4000-8000-000000000001' and action in ('wifi_networks_changed', 'wifi_local_forgotten');
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare
