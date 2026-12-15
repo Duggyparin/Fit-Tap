@@ -6,7 +6,7 @@ Build history. For the current status and what to do next, read
 ## Handover (2026-12-15)
 
 - [x] `docs/HANDOVER.md` (+ PDF) and `.github/copilot-instructions.md`, so the project can continue with GitHub Copilot. No app code, migration or firmware changed.
-- [x] Checked on the way: the live project (read-only), the Git history (no secrets found), and a restore of the newest backup (61 of 61 tables match). Rules check on that local copy: 0 of 104 failed. Live rules check: not run yet.
+- [x] Checked on the way: the live project (read-only), the Git history (no secrets found), and a restore of the newest backup (61 of 61 tables match). Rules check on that local copy: 0 of 104 failed. Live rules check (2026-12-15): 0 of 104 failed, no test data left behind.
 - [x] Found: the rules check stops on real data, because two of its test card IDs already exist there. Fixed in the test file.
 - [~] M13: watchdog (60 s), TLS limit (10 s) and card reader check written in firmware 1.5.0. Not tested on a board.
 - [x] M11: firmware 1.5.0 compiled for the first time, without errors: 1,462,693 bytes, 74% (esp32 4.0.0, NimBLE-Arduino 2.6.0). Details: `firmware/gym_scanner_1_5/README.md`.

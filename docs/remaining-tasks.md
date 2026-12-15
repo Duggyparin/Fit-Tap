@@ -23,14 +23,14 @@ Part C must be done before a real gym pays you.
 - [x] Fresh backup with the support update (2026-12-15 15:41). Its restore test
       passed (67 of 67 tables), and so did the rules check on that local copy:
       `0 of 104 failed`.
+- [x] Rules check on the **live** project: `0 of 104 failed` (M3, 2026-12-15).
+      Repeat it after every migration.
 - [x] Firmware 1.5.0 compiles: 74% of the space (M11, 2026-12-15).
 
 ## Part A: this week, no hardware
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).
-- [ ] **Rules check on the live project: not run yet.** Copy it with the
-      command in HANDOVER.md M3, then run it in the SQL Editor. Good result: `0 of 104 failed` (M3).
 - [ ] **Check that a ticket email arrives** in your inbox (M7).
 - [ ] **Publish the Google sign-in app**, then test with a Google account that
       is not a test user (M5, go-live.md step 5).

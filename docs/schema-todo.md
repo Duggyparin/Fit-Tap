@@ -197,7 +197,7 @@ Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email
 Go live (steps in go-live.md, 2 and 10):
 - [x] 2026-12-15: migrations pushed, `send-email` and `storage-cleanup` deployed (401 without the secret), timers active, `git push`.
 - [x] Rules check on a local copy of the real data (2026-12-15): 0 of 104 failed.
-- [ ] Rules check in the live SQL Editor: not run yet (expect 0 of 104 failed). Use the command in HANDOVER.md, M3.
+- [x] Rules check in the live SQL Editor (2026-12-15): 0 of 104 failed. Repeat after every migration (HANDOVER.md, M3).
 - [x] Changed two test card IDs in `supabase/tests/rules_check.sql` (2026-12-15): the old ones clashed with simulator cards in the live data.
 - [x] Resend key and notification address set; one Critical ticket and the admin reply worked end to end (2026-12-15).
 - [ ] Confirm that an email really arrives in the inbox (Resend accepted 2; not confirmed).

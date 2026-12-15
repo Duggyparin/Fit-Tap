@@ -173,7 +173,7 @@ account. No real gym uses it yet.
 | 16 migrations, up to `20261214050000_cron_secret.sql` | Live | |
 | Security rules (RLS) | Live | See the two results below |
 | Rules check, **local** copy | Passed | 2026-12-15: `0 of 104 failed`, on a copy of the real data with all 16 migrations |
-| Rules check, **live** project | **Not run yet** | Steps in section D, M3 |
+| Rules check, **live** project | Passed | 2026-12-15: `0 of 104 failed`. No test data was left behind. Repeat after every migration (D, M3) |
 | 7 timers (pg_cron) | Live | All runs of the last 7 days succeeded |
 | Automatic anonymizing after 1 year | Live | |
 | Moving a scanner between stock, gym and repair | Planned | No function yet |
@@ -257,11 +257,11 @@ is done.
 - Files: go-live.md step 7.
 - Done when: owner, staff and admin each finish their steps, on a phone too. Include one iPhone.
 
-**M3. Security check on the live project**
-- Missing: the live check was **not run yet**. The local check passed (`0 of 104 failed`).
+**M3. Security check on the live project: done 2026-12-15**
+- Result: `0 of 104 failed` on the live project, and on a local copy. **Run it again after every migration.**
 - Why: it proves one gym cannot see another gym's data.
 - Fixed 2026-12-15: two test card IDs in the check clashed with simulator cards in your real data (`duplicate key ... nfc_card_card_uid_key`). The test file now uses other IDs.
-- How: run this in PowerShell. It copies the check to your clipboard. Then paste it into a new Supabase SQL Editor snippet and press **Run**.
+- How: run this in PowerShell. It copies the check to your clipboard. Then paste it into a new Supabase SQL Editor snippet and press **Run**. Supabase shows a warning: choose **Run without RLS** (the other button changes the script).
 
 ```
 Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
@@ -566,7 +566,7 @@ Times are rough guesses for evenings and weekends. Tick as you go.
 
 1. [ ] Copy `FitTap-backups` to another device. Save your recovery codes. (30 min)
 2. [x] Make a fresh backup and run the restore test. (Done 2026-12-15; repeat weekly)
-3. [ ] Run the rules check on the live project. (15 min)
+3. [x] Run the rules check on the live project. (Done 2026-12-15: 0 of 104 failed)
 4. [ ] Confirm a ticket email arrives. (10 min)
 5. [ ] Publish the Google app and test with a new account. (20 min)
 6. [ ] Replace the placeholder addresses (M1) with Copilot. (30 min)
