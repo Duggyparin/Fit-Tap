@@ -90,7 +90,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 - Phase 1 works with mock data (image kept in memory). Real storage comes with Supabase (private storage bucket).
 
 ### Privacy notice and retention (#22, #23)
-- Data requests go to the gym (owner name and contact from Settings), with FitTap support as backup: support@fittap.example (placeholder).
+- Data requests go to the gym (owner name and contact from Settings), with FitTap support as backup: the address in `src/lib/config.ts`.
 - Personal details are kept until 1 year after the membership ends, then anonymized automatically.
 - The notice text is in one file (`src/lib/privacy.ts`) with a version number, marked "DRAFT - to be reviewed". Each member's accepted version is saved.
 

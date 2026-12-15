@@ -143,11 +143,13 @@ into Supabase, never into the website.
 2. **APIs & Services > OAuth consent screen**: choose **External**, app name
    "FitTap", your Gmail as the support and developer contact. Scopes: only
    the basic ones (email, profile, openid). Save.
-   - While the app is in **Testing**, only the Google accounts listed under
-     **Test users** can sign in. **Before real owners use it, click Publish
-     app** (Google Auth Platform > Audience). With only the basic scopes this
-     needs no Google review and no domain of your own; your approval in
-     Access requests still decides who gets in.
+   - **Branding**: home page `https://<your-website>`, privacy policy
+     `https://<your-website>/privacy`. Leave the logo empty: a logo needs
+     Google's brand verification.
+   - **Before real owners use it, click Publish app** (Google Auth Platform >
+     Audience). While the app is in **Testing**, Google may refuse accounts
+     that are not listed under **Test users**. Your approval in Access
+     requests still decides who gets in.
 3. **APIs & Services > Credentials > Create credentials > OAuth client ID**:
    - Application type: **Web application**, name "FitTap".
    - **Authorized redirect URIs**: the **Callback URL** that Supabase shows

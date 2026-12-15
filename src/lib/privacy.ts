@@ -9,7 +9,7 @@ import { SUPPORT_EMAIL } from './config'
 import { todayInManila } from './format'
 import { addMonth } from './platform'
 
-export const PRIVACY_VERSION = '2026-12-draft2' // draft2: support chats and photos (2026-12-14)
+export const PRIVACY_VERSION = '2026-12-draft3' // draft3: real support email (2026-12-15)
 export const PRIVACY_STATUS = 'DRAFT - to be reviewed'
 export const RETENTION_MONTHS = 12 // after the last membership ends
 
@@ -54,6 +54,78 @@ export function privacyNotice(
     {
       title: 'Contact',
       text: `Ask the gym: ${contact.name} (${contact.detail}). If you cannot reach the gym, write to FitTap support: ${SUPPORT_EMAIL}.`,
+    },
+  ]
+}
+
+// The public privacy policy of the website (/privacy): for owners, staff and
+// anyone who signs in with Google. DRAFT, not yet checked by a lawyer. Keep it
+// true: when FitTap stores or shares something new, change it here too.
+export const SITE_PRIVACY_UPDATED = 'December 15, 2026'
+
+export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
+  return [
+    {
+      title: 'What FitTap is',
+      text: [
+        'FitTap is a check-in and membership system for gyms in the Philippines. Gym owners and staff use this website to manage members, payments and the card scanner at the door.',
+        'This policy covers the people who sign in here (gym owners and staff) and the gym members whose details a gym stores in FitTap.',
+      ],
+    },
+    {
+      title: 'What we get when you sign in with Google',
+      text: [
+        'FitTap receives only your basic Google profile: your name, email address, profile picture link and Google account ID. FitTap cannot read your Gmail, files, contacts or calendar, and never sees your Google password.',
+        'We use it only to log you in, to show FitTap who is asking for access, and to connect you to the right gym. We do not sell it, use it for advertising, or use it to train AI.',
+      ],
+    },
+    {
+      title: 'What we store about gym owners and staff',
+      text: [
+        'Your name, email address, role and gym, a record of important actions you take in FitTap, and the support messages and photos you send us.',
+        'If you turn on phone notifications, we also store the address your browser gives us to reach that phone.',
+      ],
+    },
+    {
+      title: 'What gyms store about their members',
+      text: [
+        'Name, phone number, email address (if given), photo, card number, memberships, payment records and check-in times. The gym uses these to manage memberships and to confirm who is at the door.',
+        'The gym is responsible for this data, and FitTap handles it for the gym. Members should ask their gym first about their data.',
+      ],
+    },
+    {
+      title: 'Who can see the data',
+      text: [
+        'Each gym sees only its own data. FitTap sees it when that is needed to run or support the system.',
+        'We use these companies to run FitTap: Supabase (database, login and pictures, stored in India), Vercel (this website), Google (sign-in) and Resend (notification emails). Phone notifications also pass through the notification service of your browser or phone. This means data is processed outside the Philippines.',
+        'We do not sell personal data.',
+      ],
+    },
+    {
+      title: 'How long we keep it',
+      text: [
+        'Gym members: name, contact details and photo are removed 1 year after the last membership ends. Payment and attendance records stay without those details.',
+        'Support chats and tickets: 2 years. Their photos are deleted 1 year after the ticket is closed or the message was sent.',
+        'Owner and staff accounts: while the account is in use. Write to us to have your account deleted. We may need to keep some records, for example of payments.',
+        'Backup copies may hold older data for a while after it is removed here.',
+      ],
+    },
+    {
+      title: 'Cookies',
+      text: [
+        'FitTap keeps you logged in by saving your login in your browser. FitTap has no advertising and no visitor tracking.',
+      ],
+    },
+    {
+      title: 'Your rights',
+      text: [
+        'Under the Data Privacy Act of 2012 (RA 10173) you may ask to see, correct or delete your personal data, object to its use, and withdraw your consent. You may also complain to the National Privacy Commission.',
+        'You can disconnect FitTap from your Google account at any time in your Google account settings.',
+      ],
+    },
+    {
+      title: 'Changes',
+      text: ['When this policy changes, we update this page and the date at the top.'],
     },
   ]
 }

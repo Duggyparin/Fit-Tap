@@ -1,5 +1,5 @@
 import { Nfc } from 'lucide-react'
-import { Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useNavigate } from 'react-router'
 import Button from '../components/Button'
 import ErrorNote from '../components/ErrorNote'
 import Icon from '../components/Icon'
@@ -70,6 +70,12 @@ export default function LoginPage() {
               : 'Demo version: opens the sample gym.'}
           </p>
         </div>
+        <Link
+          to="/privacy"
+          className="flex min-h-11 items-center px-3 text-sm text-ink-muted underline"
+        >
+          Privacy policy
+        </Link>
         {import.meta.env.DEV && (
           <p className="text-xs">
             <SupabaseStatus />

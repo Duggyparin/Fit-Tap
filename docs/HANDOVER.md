@@ -245,11 +245,10 @@ is done.
 
 #### Software
 
-**M1. Placeholder contact addresses**
-- Missing: `SUPPORT_EMAIL` is still `support@fittap.example`. `FEEDBACK_URL` is empty.
-- Why: the fake address shows in the privacy notice, in Settings and behind "Send feedback".
-- Files: `src/lib/config.ts`.
-- Done when: those three places show your real address on the live site.
+**M1. Contact address: done 2026-12-15**
+- `SUPPORT_EMAIL` in `src/lib/config.ts` is now your real Gmail. It shows on the public privacy page (`/privacy`), in the member privacy notice, in Settings and behind "Send feedback".
+- `FEEDBACK_URL` is empty on purpose: "Send feedback" opens an email. Put a Messenger link there later if you want one.
+- To use another address later, change that one line and raise `PRIVACY_VERSION`.
 
 **M2. Full test on the real project**
 - Missing: one complete run of every flow.
@@ -280,9 +279,12 @@ Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 #### Go-live setup
 
 **M5. Publish the Google sign-in app**
-- Missing: **unverified** if it is published. If not, only your listed test users can log in.
-- Why: a real owner would be refused by Google.
-- Where: Google Auth Platform > Audience > Publish app. Free, no domain needed.
+- Status 2026-12-15: **not published**. The live login still uses the login key (OAuth client) of another Google project, "Arte Rish Gallery". A separate "FitTap" Google project is being set up to replace it.
+- People outside the test list **can** log in today: two accounts that are not on it did (2026-12-10 and 2026-12-15). Google does not apply the test-user limit to apps that only ask for name, email and profile. So this is **not urgent** for a few gyms.
+- Why: owners should see a FitTap login, and it should not depend on another project's settings.
+- Order: privacy page (`/privacy`, built 2026-12-15) > FitTap project: **Branding** (home page and privacy policy link) > **Audience > Publish app** > **Clients > Create client** > paste its Client ID and secret in Supabase > test. A login key cannot be moved between projects, so FitTap needs its own.
+- Keep the old login key until the new login works.
+- No logo for now: a logo needs Google's brand verification. Without verification, people may see the website address instead of "FitTap" on Google's screen.
 - Done when: a Google account that is **not** a test user reaches "Waiting for approval".
 
 **M6. Phone notifications (#31)**
@@ -316,6 +318,29 @@ Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 
 - **Buy a custom domain before the first gym, so moving hosts later doesn't change the address owners use.** It costs money every year: compare prices first. It also lets FitTap email owners (Resend needs a domain).
 - Moving needs: the two public keys, the rule that sends every address to `index.html`, the new address in Supabase and Google sign-in, and `SITE_URL` for emails. Without your own domain, your website address also changes.
+
+**What to change when you move to your own domain**
+
+Do the "add" steps first. Remove the old address only after the new one works.
+
+| Where | Field | Change to |
+|---|---|---|
+| Website host | Domains | Add the domain, then set the DNS records the host shows |
+| Supabase > Authentication > URL Configuration | Site URL | `https://<your-domain>` |
+| Same page | Redirect URLs | **Add** `https://<your-domain>/**` (keep the old one for now) |
+| Supabase > Edge Functions > Secrets | `SITE_URL` | `https://<your-domain>` (links inside emails) |
+| Same page | `EMAIL_FROM` | `FitTap <hello@<your-domain>>`, only **after** the domain is verified in Resend |
+| Google > FitTap project > Branding | Authorized domains | **Add** `<your-domain>` |
+| Same page | Application home page | `https://<your-domain>` |
+| Same page | Privacy policy link | `https://<your-domain>/privacy` |
+| Same page | Terms of service link | Only if you filled it in |
+| Google > FitTap project > Clients | Authorized JavaScript origins | Only if you filled it in |
+
+- **Do not change:** Google's *Authorized redirect URI* (`https://<project-ref>.supabase.co/auth/v1/callback`), the Client ID and secret, the website's two public keys, and the scanner's address. They point to Supabase, not to your website.
+- Also: send the old address to the new one, and update your Facebook page and the gym agreement.
+- Everyone must log in once more, add the new Home Screen icon, and turn phone notifications on again. Phones tie these to the address.
+- Done when: a login, an email link and a phone notification all work on the new address.
+
 - **Not decided yet.** Choose before you charge money, and test the move before the first gym, so owners learn only one address.
 - Done when: FitTap runs on a plan that allows business use.
 
@@ -569,7 +594,7 @@ Times are rough guesses for evenings and weekends. Tick as you go.
 3. [x] Run the rules check on the live project. (Done 2026-12-15: 0 of 104 failed)
 4. [ ] Confirm a ticket email arrives. (10 min)
 5. [ ] Publish the Google app and test with a new account. (20 min)
-6. [ ] Replace the placeholder addresses (M1) with Copilot. (30 min)
+6. [x] Replace the placeholder addresses (M1). Done 2026-12-15.
 7. [ ] Set up phone notifications (go-live.md step 8). (1 to 2 hours)
 8. [ ] Do the full test run on the live site (go-live.md step 7). (2 hours)
 9. [ ] Order the parts. (1 hour, then about 1 to 2 weeks of waiting)
@@ -745,7 +770,7 @@ the newest backup folder for it, so keep a copy outside this PC.
 | Email "Failed ... 403" | The address is not your Resend account's address | Use the same address, or verify a domain in Resend |
 | Rules check: `duplicate key ... nfc_card_card_uid_key` | An old copy of the check: its test card IDs clashed with your data | Copy the file again with the command in D, M3 |
 | Rules check ends in a red error | It is made that way, to undo its test data | Read the first line: `0 of 104 failed` is good |
-| Owner cannot log in with Google | The Google app is still in Testing | Publish it (M5) |
+| Owner cannot log in with Google | The Google app may still be in Testing, or the website address is missing in Supabase > Redirect URLs | Publish it (M5); check the Redirect URLs (table in M9) |
 | Project is paused | 1 week without activity on Free | Supabase dashboard > **Restore project** |
 | Wokwi: "HTTPS failed" | The simulator's certificate check is unreliable | Use `TEST_SKIP_CERT_CHECK` in Wokwi **only**, never on a real scanner |
 | "Stopped / Scanner revoked" | The token is wrong, rotated or revoked | Rotate it in Admin > Scanners, update `secrets.h`, upload |
@@ -800,7 +825,7 @@ Use **Add Context**, or type `#` and the file name.
 
 ### Ready prompts
 
-**1. Placeholder addresses (M1)**
+**1. Change the support email or add a Messenger link (M1)**
 > Read docs/HANDOVER.md, gap M1. In src/lib/config.ts, set SUPPORT_EMAIL to
 > `<my public support email>` and FEEDBACK_URL to `<my Messenger link>`. List
 > every screen that shows them. Change nothing else. Run lint and build.

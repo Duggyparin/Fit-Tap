@@ -217,3 +217,4 @@ One line per decision, grouped by part.
 - `docs/HANDOVER.md` is the starting point for continuing with GitHub Copilot.
 - Firmware 1.5.0 restarts after hanging for 60 s (not 30: one request on a bad connection can take about 40 s). While the card reader does not answer, it sends no heartbeats, so "Online" on the website means "can read cards".
 - Buy a custom domain before the first gym, so moving hosts later does not change the address owners use. (Changes the earlier "no paid domain" budget rule; Vercel's free plan is for non-commercial use only. The new host is not chosen yet.)
+- The support address is the platform admin's own Gmail for now, and the public privacy policy is at `/privacy`. A separate FitTap Gmail can replace it later in `src/lib/config.ts`.

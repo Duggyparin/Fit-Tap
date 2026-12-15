@@ -12,6 +12,7 @@ Build history. For the current status and what to do next, read
 - [x] M11: firmware 1.5.0 compiled for the first time, without errors: 1,462,693 bytes, 74% (esp32 4.0.0, NimBLE-Arduino 2.6.0). Details: `firmware/gym_scanner_1_5/README.md`.
 - [x] M4: fresh backup `2026-12-15_1541`; restore test 67 of 67 tables; fixed rules check 0 of 104 failed on that copy.
 - [x] M9 looked up (Vercel Hobby is non-commercial only); drafts for M18, M19 and M20 in `docs/drafts/`.
+- [x] M1: real support email, and a public privacy policy at `/privacy` (linked from the login page and Support > Contact). The text is a draft, not reviewed by a lawyer.
 - Next: the checklist in HANDOVER.md section E, with boxes in [remaining-tasks.md](remaining-tasks.md).
 
 ## Website screens, built with sample data

@@ -1,4 +1,5 @@
-import { ExternalLink, Headset, Mail, MessageCircle, MessageSquare, Phone, type LucideIcon } from 'lucide-react'
+import { ExternalLink, Headset, Mail, MessageCircle, MessageSquare, Phone, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { Link } from 'react-router'
 import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
@@ -57,6 +58,13 @@ export function ContactDetails() {
         <Icon icon={MessageSquare} className="text-ink-muted" />
         Send feedback
       </a>
+      <Link
+        to="/privacy"
+        className="flex min-h-14 items-center gap-3 rounded-xl border border-line bg-card px-4 font-medium"
+      >
+        <Icon icon={ShieldCheck} className="text-ink-muted" />
+        Privacy policy
+      </Link>
     </div>
   )
 }

@@ -34,8 +34,8 @@ Part C must be done before a real gym pays you.
 - [ ] **Check that a ticket email arrives** in your inbox (M7).
 - [ ] **Publish the Google sign-in app**, then test with a Google account that
       is not a test user (M5, go-live.md step 5).
-- [ ] **Replace the placeholder addresses** `SUPPORT_EMAIL` and `FEEDBACK_URL`
-      in `src/lib/config.ts` (M1).
+- [x] **Replace the placeholder support email** in `src/lib/config.ts` (M1),
+      and add the public privacy page `/privacy`. Done 2026-12-15.
 - [ ] **Phone notifications (#31)**: keys, secrets, `send-push`, webhook,
       Vercel (M6, go-live.md step 8).
 - [ ] **Full test run** on the live site, also on a phone (M2, go-live.md step 7).

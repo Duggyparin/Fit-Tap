@@ -39,6 +39,7 @@ const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage'))
 const MembersPage = lazy(() => import('./pages/MembersPage'))
 const MorePage = lazy(() => import('./pages/MorePage'))
 const PlansPage = lazy(() => import('./pages/PlansPage'))
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const RegisterMemberPage = lazy(() => import('./pages/RegisterMemberPage'))
 const RenewPage = lazy(() => import('./pages/RenewPage'))
 const ReportsPage = lazy(() => import('./pages/ReportsPage'))
@@ -59,6 +60,7 @@ export default function App() {
           {/* No navigation around these. */}
           <Route path="login" element={<LoginPage />} />
           <Route path="logout" element={<LogoutPage />} />
+          <Route path="privacy" element={<PrivacyPage />} />
 
           {/* Everything below needs a login (and, in LIVE mode, the loaded data). */}
           <Route element={<AuthGate />}>
