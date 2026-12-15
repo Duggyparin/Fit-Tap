@@ -76,7 +76,7 @@ passwords were found. Keep it that way, because the repo is public.
 | `supabase/functions/` | The 5 server functions |
 | `supabase/tests/` | `rules_check.sql` (104 security checks) |
 | `firmware/gym_scanner/` | Firmware 1.4.0. The fallback. **Do not change** |
-| `firmware/gym_scanner_1_5/` | Firmware 1.5.0 with Wi-Fi setup. Never compiled |
+| `firmware/gym_scanner_1_5/` | Firmware 1.5.0 with Wi-Fi setup. Compiles; not tested on a board |
 | `firmware/wokwi/` | Simulator files |
 | `scripts/` | Backup and restore test |
 | `docs/` | Plans, decisions, guides |
@@ -172,7 +172,7 @@ account. No real gym uses it yet.
 |---|---|---|
 | 16 migrations, up to `20261214050000_cron_secret.sql` | Live | |
 | Security rules (RLS) | Live | See the two results below |
-| Rules check, **local** copy | Passed | 2026-12-15: `0 of 104 failed`, on a copy of the real data with all 16 migrations. Two test card IDs were swapped first (see M3) |
+| Rules check, **local** copy | Passed | 2026-12-15: `0 of 104 failed`, on a copy of the real data with all 16 migrations |
 | Rules check, **live** project | **Not run yet** | Steps in section D, M3 |
 | 7 timers (pg_cron) | Live | All runs of the last 7 days succeeded |
 | Automatic anonymizing after 1 year | Live | |
@@ -214,14 +214,14 @@ account. No real gym uses it yet.
 |---|---|---|
 | Database and `checkin` function | Live | |
 | Website: Settings > Scanner Wi-Fi, and Set up scanner Wi-Fi | Live | Useful only with firmware 1.5.0 |
-| Firmware side | Written, **never compiled** | |
+| Firmware side | Compiles | **Not tested on a real board** |
 
 ### Firmware
 
 | Version | Status | Notes |
 |---|---|---|
 | 1.4.0 | Written. Works in the Wokwi simulator | **Not tested on real hardware.** Wi-Fi is fixed in `secrets.h` |
-| 1.5.0 | Written. **Never compiled** | Adds Wi-Fi setup, the setup button and memory reports |
+| 1.5.0 | Compiles (2026-12-15, 74% of the space). **Not tested on a real board** | Adds Wi-Fi setup, the setup button, memory reports, the watchdog and the card reader check |
 | LED ring version | Planned | Needs new code. See section D |
 | Updates over Wi-Fi (OTA) | Later | 1.5.0's memory layout leaves room for it |
 
@@ -229,8 +229,8 @@ account. No real gym uses it yet.
 
 | Part | Status | Notes |
 |---|---|---|
-| `scripts/backup.ps1` | Works | Last backup: 2026-12-15 01:43, **before** the support migrations |
-| `scripts/restore-test.ps1` | Works | Passed 2026-12-15: all 61 tables match, with all 16 migrations |
+| `scripts/backup.ps1` | Works | Last backup: 2026-12-15 15:41, with all 16 migrations |
+| `scripts/restore-test.ps1` | Works | Passed 2026-12-15 on that backup: all 67 tables match |
 | Automatic backups | None | The Free plan has none. Back up by hand every week |
 | Copy outside this PC | To do | See section B |
 
@@ -260,22 +260,22 @@ is done.
 **M3. Security check on the live project**
 - Missing: the live check was **not run yet**. The local check passed (`0 of 104 failed`).
 - Why: it proves one gym cannot see another gym's data.
-- **Known problem:** the check makes test cards with the IDs `04AAAAAAAAAAAA` and `04BBBBBBBBBBBB`. Your data already has at least one of them, from the simulator. Pasted as it is, the check stops with `duplicate key value ... nfc_card_card_uid_key`. Nothing is damaged, but nothing is checked either.
-- How: run this in PowerShell. It copies the check with other card IDs to your clipboard. Then paste it into a new Supabase SQL Editor snippet and press **Run**.
+- Fixed 2026-12-15: two test card IDs in the check clashed with simulator cards in your real data (`duplicate key ... nfc_card_card_uid_key`). The test file now uses other IDs.
+- How: run this in PowerShell. It copies the check to your clipboard. Then paste it into a new Supabase SQL Editor snippet and press **Run**.
 
 ```
-(Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8).Replace('04AAAAAAAAAAAA','04FA17AB0000A1').Replace('04BBBBBBBBBBBB','04FA17AB0000B2') | Set-Clipboard
+Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 ```
 
-- Lasting fix, for Copilot: change those two IDs inside the test file.
 - Files: `supabase/tests/rules_check.sql`, testing-schema.md.
 - Done when: the red box says `0 of 104 failed`. The red box is normal.
 
-**M4. Fresh backup, and a copy outside the PC**
-- Missing: a backup made after the support migrations.
+**M4. A copy of the backup outside the PC**
+- Done 2026-12-15: a fresh backup (`2026-12-15_1541`), and its restore test passed.
+- Missing: a copy on another device. Then a new backup every week.
 - Why: the Free plan has no automatic backups. One broken disk loses everything.
 - Files: `scripts/backup.ps1`, `scripts/restore-test.ps1`.
-- Done when: there is a new folder with `data.sql` and `storage`, the restore test passes, and a copy is on another device.
+- Done when: the newest backup folder is also on an encrypted USB drive or in a private cloud folder.
 
 #### Go-live setup
 
@@ -305,11 +305,19 @@ is done.
 - Other limits (database size, picture storage, data transfer) exist too. **Unverified**: check supabase.com/pricing.
 - Done when: you look at Supabase > Usage once a month.
 
-**M9. Check if Vercel Hobby is allowed for a paid service**
-- Missing: an answer. Vercel's free plan is meant for personal, **non-commercial** use. **Unverified** for your case: read their current fair use rules.
-- Why: once gyms pay you, the website could be blocked.
-- Options: Vercel Pro (paid), or a free host that allows business use. Choose before you charge money.
-- Done when: you have read the rules and picked one.
+**M9. Move off Vercel's free plan before a gym pays**
+- Checked 2026-12-15: **Vercel Hobby is not allowed for FitTap once gyms pay.** Its terms say personal or non-commercial use only. Testing without payment looks fine, but ask Vercel if you are unsure.
+
+| Option | Cost a month | Notes |
+|---|---|---|
+| **Cloudflare Workers (static site)**, suggested | Free | Unlimited visits to static files. No ban on business use found in its terms. New terms start 2027-01-15: **read them first** |
+| Netlify Free | Free | Says commercial projects are allowed. 300 credits a month: one deploy = 15, 1 GB of traffic = 20. When they run out, the website **stops** until the next month |
+| Vercel Pro | US$20 for one developer | Nothing to move. Includes US$20 of usage |
+
+- **Buy a custom domain before the first gym, so moving hosts later doesn't change the address owners use.** It costs money every year: compare prices first. It also lets FitTap email owners (Resend needs a domain).
+- Moving needs: the two public keys, the rule that sends every address to `index.html`, the new address in Supabase and Google sign-in, and `SITE_URL` for emails. Without your own domain, your website address also changes.
+- **Not decided yet.** Choose before you charge money, and test the move before the first gym, so owners learn only one address.
+- Done when: FitTap runs on a plan that allows business use.
 
 Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup`, the Resend key, the notification email, your GCash/Maya details, your contact number and email.
 
@@ -320,13 +328,12 @@ Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup
 - Files: `firmware/gym_scanner/`, hardware-test-guide.md Parts A and B.
 - Done when: every row of table B3 is filled in as expected.
 
-**M11. Compile 1.5.0**
-- Missing: it was written without a compiler.
-- Why: the first compile will probably show errors. Most likely in the **NimBLE** (Bluetooth) calls, because that library changed between versions.
-- Files: `firmware/gym_scanner_1_5/setup_mode.h`, its `README.md` (exact settings).
-- You need about 8 GB free disk space for the ESP32 package.
-- Done when: **Verify** succeeds with "Minimal SPIFFS" and the size is under 85%.
-- Stuck on NimBLE? Add `#define FITTAP_NO_BLE` in `secrets.h`. Setup then uses only the FitTap-Setup page, which also works on iPhones.
+**M11. Compile 1.5.0: done 2026-12-15**
+- It compiles without errors: 1,462,693 of 1,966,080 bytes (**74%**; the limit we set is 85%). Built with placeholder secrets.
+- One harmless warning about `NimBLEService::start()`.
+- Versions and sizes: `firmware/gym_scanner_1_5/README.md`. Use the same versions if a later compile fails.
+- "It compiles" does not mean "it works". Bluetooth, memory and the card reader still need a real board (M12, M13).
+- Bluetooth problems on the board? Add `#define FITTAP_NO_BLE` in `secrets.h`. Setup then uses only the FitTap-Setup page, which also works on iPhones.
 
 **M12. Memory and hotspot tests on 1.5.0**
 - Missing: all real memory numbers.
@@ -334,13 +341,14 @@ Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup
 - Files: hardware-test-guide.md Parts C, D and E; the table in schema-todo.md.
 - Done when: lowest free memory stays above **40 KB** during a tap, and the 24-hour test passes.
 
-**M13. Watchdog timer**
-- Missing: neither firmware turns on a watchdog. A watchdog restarts the board if the program hangs.
-- Why: without it, a frozen scanner stays frozen until someone unplugs it.
-- Also missing: if the PN532 is not found at start, the scanner waits forever. If it stops working later, the scanner still looks **Online**.
-- Files: `firmware/gym_scanner_1_5/gym_scanner_1_5.ino` (`setup()` and `loop()`). **Never 1.4.0.**
-- The timeout must be longer than the slowest normal step. One server request can take several seconds, so start with about 30 seconds.
-- Done when: a test build that hangs on purpose restarts by itself, and the reader is checked again from time to time.
+**M13. Watchdog timer and card reader check**
+- Written 2026-12-15 in 1.5.0. It compiles, but it is **not tested on a board**. 1.4.0 does not have it.
+- Watchdog: if the program hangs for **60 seconds**, the board restarts by itself. (Not 30: one request on a bad connection can take about 40 seconds, and a healthy scanner must not restart.)
+- A secure connection that gets stuck now stops after 10 seconds. The library's own limit is 120.
+- Card reader: checked every 30 seconds. If it stops answering, the screen shows "Reader / not found", the scanner keeps trying to start it, and it sends **no heartbeats**. So the website shows it as **offline**, and you get the offline ticket.
+- Files: `firmware/gym_scanner_1_5/gym_scanner_1_5.ino`, `setup_mode.h`.
+- `FITTAP_TEST_HANG` in `secrets.h` is for **testing only** and OFF by default.
+- Done when: test C8 in hardware-test-guide.md passes on a real board.
 
 **M14. Setup button (GPIO 4)**
 - Missing: only the real button. The code is already in 1.5.0.
@@ -364,16 +372,19 @@ Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup
 - Done when: 2 or 3 owners said what they would pay.
 
 **M18. A simple gym agreement**
+- A draft exists: [drafts/gym-agreement.md](drafts/gym-agreement.md).
 - Missing: a signed page. Include: who owns the scanner, the **replacement fee** if it is lost, stolen or broken, the monthly fee and due date, the support targets, and who is responsible for member data.
 - Support targets in the app: Critical = same day, spare in 24 to 48 hours. High = 1 business day. Medium = 2 to 3 days. Low = within a week.
 - Done when: someone with legal knowledge has read it, and the first gym signs it.
 
 **M19. Receipts and tax (BIR)**
+- Questions to bring: [drafts/accountant-questions.md](drafts/accountant-questions.md).
 - FitTap's payment records are **not official BIR receipts**. The gym must still give its own.
 - Before you charge gyms, ask about registering your own business (DTI and BIR). **Unverified: ask an accountant.**
 
 **M20. Setup visit and training (#2), support promise (#5)**
-- Missing: a one-page visit checklist, and a reply time you can keep.
+- A draft exists: [drafts/setup-visit-and-support.md](drafts/setup-visit-and-support.md).
+- Missing: the reply time you can keep.
 - Done when: both are written down.
 
 ### D2. SHOULD, soon after
@@ -420,7 +431,6 @@ Done when all three pass. They have **never been run**.
 | Automatic SMS (#14, phase 2) | Costs money per text |
 | Online payments (#20) | Needs a registered business |
 | **Supabase Pro**, US$25 a month | Move **before about 19 scanners**. Adds daily backups. Check the price first |
-| Own domain | Needed to email owners |
 
 ### D4. The scanner: parts, wiring, building, testing
 
@@ -555,7 +565,7 @@ Times are rough guesses for evenings and weekends. Tick as you go.
 **This week, no hardware**
 
 1. [ ] Copy `FitTap-backups` to another device. Save your recovery codes. (30 min)
-2. [ ] Make a fresh backup and run the restore test. (30 min)
+2. [x] Make a fresh backup and run the restore test. (Done 2026-12-15; repeat weekly)
 3. [ ] Run the rules check on the live project. (15 min)
 4. [ ] Confirm a ticket email arrives. (10 min)
 5. [ ] Publish the Google app and test with a new account. (20 min)
@@ -567,7 +577,7 @@ Times are rough guesses for evenings and weekends. Tick as you go.
 **While waiting for the parts**
 
 10. [ ] Learning guide, Stages 0 to 3. (8 to 11 evenings)
-11. [ ] Free 8 GB, install Arduino IDE, compile **1.4.0**, then **1.5.0**. (1 to 3 evenings)
+11. [ ] Install Arduino IDE, then press Verify on **1.4.0** and **1.5.0**. Both already compile with arduino-cli. (1 evening)
 12. [ ] Talk to 2 or 3 gym owners about prices. (1 week)
 13. [ ] Privacy review, gym agreement, tax questions. (1 to 3 weeks of waiting)
 
@@ -576,7 +586,7 @@ Times are rough guesses for evenings and weekends. Tick as you go.
 14. [ ] Test each part alone. (2 to 4 evenings)
 15. [ ] 1.4.0 on the breadboard, Part B. (1 to 2 evenings)
 16. [ ] 1.5.0: Parts C and D. (3 to 5 evenings)
-17. [ ] Watchdog and reader check. (1 to 2 evenings)
+17. [ ] Watchdog and reader test, Part C8. (1 evening)
 18. [ ] 24-hour memory test, Part E. (1 day, mostly waiting)
 19. [ ] Optional now: LED ring and its code. (2 to 3 evenings)
 20. [ ] Solder, box, durability tests. (1 to 2 weeks)
@@ -584,7 +594,7 @@ Times are rough guesses for evenings and weekends. Tick as you go.
 
 **First gym**
 
-22. [ ] Check Vercel's rules (M9), then back up.
+22. [ ] Buy a custom domain, move to a host that allows business use (M9), then back up.
 23. [ ] **Rotate or register** the real scanner's token. An old "Front door" token once appeared in a screenshot.
 24. [ ] Install it, train the staff for 1 hour, stay for the first busy hour. (1 day)
 25. [ ] Watch tickets, emails and Scanners every day for 2 weeks.
@@ -635,14 +645,12 @@ Test migrations on a local copy first:
 ```
 powershell -ExecutionPolicy Bypass -File scripts\restore-test.ps1 -KeepRunning
 docker cp supabase\tests\rules_check.sql supabase_db_fittap-restore-test:/tmp/rules_check.sql
-docker exec -u root supabase_db_fittap-restore-test sed -i "s/04AAAAAAAAAAAA/04FA17AB0000A1/g; s/04BBBBBBBBBBBB/04FA17AB0000B2/g" /tmp/rules_check.sql
 docker exec supabase_db_fittap-restore-test psql -q -U postgres -d postgres -f /tmp/rules_check.sql
 npx supabase stop --no-backup --workdir "$env:TEMP\fittap-restore-test"
 ```
 
 Good result: `0 of 104 failed`, near the end, in a red error. The red error is
-normal. These exact commands were run on 2026-12-15 and worked. The `sed` line
-swaps two test card IDs that your real data already uses (see M3).
+normal. These commands were run on 2026-12-15 and worked.
 
 ### Deploy the functions
 
@@ -735,7 +743,7 @@ the newest backup folder for it, so keep a copy outside this PC.
 | "Could not load FitTap" after a migration | A new `scanner` column was not granted to the website (2026-12-14) | Grant the column in a new migration. See `20261214010000_scanner_wifi_grants.sql` |
 | Email "Not sent: no notify_email set" | No address was saved | Admin > Settings > Your email notifications > **Save email settings**. Old ones are not sent later |
 | Email "Failed ... 403" | The address is not your Resend account's address | Use the same address, or verify a domain in Resend |
-| Rules check: `duplicate key ... nfc_card_card_uid_key` | Your data already has a card with the same test ID | Use the command in D, M3 |
+| Rules check: `duplicate key ... nfc_card_card_uid_key` | An old copy of the check: its test card IDs clashed with your data | Copy the file again with the command in D, M3 |
 | Rules check ends in a red error | It is made that way, to undo its test data | Read the first line: `0 of 104 failed` is good |
 | Owner cannot log in with Google | The Google app is still in Testing | Publish it (M5) |
 | Project is paused | 1 week without activity on Free | Supabase dashboard > **Restore project** |
@@ -797,10 +805,10 @@ Use **Add Context**, or type `#` and the file name.
 > `<my public support email>` and FEEDBACK_URL to `<my Messenger link>`. List
 > every screen that shows them. Change nothing else. Run lint and build.
 
-**2. Fix the 1.5.0 compile errors (M11)**
+**2. Fix a compile error in 1.5.0**
 > I'm compiling firmware/gym_scanner_1_5 for "ESP32 Dev Module" with partition
 > scheme "Minimal SPIFFS". My esp32 core version is `<version>` and
-> NimBLE-Arduino is `<version>`. Here is the full error text: `<paste>`.
+> NimBLE-Arduino is `<version>`. It compiled with the versions in its README. Here is the full error text: `<paste>`.
 > Explain each error in plain words, then fix only what is needed. Keep the tap
 > flow and the Bluetooth protocol in src/lib/wifiSetup.ts the same. Don't touch
 > firmware/gym_scanner.
@@ -810,11 +818,11 @@ Use **Add Context**, or type `#` and the file name.
 > a beginner in electronics. After each step, tell me what I should see and wait
 > for my answer. I will paste Serial Monitor lines. Never ask for my secrets.h.
 
-**4. Watchdog and reader check (M13)**
-> Read gap M13 in docs/HANDOVER.md. In firmware/gym_scanner_1_5 only, add the
-> ESP32 task watchdog (about 30 seconds) and check the PN532 from time to time.
-> If the reader stops answering, show "Reader / not found" and try to start it
-> again. Setup mode must not trigger the watchdog. Explain how I can test it.
+**4. Test the watchdog and reader check (M13)**
+> Read gap M13 in docs/HANDOVER.md and Part C8 in docs/hardware-test-guide.md.
+> Guide me through C8 one step at a time on my real board. I will paste the
+> Serial Monitor lines. If a test fails, explain why before you change code, and
+> change only firmware/gym_scanner_1_5.
 
 **5. LED ring (S10)**
 > Plan first, don't write code yet. I want to replace the green and red LEDs

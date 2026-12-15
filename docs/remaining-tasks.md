@@ -20,18 +20,17 @@ Part C must be done before a real gym pays you.
 - [x] Support tickets, chat and emails (#37, #38, #39) live.
 - [x] Scanner Wi-Fi settings (#35) live on the website and server.
 - [x] Resend key, notification address, GCash/Maya details and contact details saved.
-- [x] Restore test passed (61 of 61 tables), and the rules check passed on that
-      local copy: `0 of 104 failed` (2026-12-15).
+- [x] Fresh backup with the support update (2026-12-15 15:41). Its restore test
+      passed (67 of 67 tables), and so did the rules check on that local copy:
+      `0 of 104 failed`.
+- [x] Firmware 1.5.0 compiles: 74% of the space (M11, 2026-12-15).
 
 ## Part A: this week, no hardware
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).
-- [ ] **Make a fresh backup**, then run the restore test (M4). The last backup
-      is from before the support update.
-- [ ] **Rules check on the live project: not run yet.** First copy it with the
-      command in HANDOVER.md M3 (it swaps two card IDs that clash with your
-      data), then run it in the SQL Editor. Good result: `0 of 104 failed` (M3).
+- [ ] **Rules check on the live project: not run yet.** Copy it with the
+      command in HANDOVER.md M3, then run it in the SQL Editor. Good result: `0 of 104 failed` (M3).
 - [ ] **Check that a ticket email arrives** in your inbox (M7).
 - [ ] **Publish the Google sign-in app**, then test with a Google account that
       is not a test user (M5, go-live.md step 5).
@@ -51,7 +50,8 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 
 - [ ] **Order the parts** for one scanner and one spare (M15).
 - [ ] **Learn the basics**: Stages 0 to 3 of the learning guide.
-- [ ] **Compile** 1.4.0, then 1.5.0. Needs about 8 GB free disk space (M11).
+- [ ] **Install Arduino IDE** and press Verify on 1.4.0 and 1.5.0. Both already
+      compile with arduino-cli (M11).
 - [ ] **Test each part alone**: LED, OLED, then PN532.
 - [ ] **New token**: rotate the "Front door" token, or register a new scanner.
       The old token appeared in a screenshot.
@@ -59,7 +59,8 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
       test in [testing-schema.md](testing-schema.md) part 3 (#28).
 - [ ] **1.5.0 on a real board**: Parts C and D, with the setup button on GPIO 4
       (M12, M14, #34, #35, #36).
-- [ ] **Watchdog timer and card reader check** in 1.5.0 (M13).
+- [ ] **Watchdog and card reader check** (M13): written in 1.5.0 and it
+      compiles; still to test on a board (Part C8).
 - [ ] **24-hour memory test**: Part E (M12).
 - [ ] **LED ring** (24 LEDs) with its own firmware version (S10). Can wait.
 - [ ] **Solder, ABS box, durability tests** (D4).
@@ -71,10 +72,14 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **Privacy notice (#22)** reviewed by someone who knows the Data Privacy
       Act, then remove "DRAFT" (M16).
 - [ ] **Check your prices (#1)** with 2 or 3 gym owners (M17).
-- [ ] **Gym agreement**: scanner ownership, replacement fee, support targets (M18).
-- [ ] **Receipts, BIR and business registration**: ask an accountant (M19).
-- [ ] **Read Vercel's rules** for paid services on the free plan (M9).
-- [ ] **Setup visit checklist and 1-hour training (#2)** (M20).
+- [ ] **Gym agreement** (draft in `docs/drafts/`): scanner ownership, replacement fee, support targets (M18).
+- [ ] **Receipts, BIR and business registration**: ask an accountant (M19;
+      questions in `docs/drafts/`).
+- [ ] **Buy a custom domain** before the first gym, so moving hosts later does
+      not change the address owners use (M9). It also lets FitTap email owners.
+- [ ] **Move off Vercel's free plan** before a gym pays: it is for
+      non-commercial use only. Options and costs: HANDOVER.md M9.
+- [ ] **Setup visit checklist and 1-hour training (#2)** (M20; draft in `docs/drafts/`).
 - [ ] **Support promise (#5)**: your reply time (M20).
 - [ ] **Owner guide (#4)**: short videos in Filipino or Bisaya (S1).
 
@@ -99,7 +104,7 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **#33** Gyms pay their subscription in the website.
 - [ ] **#14 phase 2**: automatic renewal SMS.
 - [ ] **#20 Online payments** (blocked: needs business registration).
-- [ ] **Own domain**, so FitTap can email owners.
+- [ ] **Emails to gym owners**, once there is a domain.
 
 ## Ideas, not decided
 

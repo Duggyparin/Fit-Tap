@@ -66,13 +66,13 @@ line says `FitTap schema checks: 0 of 104 failed`, then only `PASS` lines.
 Without `20261214010000_scanner_wifi_grants.sql` the scanner-columns check
 fails with "permission denied for table scanner", the same error that broke
 the live login on 2026-12-14. Also run on 2026-12-15 on a copy of the
-real data: 0 of 104 failed, with two test card IDs swapped (command below).
+real data: 0 of 104 failed.
 Live project: not run yet. The script undoes all its test data.
 
-The script is in [supabase/tests/rules_check.sql](../supabase/tests/rules_check.sql): copy it with this PowerShell command, then paste it into a new SQL Editor snippet. (The command swaps two test card IDs that already exist in the live data; without that, the check stops with `duplicate key`.)
+The script is in [supabase/tests/rules_check.sql](../supabase/tests/rules_check.sql): copy it with this PowerShell command, then paste it into a new SQL Editor snippet. (Copied before 2026-12-15? Copy it again: two old test card IDs clashed with real data and stopped the check with `duplicate key`.)
 
 ```
-(Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8).Replace('04AAAAAAAAAAAA','04FA17AB0000A1').Replace('04BBBBBBBBBBBB','04FA17AB0000B2') | Set-Clipboard
+Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 ```
 
 ## 2. Hash test (Deno)

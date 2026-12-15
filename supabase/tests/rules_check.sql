@@ -59,8 +59,8 @@ insert into public.scanner (scanner_id, gym_id, scanner_name, token_hash, hardwa
    encode(extensions.digest('test-token-gym-a', 'sha256'), 'hex'), 'at_gym', true);
 
 insert into public.nfc_card (gym_id, member_id, card_uid, card_number, status) values
-  ('a0000000-0000-4000-8000-000000000001', null, '04AAAAAAAAAAAA', 'T-0001', 'stock'),
-  ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', '04BBBBBBBBBBBB', 'T-0002', 'active'),
+  ('a0000000-0000-4000-8000-000000000001', null, '04FA17AB0000A1', 'T-0001', 'stock'),
+  ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', '04FA17AB0000B2', 'T-0002', 'active'),
   ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', '04CCCCCCCCCCCC', 'T-0003', 'active');
 
 insert into fittap_test.vars values
@@ -186,7 +186,7 @@ end $$;
 -- ---------- The website cannot call the scanner functions ----------
 do $$
 begin
-  perform public.scanner_tap('x', '04AAAAAAAAAAAA');
+  perform public.scanner_tap('x', '04FA17AB0000A1');
   insert into fittap_test.results values ('A signed-in user cannot call scanner_tap', false, 'it ran');
 exception when others then
   insert into fittap_test.results values ('A signed-in user cannot call scanner_tap', sqlstate = '42501', sqlerrm);
@@ -205,7 +205,7 @@ set local role anon;
 
 do $$
 begin
-  perform public.scanner_tap('x', '04AAAAAAAAAAAA');
+  perform public.scanner_tap('x', '04FA17AB0000A1');
   insert into fittap_test.results values ('A logged-out visitor cannot call scanner_tap', false, 'it ran');
 exception when others then
   insert into fittap_test.results values ('A logged-out visitor cannot call scanner_tap', sqlstate = '42501', sqlerrm);
@@ -237,7 +237,7 @@ declare
   v_hash  text := (select v from fittap_test.vars where k = 'hash_a');
   v_reply jsonb;
 begin
-  v_reply := public.scanner_tap(v_hash, '04AAAAAAAAAAAA');
+  v_reply := public.scanner_tap(v_hash, '04FA17AB0000A1');
   insert into fittap_test.results values ('A stock card tap returns unknown (#11)',
     v_reply ->> 'mode' = 'checkin' and v_reply ->> 'reason' = 'unknown', v_reply::text);
 
@@ -245,7 +245,7 @@ begin
   insert into fittap_test.results values ('An active member is allowed, with days left to the last day',
     (v_reply ->> 'allowed')::boolean and (v_reply ->> 'days_left')::int = 19, v_reply::text);
 
-  v_reply := public.scanner_tap(v_hash, '04BBBBBBBBBBBB');
+  v_reply := public.scanner_tap(v_hash, '04FA17AB0000B2');
   insert into fittap_test.results values ('A frozen membership is denied with reason frozen (#15)',
     v_reply ->> 'reason' = 'frozen', v_reply::text);
 

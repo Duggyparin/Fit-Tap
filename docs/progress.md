@@ -7,7 +7,11 @@ Build history. For the current status and what to do next, read
 
 - [x] `docs/HANDOVER.md` (+ PDF) and `.github/copilot-instructions.md`, so the project can continue with GitHub Copilot. No app code, migration or firmware changed.
 - [x] Checked on the way: the live project (read-only), the Git history (no secrets found), and a restore of the newest backup (61 of 61 tables match). Rules check on that local copy: 0 of 104 failed. Live rules check: not run yet.
-- [x] Found: the rules check stops on real data, because two of its test card IDs already exist there. Workaround and fix: HANDOVER.md, M3.
+- [x] Found: the rules check stops on real data, because two of its test card IDs already exist there. Fixed in the test file.
+- [~] M13: watchdog (60 s), TLS limit (10 s) and card reader check written in firmware 1.5.0. Not tested on a board.
+- [x] M11: firmware 1.5.0 compiled for the first time, without errors: 1,462,693 bytes, 74% (esp32 4.0.0, NimBLE-Arduino 2.6.0). Details: `firmware/gym_scanner_1_5/README.md`.
+- [x] M4: fresh backup `2026-12-15_1541`; restore test 67 of 67 tables; fixed rules check 0 of 104 failed on that copy.
+- [x] M9 looked up (Vercel Hobby is non-commercial only); drafts for M18, M19 and M20 in `docs/drafts/`.
 - Next: the checklist in HANDOVER.md section E, with boxes in [remaining-tasks.md](remaining-tasks.md).
 
 ## Website screens, built with sample data
@@ -55,7 +59,7 @@ the go-live steps are listed in schema-todo.md under "Planned: support".
 Plan and decisions: roadmap.md "Scanner Wi-Fi setup". Build order for this
 session (each step committed): 1 database, 2 Edge Function, 3 website, 4
 firmware 1.5.0 (new folder `firmware/gym_scanner_1_5/`; 1.4.0 untouched),
-then `docs/hardware-test-guide.md`. Live since 2026-12-14: migration `20261214000000` applied, `checkin` function deployed, website pushed (commits up to `886a18a`). Firmware 1.5.0 still not compiled.
+then `docs/hardware-test-guide.md`. Live since 2026-12-14: migration `20261214000000` applied, `checkin` function deployed, website pushed (commits up to `886a18a`). Firmware 1.5.0 compiles since 2026-12-15.
 Incident 2026-12-14: the live login broke ("Could not load FitTap") because
 the new scanner columns were not granted to the website. Fix:
 `20261214010000_scanner_wifi_grants.sql` + the website falls back when Wi-Fi
@@ -64,7 +68,7 @@ columns are unreadable + a rules check for it (53 of 53 on a local copy).
 - [x] 1. Database: `supabase/migrations/20261214000000_scanner_wifi.sql` (networks, Vault passwords, scanner Wi-Fi status, heartbeat with `wifi_version`/`forget_local`, `scanner_wifi_config`) + 22 rules checks; 52 of 52 passed on a local copy. Applied to the live project 2026-12-14.
 - [x] 2. Edge Function `checkin`: heartbeat passes the optional Wi-Fi status (malformed fields dropped), new `{"type":"wifi_config"}` request. 9 curl tests passed against a local copy (function code served with Node, since Avast blocks the local Deno runner's downloads). Reusable script: `supabase/tests/checkin_wifi_curl.sh`. Deployed 2026-12-14, after the migration (the new code calls the 3-argument `scanner_heartbeat`).
 - [x] 3. Website: Settings > Scanner Wi-Fi (`src/components/wifi/ScannerWifiSettings.tsx`, owner only: list of up to 3, write-only passwords, reorder/remove, order warning, hotspot tips, per-scanner status, "Set on the scanner" + Forget); Scanners > Set up scanner Wi-Fi (`src/pages/WifiSetupPage.tsx`: browser check, Bluetooth flow, code-box fallback, FitTap-Setup steps for iPhone/Android); Bluetooth protocol + simulated scanner in `src/lib/wifiSetup.ts`. Loads without errors before the migration is applied. Browser test on sample data: 28 of 28.
-- [~] 4. Firmware 1.5.0 WRITTEN in `firmware/gym_scanner_1_5/` (normal mode with networks in order + heartbeat Wi-Fi status + list fetch + Forget + GPIO 4 button + heap log; setup mode with FitTap-Setup page and NimBLE Bluetooth; Wokwi test build with `!` Serial commands). **NOT compiled**: the ESP32 board package did not fit on the disk (0.29 GB left; removed again). **NOT tested in Wokwi**: Wokwi needs your account (browser); its steps are in hardware-test-guide.md. Next: compile once ~8 GB is free (command in `firmware/gym_scanner_1_5/README.md`), fix what the compiler reports, then the guide's Part C.
+- [~] 4. Firmware 1.5.0 WRITTEN in `firmware/gym_scanner_1_5/` (normal mode with networks in order + heartbeat Wi-Fi status + list fetch + Forget + GPIO 4 button + heap log; setup mode with FitTap-Setup page and NimBLE Bluetooth; Wokwi test build with `!` Serial commands). **NOT compiled at that time** (done 2026-12-15): the ESP32 board package did not fit on the disk (0.29 GB left; removed again). **NOT tested in Wokwi**: Wokwi needs your account (browser); its steps are in hardware-test-guide.md. Next: compile once ~8 GB is free (command in `firmware/gym_scanner_1_5/README.md`), fix what the compiler reports, then the guide's Part C.
 - [x] 5. `docs/hardware-test-guide.md`: Parts A to G (server update, 1.4.0 first, 1.5.0, hotspot tests, 24-hour heap test, failure table, asking Copilot).
 
 Decisions are in [decisions.md](decisions.md); database changes still needed are in

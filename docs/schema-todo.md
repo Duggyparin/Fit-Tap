@@ -154,8 +154,8 @@ Edge Function `checkin`:
 - [x] New `{"type":"wifi_config"}` request.
 - [x] Deploy order on the live project: migration `20261214000000` FIRST, then `npx supabase functions deploy checkin --no-verify-jwt`. Done 2026-12-14 (both succeeded).
 
-Firmware 1.5.0 (written 2026-12-14 in `firmware/gym_scanner_1_5/`; **not compiled yet**, the PC ran out of disk space for the ESP32 package; [ ] below = still to verify on a compiler/board):
-- [ ] Compile: partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)"; size under 85% (record it in the firmware README).
+Firmware 1.5.0 (written 2026-12-14 in `firmware/gym_scanner_1_5/`; compiles since 2026-12-15; [ ] below = still to verify on a board):
+- [x] Compile: partition scheme "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)": 1,462,693 bytes, 74% (2026-12-15, limit 85%).
 - [x] Written: release Bluetooth memory at the start of normal mode; NimBLE only in setup mode.
 - [x] Written: `Preferences` (wifi_store.h): mode flag, n0..n2, local network, ver.
 - [x] Written: connect in order (local, website list, optional WIFI_SSID), 15 s each, back-off 5 s to 30 s, forever; country PH.
@@ -166,7 +166,8 @@ Firmware 1.5.0 (written 2026-12-14 in `firmware/gym_scanner_1_5/`; **not compile
 - [x] Written: BLE service (NimBLE, protocol = `src/lib/wifiSetup.ts`): credentials need WRITE_ENC + WRITE_AUTHEN (passkey pairing with the OLED code), checked again in the callback; code characteristic = fallback check only.
 - [x] Written: heap log `[heap] label free min largest`, `heap_min`/`uptime` in the heartbeat; `char` buffers instead of `String` in the tap path.
 - [x] Written: Wokwi test build (`wokwi/`: no Bluetooth, `!nets !add !local !forget !clear !setup !heap` Serial commands, setup button on GPIO 4).
-- [ ] Compile, then hardware-test-guide.md Part C on a real board (Wokwi cannot test Bluetooth or the access point; it can test the connect order with `!add`/`!local`, heartbeats, OLED messages and the button).
+- [x] Written 2026-12-15: 60 s watchdog, 10 s TLS limit, card reader check every 30 s (no heartbeats while the reader does not answer, so the website shows it offline).
+- [ ] hardware-test-guide.md Part C (with C8) on a real board (Wokwi cannot test Bluetooth or the access point; it can test the connect order with `!add`/`!local`, heartbeats, OLED messages and the button).
 
 Website:
 - [x] Settings > Scanner Wi-Fi (owner): list editor, write-only passwords, order warning, hotspot tips, per-scanner status, "Set on the scanner: <name>" with Forget (2026-12-14, sample data tested).
@@ -195,9 +196,9 @@ Plan and decisions (2026-12-14): roadmap.md "Support chat, repair tickets, email
 
 Go live (steps in go-live.md, 2 and 10):
 - [x] 2026-12-15: migrations pushed, `send-email` and `storage-cleanup` deployed (401 without the secret), timers active, `git push`.
-- [x] Rules check on a local copy of the real data (2026-12-15): 0 of 104 failed, after swapping two test card IDs that already exist in the data.
+- [x] Rules check on a local copy of the real data (2026-12-15): 0 of 104 failed.
 - [ ] Rules check in the live SQL Editor: not run yet (expect 0 of 104 failed). Use the command in HANDOVER.md, M3.
-- [ ] Change the card IDs `04AAAAAAAAAAAA` and `04BBBBBBBBBBBB` in `supabase/tests/rules_check.sql`: they clash with simulator cards in the live data.
+- [x] Changed two test card IDs in `supabase/tests/rules_check.sql` (2026-12-15): the old ones clashed with simulator cards in the live data.
 - [x] Resend key and notification address set; one Critical ticket and the admin reply worked end to end (2026-12-15).
 - [ ] Confirm that an email really arrives in the inbox (Resend accepted 2; not confirmed).
 
@@ -266,7 +267,7 @@ changes made in the dashboard that are not in a migration.)
   the repo** (or any folder inside it). Keep it in a private, encrypted
   place outside the project, for example an encrypted drive or a private
   cloud folder only the owner of FitTap can open, and keep the last few weeks.
-- [x] Test a restore (Wave 1, #9): `scripts/restore-test.ps1` on 2026-12-10 loaded the backup into a database built from the migrations; all 57 tables matched. Again on 2026-12-15 with the support migrations: all 61 matched.
+- [x] Test a restore (Wave 1, #9): `scripts/restore-test.ps1` on 2026-12-10 loaded the backup into a database built from the migrations; all 57 tables matched. Again on 2026-12-15 with a fresh backup and the support migrations: all 67 matched.
 
 ## Tooling
 

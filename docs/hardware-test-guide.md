@@ -132,20 +132,20 @@ If HTTPS fails, see Part F ("HTTPS failed" / "TLS:" lines).
 
 ## Part C: firmware 1.5.0
 
-### C0. Compile first (1.5.0 has never been compiled)
+### C0. Compile first
 
-1.5.0 was written on 2026-12-14 without a compiler: the PC did not have the
-disk space for the ESP32 package. Before using a board:
+1.5.0 compiled without errors on 2026-12-15 (74% of the space, esp32 4.0.0,
+NimBLE-Arduino 2.6.0). Check that it also compiles in your Arduino IDE:
 
-1. Free about 8 GB on C: (Docker Desktop › Troubleshoot › "Clean / Purge
-   data" frees the Supabase test images; `scripts/backup.ps1` re-downloads
-   what it needs).
+1. Keep at least 3 GB free on C:. On a new PC you need about 8 GB for the
+   ESP32 package.
 2. Arduino IDE: open `firmware/gym_scanner_1_5/gym_scanner_1_5.ino`, create
    `secrets.h` from `secrets.example.h`, choose ESP32 Dev Module and the
-   **Minimal SPIFFS** partition scheme, press **✓ Verify**.
-3. If it reports errors, they are most likely in `setup_mode.h` (NimBLE
-   calls). Give Copilot the full error text and the file (Part G); the
-   expected behaviour is in `firmware/gym_scanner_1_5/README.md`.
+   **Minimal SPIFFS** partition scheme, press **✓ Verify**. The first time
+   takes about 8 minutes.
+3. A warning about `NimBLEService::start()` is harmless. If you see errors,
+   compare your library versions with `firmware/gym_scanner_1_5/README.md`
+   first. Then give Copilot the full error text and the file (Part G).
 4. When it compiles, write the size line ("Sketch uses … bytes (…%)") into
    the table in `firmware/gym_scanner_1_5/README.md`. Under 85% is fine.
 
@@ -164,6 +164,8 @@ as files of the Wokwi project. Use a TEST scanner token and don't save the proje
 | Type `!local Fake2,password2`, restart | Fake2 is tried first, then Fake1, then Wokwi-GUEST |
 | Type `04BBBBBBBBBBBB` (a test card) | `Card: …`, `Allowed: …` or `Denied: …` |
 | Type `!heap` | a `[heap]` line |
+| Type `!reader` | within about 35 s: `Reader: no answer`, OLED "Reader / not found"; type `!reader` again: `Reader: working again` |
+| Type `!hang` | about 60 s later it restarts with `Restarted by the watchdog` (**unverified** that Wokwi simulates this) |
 | Hold the blue setup button 5 s | `Entering Wi-Fi setup mode: setup button`, restart, `Setup mode 2` (page only in the Wokwi build) |
 
 Wokwi **cannot** test: Bluetooth (#34), the FitTap-Setup access point and page
@@ -301,6 +303,21 @@ shows the time between `Card:` and `Allowed:`. Note both:
 | 1.4.0 | |
 | 1.5.0 | |
 
+### C8. Watchdog and card reader check (1.5.0)
+
+Do this after C7. Before you touch a wire, unplug the USB cable, unless the
+step says "while it runs".
+
+| Test | Expected | Result |
+|---|---|---|
+| Normal start | `Watchdog: on` in the Serial Monitor | |
+| Add `#define FITTAP_TEST_HANG` to `secrets.h`, upload, wait | after 1 minute: `TEST: hanging on purpose`; about 60 s later it restarts and prints `Restarted by the watchdog` | |
+| **Remove** `FITTAP_TEST_HANG` again and upload | runs for 10 minutes without a restart | |
+| While it runs, pull only the PN532's **SS** wire (GPIO 5) | within about 35 s: `Reader: no answer`, OLED "Reader / not found", one red signal | |
+| Leave it like that for 6 minutes | the website shows the scanner as **Offline** | |
+| Put the wire back | within about 5 s: `Reader: working again`, OLED "Ready", Online again | |
+| Turn the router off for 5 minutes, then on | no watchdog restart (no new `boot mode` line); it reconnects | |
+
 ---
 
 ## Part D: phone hotspot tests (1.5.0)
@@ -362,6 +379,8 @@ the last 30 lines) for Part G.
 | `Heartbeat: no answer (400)` after the update | the function is new but the database is old | Run `npx supabase db push --remote` (Part A3, step 2) |
 | Website never says "Has the latest list" | the scanner is offline, or runs 1.4.0, or Part A3 was skipped | Check firmware 1.5.0 and Online; check Part A3 |
 | `Setup: low memory with both on` | not enough memory for Bluetooth + page | Allowed: one at a time (short press switches). Record the numbers |
+| `Restarted by the watchdog` | the program hung for 60 s | Note the lines above it and what you did; check that `FITTAP_TEST_HANG` is not in `secrets.h` |
+| `Reader: no answer` while it runs | a loose PN532 wire or weak power | Check the wires and 3.3 V; the scanner starts it again by itself |
 | Restarts by itself (`boot mode 0` again, `uptime` back to 0) | crash, often memory or power | Note the lines above `rst:`; check `[heap] min`; use a 2 A USB charger and a short cable |
 | iPhone doesn't open the setup page | captive page not detected | Safari › `http://192.168.4.1` |
 | Bluetooth: no "FitTap-…" in the list | not in setup mode, Bluetooth build off, or too far | Hold the setup button 5 s; check `Setup: Bluetooth on`; move closer |

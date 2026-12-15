@@ -18,3 +18,9 @@
 // OPTIONAL: build without Bluetooth (setup mode then only has the
 // FitTap-Setup page). Only if memory or flash runs short.
 // #define FITTAP_NO_BLE
+
+// ===== TESTING ONLY - OFF by default. Never use this at a gym. =====
+// Makes the scanner hang on purpose 1 minute after starting, to prove that the
+// watchdog restarts it (hardware-test-guide.md, C8). Switch it on by removing
+// the "//" below; put the "//" back and upload again right after the test.
+// #define FITTAP_TEST_HANG

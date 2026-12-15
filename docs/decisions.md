@@ -215,3 +215,5 @@ One line per decision, grouped by part.
 - A 24-LED WS2812 ring will replace the green and red LEDs. Not in any firmware yet: 1.4.0 and 1.5.0 still drive two LEDs, so the first breadboard tests use LEDs and the ring gets its own later version. The data pin is not decided (proposal: GPIO 25).
 - The first case is a ready ABS box; laser-cut acrylic or a 3D-printed wedge comes after the real parts are measured.
 - `docs/HANDOVER.md` is the starting point for continuing with GitHub Copilot.
+- Firmware 1.5.0 restarts after hanging for 60 s (not 30: one request on a bad connection can take about 40 s). While the card reader does not answer, it sends no heartbeats, so "Online" on the website means "can read cards".
+- Buy a custom domain before the first gym, so moving hosts later does not change the address owners use. (Changes the earlier "no paid domain" budget rule; Vercel's free plan is for non-commercial use only. The new host is not chosen yet.)

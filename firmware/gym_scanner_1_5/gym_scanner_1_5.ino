@@ -20,6 +20,10 @@
 //   website's network list changed and when to forget the local network.
 // - Memory: Bluetooth memory is released in normal mode; free memory is
 //   logged as "[heap] ..." lines in the Serial Monitor (115200 baud).
+// - Watchdog: if the program hangs for 60 seconds, the ESP32 restarts by
+//   itself. The card reader is checked every 30 seconds; while it does not
+//   answer, the OLED shows "Reader / not found", the scanner keeps trying to
+//   start it, and sends NO heartbeats, so the website shows it as offline.
 //
 // Normal mode keeps the 1.4.0 tap flow and speed. Online-only: if the
 // internet is down, the scanner shows "Offline" and staff check members in
@@ -43,9 +47,15 @@
 #include <ArduinoJson.h>
 #include "esp_wifi.h"
 #include "esp_bt.h"
+#include "esp_task_wdt.h"
+#include "esp_system.h"
 #include "secrets.h"     // CHECKIN_URL, SCANNER_TOKEN, optional WIFI_SSID/WIFI_PASS
 #include "ca_roots.h"    // CA_ROOTS: public root certificates
 #include "wifi_store.h"
+
+#ifdef FITTAP_TEST_HANG
+#warning "TESTING ONLY: FITTAP_TEST_HANG is on, this scanner will hang on purpose. Never use it at a gym."
+#endif
 
 const char *FIRMWARE_VERSION = "1.5.0";
 
@@ -66,6 +76,13 @@ const uint16_t      HTTP_TIMEOUT_MS     = 4000;    // how long to wait for the s
 const unsigned long TRY_NETWORK_MS      = 15000;   // per network
 const unsigned long NO_WIFI_SETUP_MS    = 120000;  // no Wi-Fi for 2 min after start = setup mode
 const unsigned long SETUP_HOLD_MS       = 5000;    // hold the button 5 s = setup mode
+// The watchdog must outlast the slowest normal step: one server request on a
+// bad connection (name lookup + connect + TLS + reply) can take about 40 s.
+const uint32_t      WATCHDOG_MS         = 60000;
+const uint32_t      TLS_TIMEOUT_S       = 10;      // the library's own default is 120 s
+const unsigned long READER_CHECK_MS     = 30000;   // is the PN532 still answering?
+const unsigned long READER_RETRY_MS     = 5000;    // not answering: try to start it again
+const uint8_t       READER_MAX_FAILS    = 3;       // one missed answer is not a fault
 
 // ---------- Devices and state ----------
 Adafruit_PN532   nfc(PN532_SS);
@@ -84,6 +101,9 @@ bool          linkWaiting     = false;
 char          linkName[24]    = "";
 bool          everConnected   = false;   // since this start
 unsigned long bootMs          = 0;
+bool          readerOk        = false;
+uint8_t       readerFails     = 0;
+unsigned long readerCheckedMs = 0;
 
 // The networks to try, in order: local, website list, secrets.h.
 WifiNet  candidates[1 + MAX_SERVER_NETS + 1];
@@ -106,6 +126,29 @@ struct CheckResult {
 };
 
 #include "setup_mode.h"   // after the globals it uses
+
+// ---------- Watchdog ----------
+
+// Restarts the ESP32 when feedWatchdog() is not called for WATCHDOG_MS.
+void startWatchdog() {
+  esp_task_wdt_config_t config = {};
+  config.timeout_ms = WATCHDOG_MS;
+  config.idle_core_mask = 1 << 0;   // keep the core's own check of core 0
+  config.trigger_panic = true;      // restart, not only a warning
+  // The Arduino core normally starts the watchdog already: then change it.
+  esp_err_t err = esp_task_wdt_reconfigure(&config);
+  if (err == ESP_ERR_INVALID_STATE) err = esp_task_wdt_init(&config);
+  if (err == ESP_OK) err = esp_task_wdt_add(NULL);   // watch this task (setup + loop)
+  Serial.printf("Watchdog: %s\n", err == ESP_OK ? "on" : esp_err_to_name(err));
+}
+
+void feedWatchdog() { esp_task_wdt_reset(); }
+
+// TEST ONLY: hangs on purpose, to prove that the watchdog restarts the board.
+void hangForTest() {
+  Serial.println("TEST: hanging on purpose. The watchdog should restart the board in about 60 s.");
+  while (true) delay(1000);
+}
 
 // ---------- Small helpers ----------
 
@@ -145,7 +188,8 @@ void showText(const char *line1, const char *line2) {
 
 void showIdle() {
   char line[32];
-  if (revoked) showText("Stopped", "Scanner revoked");
+  if (!readerOk) showText("Reader", "not found");
+  else if (revoked) showText("Stopped", "Scanner revoked");
   else if (WiFi.status() != WL_CONNECTED) {
     if (tryingIndex >= 0) {
       snprintf(line, sizeof(line), "%.21s", candidates[tryingIndex].ssid);
@@ -283,7 +327,9 @@ void manageWifi() {
 
 int postJson(const JsonDocument &request, JsonDocument &reply) {
   if (WiFi.status() != WL_CONNECTED) return 0;
+  feedWatchdog();   // each request gets the full watchdog time
   WiFiClientSecure client;
+  client.setHandshakeTimeout(TLS_TIMEOUT_S);
 #ifdef TEST_SKIP_CERT_CHECK
   client.setInsecure();   // DIAGNOSIS ONLY (Wokwi). Never on a real scanner.
 #else
@@ -450,6 +496,52 @@ void handleResult(const CheckResult &r) {
   showIdle();
 }
 
+// ---------- Card reader check ----------
+
+#ifdef SIMULATED_READER
+bool simulatedReader = true;   // "!reader" switches it off and on
+bool startReader() { return simulatedReader; }
+bool readerAnswers() { return simulatedReader; }
+#else
+bool startReader() {
+  nfc.begin();
+  uint32_t v = nfc.getFirmwareVersion();
+  if (!v || !nfc.SAMConfig()) return false;
+  Serial.printf("Found PN5%02X, firmware %d.%d\n", (int)((v >> 24) & 0xFF), (int)((v >> 16) & 0xFF), (int)((v >> 8) & 0xFF));
+  return true;
+}
+bool readerAnswers() { return nfc.getFirmwareVersion() != 0; }
+#endif
+
+// Called every loop. Working reader: asks every 30 s if it is still there
+// (a few ms, never right after a tap). Not working: tries to start it every 5 s.
+void checkReader() {
+  unsigned long now = millis();
+  if (!readerOk) {
+    if (now - readerCheckedMs < READER_RETRY_MS) return;
+    readerOk = startReader();
+    readerCheckedMs = millis();
+    if (readerOk) {
+      Serial.println("Reader: working again");
+      readerFails = 0;
+      heartbeatSent = false;   // back online on the website at once
+      showIdle();
+    }
+    return;
+  }
+  // After a missed answer, ask again after 1 s instead of 30 s.
+  if (now - readerCheckedMs < (readerFails ? 1000 : READER_CHECK_MS)) return;
+  if (now - lastTapMs < QUIET_AFTER_TAP_MS) return;
+  bool answers = readerAnswers();
+  readerCheckedMs = millis();
+  if (answers) { readerFails = 0; return; }
+  if (++readerFails < READER_MAX_FAILS) return;
+  readerOk = false;
+  Serial.println("Reader: no answer. No heartbeats until it works again. Check the wiring.");
+  showIdle();
+  signal(false);
+}
+
 // ---------- Reading a card ----------
 
 #ifdef SIMULATED_READER
@@ -462,6 +554,8 @@ void handleResult(const CheckResult &r) {
 //   !clear                 remove the website list
 //   !setup                 enter setup mode
 //   !heap                  show free memory
+//   !reader                unplug / plug in the simulated card reader
+//   !hang                  hang on purpose (the watchdog must restart it)
 void testCommand(char *line) {
   char *arg = strchr(line, ' ');
   if (arg) *arg++ = 0;
@@ -469,6 +563,11 @@ void testCommand(char *line) {
   if (comma) *comma++ = 0;
   if (!strcmp(line, "!nets")) buildCandidates();
   else if (!strcmp(line, "!heap")) logHeap("now");
+  else if (!strcmp(line, "!hang")) hangForTest();
+  else if (!strcmp(line, "!reader")) {
+    simulatedReader = !simulatedReader;
+    Serial.printf("Simulated reader: %s\n", simulatedReader ? "plugged in" : "unplugged");
+  }
   else if (!strcmp(line, "!setup")) enterSetupMode("test command");
   else if (!strcmp(line, "!forget")) { store.clearLocal(); buildCandidates(); }
   else if (!strcmp(line, "!clear")) { store.saveServer(store.version, nullptr, 0); buildCandidates(); }
@@ -480,7 +579,7 @@ void testCommand(char *line) {
     WifiStore::copyNet(nets[n++], arg, comma ? comma : "");
     store.saveServer(store.version, nets, n);
     buildCandidates();
-  } else Serial.println("Commands: !nets !add ssid,pass !local ssid,pass !forget !clear !setup !heap");
+  } else Serial.println("Commands: !nets !add ssid,pass !local ssid,pass !forget !clear !setup !heap !reader !hang");
 }
 
 bool readCard(char *id, size_t size) {
@@ -548,6 +647,8 @@ void setup() {
   BootMode mode = WifiStore::bootMode();
   Serial.printf("\nFitTap %s, boot mode %u\n", FIRMWARE_VERSION, mode);
   logHeap("boot");
+  if (esp_reset_reason() == ESP_RST_TASK_WDT) Serial.println("Restarted by the watchdog: the program was hanging.");
+  startWatchdog();
   if (mode != MODE_NORMAL) setupmode::run(mode);   // never returns
 
   // Normal mode: give the Bluetooth memory back (it cannot be used again
@@ -561,18 +662,16 @@ void setup() {
 
 #ifdef SIMULATED_READER
   Serial.println("TEST MODE: no NFC reader. Type a card ID (8, 14 or 20 hex characters) and press Enter.");
-  Serial.println("Test commands: !nets !add ssid,pass !local ssid,pass !forget !clear !setup !heap");
-#else
-  nfc.begin();
-  uint32_t v = nfc.getFirmwareVersion();
-  if (!v) {
-    Serial.println("PN532 not found. Check wiring and DIP switches.");
-    showText("Reader", "not found");
-    while (true) { signal(false); delay(3000); }
-  }
-  Serial.printf("Found PN5%02X, firmware %d.%d\n", (v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF);
-  nfc.SAMConfig();
+  Serial.println("Test commands: !nets !add ssid,pass !local ssid,pass !forget !clear !setup !heap !reader !hang");
 #endif
+  readerOk = startReader();
+  readerCheckedMs = millis();
+  if (!readerOk) {
+    // Not a dead end: loop() keeps trying, and the setup button still works.
+    Serial.println("PN532 not found. Check wiring and DIP switches.");
+    showIdle();
+    signal(false);
+  }
 
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false);          // we choose which network to try
@@ -583,7 +682,12 @@ void setup() {
 }
 
 void loop() {
+  feedWatchdog();
+#ifdef FITTAP_TEST_HANG
+  if (millis() - bootMs > 60000) hangForTest();   // see secrets.example.h
+#endif
   manageWifi();
+  checkReader();
 
   // No network has worked for 2 minutes since starting: setup mode.
   if (!everConnected && millis() - bootMs > NO_WIFI_SETUP_MS) enterSetupMode("no Wi-Fi for 2 minutes");
@@ -592,10 +696,15 @@ void loop() {
   if (setupButtonPressedFor(SETUP_HOLD_MS)) enterSetupMode("setup button");
 
   bool due = !heartbeatSent || millis() - lastHeartbeatMs >= HEARTBEAT_MS;
-  if (due && millis() - lastTapMs >= QUIET_AFTER_TAP_MS && WiFi.status() == WL_CONNECTED) sendHeartbeat();
+  // No heartbeat without a working reader: "Online" must mean "can read cards".
+  if (readerOk && due && millis() - lastTapMs >= QUIET_AFTER_TAP_MS && WiFi.status() == WL_CONNECTED) sendHeartbeat();
 
   char id[21];
+#ifndef SIMULATED_READER
+  if (!readerOk) { delay(20); return; }
+#endif
   if (!readCard(id, sizeof(id))) return;
+  if (!readerOk) return;   // simulator: commands still work, taps do not
   if (!strcmp(id, lastUid) && millis() - lastTapMs < SAME_CARD_IGNORE_MS) return;
   strlcpy(lastUid, id, sizeof(lastUid));
   lastTapMs = millis();

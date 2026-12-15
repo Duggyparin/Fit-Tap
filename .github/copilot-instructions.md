@@ -18,7 +18,7 @@ firmware status), `docs/go-live.md` (setup), `docs/testing-schema.md` (checks),
 - `src/lib/live.ts`: login, loading, `save()`. `src/lib/store.ts`: in-memory store. `src/mock/`: sample data.
 - `supabase/migrations/`: the database. `supabase/functions/`: checkin, invite-owner, send-email, send-push, storage-cleanup. `supabase/tests/rules_check.sql`: security checks.
 - `firmware/gym_scanner/`: 1.4.0, the working fallback. **Never change it.**
-- `firmware/gym_scanner_1_5/`: 1.5.0, not compiled yet. Firmware work goes here.
+- `firmware/gym_scanner_1_5/`: 1.5.0, compiles but is not tested on a real board yet. Firmware work goes here.
 - `design/`: old design exports. Ignore.
 
 Commands: `npm run dev`, `npm run lint`, `npm run build`.

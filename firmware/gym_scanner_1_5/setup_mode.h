@@ -29,6 +29,7 @@
 // Provided by the main sketch.
 void showLines(const char *big, const char *l2, const char *l3, const char *l4);
 void logHeap(const char *label);
+void feedWatchdog();
 extern WifiStore store;
 extern volatile uint8_t lastDisconnectReason;
 bool setupButtonPressedFor(unsigned long ms);
@@ -65,6 +66,7 @@ WifiNet pendingNet;
 // ---------- Scanning ----------
 
 void scan() {
+  feedWatchdog();
   int n = WiFi.scanNetworks(false, false);
   seenCount = 0;
   for (int i = 0; i < n && seenCount < MAX_LISTED; i++) {   // strongest first
@@ -112,6 +114,7 @@ const char *tryNetwork(const WifiNet &net) {
         r == WIFI_REASON_HANDSHAKE_TIMEOUT || r == WIFI_REASON_MIC_FAILURE) return "wrong_password";
     // (No web.handleClient() here: this may run inside a page request.)
     dns.processNextRequest();
+    feedWatchdog();
     delay(50);
   }
   WiFi.disconnect(false, false);
@@ -401,6 +404,7 @@ void showScreen() {
 
   unsigned long lastScreen = 0, lastHeap = 0, lastEarlyScan = millis();
   while (true) {
+    feedWatchdog();
     if (mode != MODE_SETUP_BLE) {
       dns.processNextRequest();
       web.handleClient();

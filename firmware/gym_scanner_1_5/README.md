@@ -41,6 +41,11 @@ adds Wi-Fi setup without a laptop (roadmap #34, #35, #36). **Test steps:
 - **Memory:** in normal mode, Bluetooth memory is released at start. `[heap]`
   lines in the Serial Monitor show free / minimum / largest block. Bluetooth
   and the setup page run together only if the minimum stays above 40 KB.
+- **Watchdog:** if the program hangs for 60 s, the board restarts by itself and
+  prints `Restarted by the watchdog`. A stuck secure connection stops after 10 s.
+- **Card reader check** every 30 s. While the PN532 does not answer: "Reader /
+  not found", a new try every 5 s, and no heartbeats, so the website shows the
+  scanner as offline. Tests: hardware-test-guide.md, C8.
 - **Wi-Fi passwords** are stored without encryption in flash (decided). After a
   lost or stolen scanner, change the gym's Wi-Fi password.
 
@@ -56,15 +61,15 @@ The same as `src/lib/wifiSetup.ts` (the website):
 
 ## Compile results
 
-**Not compiled yet (2026-12-14).** The ESP32 board package (esp32 4.0.0, about
-5 to 6 GB with its compilers) did not fit on the PC: the install stopped with
-"not enough space on the disk" and was removed again. The code was checked by
-reading it, not by a compiler, so expect the first compile to point out a few
-small things (most likely in the NimBLE calls in `setup_mode.h`, whose API
-changed between NimBLE-Arduino versions).
+**Compiled on 2026-12-15 without errors.** Not tested on a real board yet.
+There is one harmless warning: `NimBLEService::start()` is deprecated. It does
+nothing in NimBLE-Arduino 2.6; the Bluetooth service starts by itself when
+advertising starts.
 
-To compile it yourself once about 8 GB is free (Arduino IDE: open the sketch,
-choose the board and partition scheme above, press ✓ Verify). With arduino-cli:
+In Arduino IDE: open the sketch, choose the board and partition scheme above,
+press ✓ Verify. The first compile takes about 8 minutes. The full board package
+needs about 5 to 6 GB; on the project PC only the parts for the classic ESP32
+are installed (2.3 GB). With arduino-cli:
 
 ```
 arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
@@ -80,5 +85,10 @@ write N and X here and in docs/schema-todo.md. X should stay under 85%.
 
 | Date | Build | Sketch size | % of 1.9 MB | Global variables | Core / NimBLE versions |
 |---|---|---|---|---|---|
-| | real (Bluetooth on) | | | | |
-| | Wokwi (FITTAP_NO_BLE) | | | | |
+| 2026-12-15 | real (Bluetooth on) | 1,462,693 bytes | 74% | 65,260 bytes (19%) | esp32 4.0.0 / NimBLE 2.6.0 |
+| 2026-12-15 | Wokwi (FITTAP_NO_BLE) | 1,189,333 bytes | 60% | 55,176 bytes (16%) | esp32 4.0.0 |
+| 2026-12-15 | real + FITTAP_TEST_HANG (testing only) | 1,462,881 bytes | 74% | 65,260 bytes (19%) | esp32 4.0.0 / NimBLE 2.6.0 |
+
+Other libraries: Adafruit PN532 1.3.4, Adafruit SSD1306 2.5.18, Adafruit GFX
+2.0.1, Adafruit BusIO 1.17.4, ArduinoJson 7.4.3. Firmware 1.4.0 also compiles
+with these versions.
