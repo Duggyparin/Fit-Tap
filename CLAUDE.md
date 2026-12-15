@@ -41,7 +41,7 @@ supabase/functions/  Edge Functions: checkin (scanner), invite-owner,
                      send-push, storage-cleanup, send-email
 supabase/tests/      rules_check.sql (security rules check)
 firmware/gym_scanner/  scanner firmware 1.4.0 (the working fallback; do not change)
-firmware/gym_scanner_1_5/  firmware 1.5.0 with Wi-Fi setup (#34-#36), not compiled yet
+firmware/gym_scanner_1_5/  firmware 1.5.0 with Wi-Fi setup (#34-#36); compiles (2026-12-15), not hardware-tested
 firmware/wokwi/      simulator files for 1.4.0 (1.5.0 has its own wokwi/ folder)
 scripts/             backup.ps1, restore-test.ps1
 docs/                plans, decisions, guides (Markdown + PDFs)
