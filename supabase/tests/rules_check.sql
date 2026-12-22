@@ -1982,6 +1982,11 @@ exception when others then
 end $$;
 reset role;
 
+-- ---------- Payment index (migration 20261223100000) ----------
+insert into fittap_test.results
+select 'Index: payments by membership (member history, loaded payments, cash report)',
+  exists (select 1 from pg_indexes where schemaname = 'public' and tablename = 'payment' and indexname = 'payment_membership'), null;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare
