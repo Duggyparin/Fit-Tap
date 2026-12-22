@@ -29,7 +29,7 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
   Qty: 2  
   Price: ₱150-250 each (estimate)  
   Where: Either  
-  Notes: 4 pins, not 7.
+  Notes: 4 pins, not 7. Some boards swap GND and VCC: read the printed names before wiring.
 
 - [ ] **WS2812 LED ring, 24 LEDs, 5 V**  
   Qty: 2  
@@ -43,10 +43,11 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
   Where: Shopee  
   Notes: for the ring's data wire.
 
-- [ ] **Active buzzer module, 3 pins**  
+- [ ] **Active buzzer module, 3 pins, "high level trigger"**  
   Qty: 2  
   Price: ₱30-60 each (estimate)  
-  Where: Either
+  Where: Either  
+  Notes: the firmware turns it on with HIGH. A "low level trigger" module beeps all the time.
 
 - [ ] **Panel-mount USB-C socket**  
   Qty: 2  
@@ -113,9 +114,10 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
   Notes: same plug as your ESP32. Not charge-only.
 
 - [ ] **Breadboard, half size or larger**  
-  Qty: 1  
-  Price: ₱60-150 (estimate)  
-  Where: Either
+  Qty: 2  
+  Price: ₱60-150 each (estimate)  
+  Where: Either  
+  Notes: two side by side; the ESP32 is too wide for one.
 
 - [ ] **Jumper wires, male-male**  
   Qty: 1 set  
@@ -123,6 +125,11 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
   Where: Either
 
 - [ ] **Jumper wires, male-female**  
+  Qty: 1 set  
+  Price: ₱60-120 (estimate)  
+  Where: Either
+
+- [ ] **Jumper wires, female-female**  
   Qty: 1 set  
   Price: ₱60-120 (estimate)  
   Where: Either
@@ -136,6 +143,18 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
   Qty: 2 strips  
   Price: ₱15-40 each (estimate)  
   Where: Either
+
+- [ ] **Female header socket, 15 pins**  
+  Qty: 4 (2 per board)  
+  Price: ₱15-40 each (estimate, unverified)  
+  Where: Either  
+  Notes: the ESP32 plugs into them, so it can be taken out.
+
+- [ ] **2-pin screw terminal (5 mm)**  
+  Qty: 2  
+  Price: ₱5-20 each (estimate, unverified)  
+  Where: Either  
+  Notes: power input on the perfboard.
 
 - [ ] **Wire: thin for signals, 22 AWG for 5 V and GND**  
   Qty: 1 set  
@@ -153,11 +172,11 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
   Price: ₱30-80 (estimate)  
   Where: Local
 
-- [ ] **ABS project box**  
+- [ ] **ABS project box, about 150 × 90 × 50 mm**  
   Qty: 1  
   Price: ₱80-250 (estimate)  
   Where: Either  
-  Notes: larger is easier.
+  Notes: a 100 × 60 × 25 mm box is too low.
 
 - [ ] **Cable clips, mounting tape or wall screws**  
   Qty: 1 set  
@@ -181,7 +200,10 @@ PN532 NFC module V3
 0.96 OLED SSD1306 I2C 4 pin
 WS2812 24 LED ring
 74AHCT125
-active buzzer module 3 pin
+active buzzer module 3 pin high level trigger
+female header 15 pin 2.54
+2 pin screw terminal 5mm
+ABS project box 150x90x50
 USB-C panel mount female 5.1k
 NTAG215 cards 13.56MHz
 M2 M3 nylon standoff kit
@@ -191,7 +213,8 @@ Before you pay, check:
 
 - The ESP32 says **ESP32-WROOM-32** and **30 pin**.
 - The cards say **13.56 MHz** and **NTAG215**.
-- The OLED has **4 pins**.
+- The OLED has **4 pins**. Read the order of GND and VCC on the board.
+- The buzzer says **high level trigger**.
 - The adapter says **5 V 2 A**.
 - The seller ships from the Philippines and has a good rating.
 
@@ -266,7 +289,7 @@ First set its 2 small switches to **SPI**.
 ### A. Breadboard test
 
 1. Unplug the USB cable.
-2. Put the ESP32 across the middle of the breadboard.
+2. Put two breadboards side by side and put the ESP32 across them (it is too wide for one).
 3. Connect the green LED with its resistor (GPIO 25).
 4. Plug in the USB cable.
 5. Upload a "blink" test and check that the LED blinks.
@@ -287,7 +310,7 @@ First set its 2 small switches to **SPI**.
 ### B. Solder on perfboard
 
 1. Draw on paper where each part goes.
-2. Solder pin headers for the ESP32, so it can be removed.
+2. Solder two female 15-pin sockets for the ESP32, so it can be removed, and the 2-pin screw terminal for power.
 3. Solder pin headers for the PN532 and the OLED.
 4. Solder one wire at a time, following the wiring list.
 5. Use red wire for 5 V and black wire for GND.

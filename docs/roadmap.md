@@ -34,17 +34,17 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 | 35 | Add, reorder, remove the scanner's Wi-Fi networks from the website (while online) | Scanner | Build step (c): up to 3 networks, picked up through the heartbeat; passwords write-only, in Vault. See "Scanner Wi-Fi setup" below | built without hardware (2026-12-14): migration (52/52 rules checks, local copy), check-in function (curl-tested locally), Settings > Scanner Wi-Fi, firmware 1.5.0 written. Migration applied, function deployed and website pushed 2026-12-14; firmware compiles (2026-12-15), not hardware-tested |
 | 34 | Scanner Wi-Fi setup over Bluetooth from the website | Scanner | Build step (d): Web Bluetooth (Chrome on Android and computers), phone's own pairing prompt with the OLED code. See "Scanner Wi-Fi setup" below | built without hardware (2026-12-14): website Bluetooth flow (simulated scanner on sample data) + firmware NimBLE code written; firmware compiles (2026-12-15), not hardware-tested |
 | 23 (minimal) | Anonymize member | Privacy | Owner only, with confirmation. Removes name, phone, email and photo; the name becomes "Former member #123". Payments, memberships and check-ins are kept | done (mock) |
-| 42 | Admin income dashboard + "Mark gym as lost" | Admin | See "Admin income dashboard" below | built 2026-12-23 on branch `redesign-and-notices` (0 of 194 rules checks failed on a local copy); migration not pushed live |
-| 41 | Daily cash closing report | Payments | See "Daily cash closing" below | built 2026-12-23 on branch `redesign-and-notices` (0 of 180 rules checks failed on a local copy); migration not pushed live |
-| 40 | Card sharing protection | Scanner | See "Card sharing protection" below. Server only, no firmware change | built 2026-12-23 on branch `redesign-and-notices` (0 of 153 rules checks failed on a local copy, browser 30/30); migration not pushed live |
+| 42 | Admin income dashboard + "Mark gym as lost" | Admin | See "Admin income dashboard" below | built 2026-12-22 on branch `redesign-and-notices` (0 of 194 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
+| 41 | Daily cash closing report | Payments | See "Daily cash closing" below | built 2026-12-22 on branch `redesign-and-notices` (0 of 180 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
+| 40 | Card sharing protection | Scanner | See "Card sharing protection" below. Server only, no firmware change | built 2026-12-22 on branch `redesign-and-notices` (0 of 153 rules checks failed on a local copy, browser 30/30); database live 2026-12-22, website live after the merge |
 
 ## Wave 2: once one gym is using it
 
 | # | Improvement | Area | Notes | Status |
 |---|---|---|---|---|
 | 15 | Freeze membership (injury, travel) | Members | See "Freeze membership" below | done: server side (schema applied, tested); website Freeze/Unfreeze on the member profile (2026-12-10, tested on sample data) |
-| 14 | Renewal reminders by SMS | Members | See "Renewal reminders" below | phase 1 done (written, not yet applied): Send reminder on the dashboard's Expiring list and the member profile, recorded so it is not sent twice. Update 2026-12-23 (branch `redesign-and-notices`, not live): renamed **Text**, only with the member's consent, owner-editable template |
-| 23 | Full data export per member and per gym, and per-gym deletion | Privacy | Data Privacy Act. "Anonymize member" is done in Wave 1 | part done 2026-12-23 (branch `redesign-and-notices`): gym CSV export of payments, check-ins and members with a date range, confirm step and logging. Per-member export and per-gym deletion still open |
+| 14 | Renewal reminders by SMS | Members | See "Renewal reminders" below | phase 1 live (2026-12-10): Send reminder on the dashboard's Expiring list and the member profile, recorded so it is not sent twice. Update 2026-12-22 (branch `redesign-and-notices`, not live): renamed **Text**, only with the member's consent, owner-editable template |
+| 23 | Full data export per member and per gym, and per-gym deletion | Privacy | Data Privacy Act. "Anonymize member" is done in Wave 1 | part done 2026-12-22 (branch `redesign-and-notices`): gym CSV export of payments, check-ins and members with a date range, confirm step and logging. Per-member export and per-gym deletion still open |
 | 21 | Monthly summary for the owner (income, check-ins, expiring) | Reports |  |  |
 | 12 | Scanner shows "Tap card to link" while a link request waits | Scanner | Uses the #28 heartbeat reply, which says whether a link request is pending | server side done; firmware 1.4.0 shows "Link card / Tap card for <name>" (best effort, up to 2 minutes), not yet tested on hardware |
 | 6 | Read-only "View as gym" for support | Support | Admin area | done (mock) |
@@ -60,7 +60,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 | 10 | Offline mode on the scanner (cached list, queued check-ins) | Reliability | Build guide Step 8 |  |
 | 20 | Online payments through a GCash/Maya provider | Payments | Blocked: needs ID and business verification. QR codes (#27) cover payments until then |  |
 | 33 | Gyms pay their FitTap subscription in the website | Payments | Like card orders: your GCash/Maya number (Admin > Settings) plus a required receipt picture; you confirm, and the due date moves. Today the admin records these payments by hand. Later: when FitTap scales up |  |
-| 25 | Multiple branches per owner | Owners | Plan in `docs/multi-branch-plan.md` (2026-12-23): owner↔gyms list and a branch switcher; the current branch stays in `app_user.gym_id`, so the existing security rules keep working. Staff, scanners and members stay in one branch; "All branches" report; billing per branch | plan written; build on a new branch `multi-branch` from `main` after `redesign-and-notices` is merged |
+| 25 | Multiple branches per owner | Owners | Plan in `docs/multi-branch-plan.md` (2026-12-22): owner↔gyms list and a branch switcher; the current branch stays in `app_user.gym_id`, so the existing security rules keep working. Staff, scanners and members stay in one branch; "All branches" report; billing per branch | plan written; build on a new branch `multi-branch` from `main` after `redesign-and-notices` is merged |
 | 29 | Owner "Report scanner lost or stolen" | Scanner | See "Report scanner lost or stolen" below. Rotating and revoking tokens stays admin only (#13) |  |
 
 ## Reserved numbers (plans to come)
@@ -114,20 +114,20 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 - Record that a reminder was sent (date and who), so staff don't send it twice.
 - "Send reminder" appears on the Members "Expiring" filter, the member profile and the Dashboard, not only Reports.
 - Phase 2 (later): automatic SMS through a provider, once registered; the cost goes into the subscription price.
-- Update (decided 2026-12-23): the button is called **Text**. It shows only for members who ticked "May we text you reminders?" (registration and member profile, unticked by default) and have a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX); otherwise it says why. The owner edits the message in Settings (must keep `<first name>`, `<gym name>`, `<date>`); FitTap writes "ends on" or "ended on". Each tap is logged (who, when, member), never the text. Automatic SMS (for example Semaphore) only after DTI registration, because PH networks require a registered sender name.
+- Update (decided 2026-12-22): the button is called **Text**. It shows only for members who ticked "May we text you reminders?" (registration and member profile, unticked by default) and have a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX); otherwise it says why. The owner edits the message in Settings (must keep `<first name>`, `<gym name>`, `<date>`); FitTap writes "ends on" or "ended on". Each tap is logged (who, when, member), never the text. Automatic SMS (for example Semaphore) only after DTI registration, because PH networks require a registered sender name.
 
-### Admin income dashboard (#42): DECIDED 2026-12-23
+### Admin income dashboard (#42): DECIDED 2026-12-22
 - Cards: gyms by status (lost counted separately), expected this month, collected this month, overdue amount counted from the due date, gyms lost this month. A 6-month collected chart; gyms due in the next 14 days with "Send access notice".
 - "Mark gym as lost": date + reason, admin only, logged; can be undone. It does not change status, scanner or billing.
 - Collected = subscriptions and setup fees; card orders are not included.
 
-### Daily cash closing (#41): DECIDED 2026-12-23
+### Daily cash closing (#41): DECIDED 2026-12-22
 - Owner: any day. Totals by method (Cash, GCash, Maya), by type (new members, renewals, walk-ins) and by the staff member who recorded each payment, plus every payment. Card sales and "other" are left out until something records them.
 - "Count the cash": owner or staff enter the counted cash; expected vs counted and the difference; saved as the day's closing with who and when (a recount replaces it).
 - Payments added after closing are marked "changed after closing".
 - Staff: submit the count and see their own totals for today only. Footer: "FitTap records are not official receipts."
 
-### Card sharing protection (#40): DECIDED 2026-12-23
+### Card sharing protection (#40): DECIDED 2026-12-22
 - Goal: stop members lending their card without ever locking out a real member because of a scanner glitch.
 - Same card within 10 seconds = the same tap (ignored, no flag). Failed taps are not saved, so a retry is a normal first tap.
 - Under 2 minutes after a successful check-in: "already checked in", green, no flag.

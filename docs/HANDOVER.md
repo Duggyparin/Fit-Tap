@@ -74,7 +74,7 @@ passwords were found. Keep it that way, because the repo is public.
 | `src/mock/` | Sample data for trying screens safely |
 | `supabase/migrations/` | The database, one file per change |
 | `supabase/functions/` | The 5 server functions |
-| `supabase/tests/` | `rules_check.sql` (104 security checks) |
+| `supabase/tests/` | `rules_check.sql` (232 security checks) |
 | `firmware/gym_scanner/` | Firmware 1.4.0. The fallback. **Do not change** |
 | `firmware/gym_scanner_1_5/` | Firmware 1.5.0 with Wi-Fi setup. Compiles; not tested on a board |
 | `firmware/wokwi/` | Simulator files |
@@ -172,10 +172,10 @@ account. No real gym uses it yet.
 
 | Part | Status | Notes |
 |---|---|---|
-| 16 migrations, up to `20261214050000_cron_secret.sql` | Live | |
+| 28 migrations, up to `20261223100000_payment_index_time_ranges.sql` | Live | The last 12 were pushed on 2026-12-22 (after a backup, a dry run and a rehearsal on a local copy) |
 | Security rules (RLS) | Live | See the two results below |
-| Rules check, **local** copy | Passed | 2026-12-15: `0 of 104 failed`, on a copy of the real data with all 16 migrations |
-| Rules check, **live** project | Passed | 2026-12-15: `0 of 104 failed`. No test data was left behind. Repeat after every migration (D, M3) |
+| Rules check, **local** copy | Passed | 2026-12-22: `0 of 232 failed`, on a copy of the real data with all 28 migrations |
+| Rules check, **live** project | Passed | 2026-12-22: `0 of 232 failed`. No test data was left behind. Repeat after every migration (D, M3) |
 | 7 timers (pg_cron) | Live | All runs of the last 7 days succeeded |
 | Automatic anonymizing after 1 year | Live | |
 | Moving a scanner between stock, gym and repair | Planned | No function yet |
@@ -231,7 +231,7 @@ account. No real gym uses it yet.
 
 | Part | Status | Notes |
 |---|---|---|
-| `scripts/backup.ps1` | Works | Last backup: 2026-12-15 15:41, with all 16 migrations |
+| `scripts/backup.ps1` | Works | Last backup: 2026-12-22 18:05, before the 12 new migrations were pushed. **Gap:** the dump has 0 storage rules, 0 timers (pg_cron) and 0 webhooks; after a restore, rebuild them from the migrations (14 storage policies, 7 timers) |
 | `scripts/restore-test.ps1` | Works | Passed 2026-12-15 on that backup: all 67 tables match |
 | Automatic backups | None | The Free plan has none. Back up by hand every week |
 | Copy outside this PC | To do | See section B |
@@ -259,7 +259,7 @@ is done.
 - Done when: owner, staff and admin each finish their steps, on a phone too. Include one iPhone.
 
 **M3. Security check on the live project: done 2026-12-15**
-- Result: `0 of 104 failed` on the live project, and on a local copy. **Run it again after every migration.**
+- Result (2026-12-22): `0 of 232 failed` on the live project, and on a local copy. **Run it again after every migration.**
 - Why: it proves one gym cannot see another gym's data.
 - Fixed 2026-12-15: two test card IDs in the check clashed with simulator cards in your real data (`duplicate key ... nfc_card_card_uid_key`). The test file now uses other IDs.
 - How: run this in PowerShell. It copies the check to your clipboard. Then paste it into a new Supabase SQL Editor snippet and press **Run**. Supabase shows a warning: choose **Run without RLS** (the other button changes the script).
@@ -269,7 +269,7 @@ Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 ```
 
 - Files: `supabase/tests/rules_check.sql`, testing-schema.md.
-- Done when: the red box says `0 of 104 failed`. The red box is normal.
+- Done when: the red box says `0 of 232 failed`. The red box is normal.
 
 **M4. A copy of the backup outside the PC**
 - Done 2026-12-15: a fresh backup (`2026-12-15_1541`), and its restore test passed.
@@ -302,7 +302,7 @@ Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 - Where: Gmail, search `in:anywhere from:onboarding@resend.dev`. Admin > Settings > Latest emails.
 
 **M8. Know the Supabase limits**
-- The Free plan allows **500,000 function calls a month**. One scanner uses about 26,100. That is about **19 scanners**.
+- The Free plan allows **500,000 function calls a month**. One scanner uses about 30,600 (a heartbeat every 2 minutes = 21,600, plus taps). That is about **16 scanners**; the 17th goes over.
 - The project **pauses after 1 week without activity**. A running scanner keeps it awake.
 - There are **no automatic backups**.
 - Other limits (database size, picture storage, data transfer) exist too. **Unverified**: check supabase.com/pricing.
@@ -391,7 +391,7 @@ Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup
 **M16. Privacy notice review (#22)**
 - Missing: a review by someone who knows the Data Privacy Act (RA 10173). Also ask if you or the gyms must register with the National Privacy Commission. **Unverified.**
 - Files: `src/lib/privacy.ts`. Remove "DRAFT" and raise `PRIVACY_VERSION`.
-- **Also review the new "Text reminders" part** (added 2026-12-23, version `2026-12-draft4`, S16): consent to be texted, from the gym's own phone, how to stop. The public `/privacy` page got one matching sentence. Ask whether ticking a box on the member's behalf (staff ask, then tick) is enough consent.
+- **Also review the new "Text reminders" part** (added 2026-12-22, version `2026-12-draft4`, S16): consent to be texted, from the gym's own phone, how to stop. The public `/privacy` page got one matching sentence. Ask whether ticking a box on the member's behalf (staff ask, then tick) is enough consent.
 - **Also review Sentry (USA)** (added 2026-12-22, S22): the `/privacy` page now lists Sentry as an outside service for error reports. Ask whether sending scrubbed error reports to the USA needs more words (cross-border transfer). The member notice did not change.
 - Done when: the reviewed text is live.
 
@@ -432,7 +432,7 @@ Done when all three pass. They have **never been run**.
 
 **S4. Moving a scanner (stock, gym, repair).** The columns exist (`hardware_status`, `gym_id`), but no function changes them. For now, a spare is registered as a **new** scanner at the gym, then the old one is revoked. Done when the admin can move a scanner on the website.
 
-**S5. Loading too much data.** After login, and again every 5 minutes and after each save, the website loads **all** rows. This is fine for small gyms. After a year of check-ins it will feel slow. Files: `src/lib/live.ts` (`loadAll`), `src/lib/reports.ts`. Done when only recent rows load and Reports asks for its own dates.
+**S5. Loading too much data. DONE (performance fix 1, 2026-12-22; database live, website after the merge).** After login, and again every 5 minutes and after each save, the website loads **all** rows. This is fine for small gyms. After a year of check-ins it will feel slow. Files: `src/lib/live.ts` (`loadAll`), `src/lib/reports.ts`. Done when only recent rows load and Reports asks for its own dates.
 
 **S6. Small mismatch in the freeze rule.** The website says "frozen" if **any** running membership is frozen. The server only counts a frozen one that has **started**. This only matters for a frozen membership with a future start date, which the website cannot create. File: `memberAccess()` in `src/lib/membership.ts`.
 
@@ -444,7 +444,7 @@ Done when all three pass. They have **never been run**.
 
 **S10. LED ring.** See D4. It needs new firmware code, so do it after M10 and M11.
 
-**S11. Update the old docs.** `README.md` is still the Vite template. The hardware PDF still says two LEDs and "not compiled".
+**S11. Update the old docs. README DONE (2026-12-22).** `README.md` now points to `docs/FitTap-Complete.md`. The hardware PDF still says two LEDs and "not compiled".
 
 **S12. Warn about a repeated GCash/Maya reference number.** An idea, **not decided**. Decide first.
 
@@ -463,7 +463,7 @@ Done when all three pass. They have **never been run**.
   6. On the iPhone, also try a photo taken in HEIC (Settings > Camera > Formats > High Efficiency).
   7. Save each one. If something fails, write down the whole message and the "Reason:" line.
 
-**S14. "Access ending soon" notice: built 2026-12-22, migration not pushed live.**
+**S14. "Access ending soon" notice: built 2026-12-22, database live 2026-12-22, website live after the merge.**
 - Admin > Gyms, and a gym's page: the end date (the next due date), days left, **Send access notice**, and when the last one was sent. You confirm first. One per gym per day. Trial gyms have no end date, so the button is off.
 - The owner (not staff) gets it in the bell, and as a banner on the home screen. Closing the banner hides it for that day. With 7 days or fewer left, it comes back the next day. Closing is remembered on that phone only. The banner goes away when the gym pays, because the end date moves on.
 - Phone notification: automatic once M6 is set up.
@@ -473,7 +473,7 @@ Done when all three pass. They have **never been run**.
 - To put it live: backup, `npx supabase db push --remote`, then the rules check (M3). It should then say `0 of 118 failed`. The website already works without it: the new table is optional while loading.
 - Suggested, **not built or decided**: automatic reminders 7, 3 and 1 days before the end date. The 8 AM job `daily_notifications()` already sends owners "payment due soon" 3 days before. Extending it to 7, 3 and 1 days is one small change to that function, with no new timer.
 
-**S15. Card sharing protection (#40): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+**S15. Card sharing protection (#40): built 2026-12-22 on branch `redesign-and-notices`, database live 2026-12-22, website live after the merge.**
 - A second tap soon after a check-in, counted from the member's last successful check-in:
   - same card within 10 seconds: the same tap (the last answer again, nothing saved);
   - under 2 minutes: "already checked in", green, nothing saved, no flag;
@@ -490,7 +490,7 @@ Done when all three pass. They have **never been run**.
   4. Reports > Repeat taps lists Kristine and Bea. As Staff, Reports says owner only.
   5. With a real scanner (after go-live): tap your card twice quickly (green both times, one row), again after 3 minutes (amber), and in Block mode (red "See front desk").
 
-**S16. "Text member" with consent (#14 phase 1 update): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+**S16. "Text member" with consent (#14 phase 1 update): built 2026-12-22 on branch `redesign-and-notices`, database live 2026-12-22, website live after the merge.**
 - **Text** (was "Send reminder") on the Expiring soon list and the member profile opens the phone's Messages app with the number and a ready message (`sms:<number>?&body=<text>`, works on iPhone and Android). FitTap sends nothing. Each tap is saved (who, when, which member), never the text.
 - Shown only for members who agreed to text reminders and have a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX). Otherwise it says why ("Not agreed…", "No valid mobile number", "No membership yet").
 - "May we text you reminders?" on Register member and on the member profile, **unticked by default**. Existing members have not agreed, so the button is hidden for them until staff tick it. Changes are logged with the member number only.
@@ -504,10 +504,10 @@ Done when all three pass. They have **never been run**.
   3. Settings > Reminder text: remove `<date>`: it says what is missing. Write your own text, save, and try Text again.
   4. A member whose membership has ended: the text says "ended on".
   5. Register member: the text checkbox is there and unticked.
-- Tests 2026-12-23: backup `2026-12-22_1200`; restore test 67 of 67 tables; rules check on the local copy **0 of 153 failed** (35 new checks for S15 and S16); browser 30 of 30 with sample data at 390 px.
+- Tests 2026-12-22: backup `2026-12-22_1200`; restore test 67 of 67 tables; rules check on the local copy **0 of 153 failed** (35 new checks for S15 and S16); browser 30 of 30 with sample data at 390 px.
 - To put S14, S15 and S16 live, in this order: backup, `npx supabase db push --remote` (pushes the 3 new migrations), the rules check (expect `0 of 153 failed`), **then** merge the branch so the website updates. The website before the merge keeps working with the new database.
 
-**S17. Scanner badge, Pay now, FitTap QR: built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+**S17. Scanner badge, Pay now, FitTap QR: built 2026-12-22 on branch `redesign-and-notices`, database live 2026-12-22, website live after the merge.**
 - Check-ins shows "Scanner online", "Scanner offline" or "1 of 2 scanners online" next to the date (rechecked every 10 seconds).
 - The "access ending soon" banner (owners only) has **Pay now** (FitTap's GCash/Maya name, number and QR, the amount, and "send the reference number in Support > Chat") and **Contact support** (opens Support).
 - Admin > Settings: upload FitTap's own GCash and Maya QR codes, with the same uploader and confirm step as a gym's QR. Files go to `payment-qr/platform/`: only you upload or delete there; owners and you can open them, staff cannot. Each change is in the audit log. The daily cleanup keeps them.
@@ -515,18 +515,18 @@ Done when all three pass. They have **never been run**.
 - Tests: backup `2026-12-22_1229`; rules check on a local copy 0 of 162 failed (9 new, the first storage-rule checks); browser 13 of 13.
 - Phone test: Admin > Settings > upload your real GCash QR. Then as the owner of a test gym, after an access notice: Pay now shows it; "Send the reference number" opens Support > Chat.
 
-**S18. Daily cash closing (#41): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+**S18. Daily cash closing (#41): built 2026-12-22 on branch `redesign-and-notices`, database live 2026-12-22, website live after the merge.**
 - More > **Cash closing**. Owner: pick any day; totals by method (Cash, GCash, Maya), by type (new members, renewals, walk-ins) and by staff member, and every payment. Staff: today only, their own payments only.
 - **Count the cash** (owner or staff): enter the cash in the drawer; FitTap shows expected vs counted and the difference, and saves the day's closing with who and when. A recount replaces it. Staff close today only; the owner may close an earlier day. Every count is in the activity log (amounts only).
 - Payments added after the day was closed are marked **Changed after closing**. (Payments can never be edited, so "changed" always means "added later".)
-- Not in the report: card sales and "other" income. Nothing records them yet (decided 2026-12-23).
+- Not in the report: card sales and "other" income. Nothing records them yet (decided 2026-12-22).
 - Staff see the expected cash of the whole drawer (they count all of it). They can already read today's payments of everyone in the database; "only their own" is the screen, not a security rule.
 - Totals are worked out in the database (`cash_day_report()`), not in the browser. Footer: "FitTap records are not official receipts."
 - Files: `supabase/migrations/20261223030000_cash_closing.sql`, `src/pages/CashClosingPage.tsx`, `src/lib/cash.ts`, `src/mock/cashClosings.ts`.
 - Tests: rules check on a local copy 0 of 180 failed (18 new); browser checks with sample data (staff own totals, closing, "Changed after closing", owner per-staff and yesterday's sample closing, 50 pesos short).
 - Phone test: as Staff, More > Cash closing > type the cash > Close the day. Record a cash walk-in: the closing shows "Cash came in after closing" and the walk-in is marked. As Owner: pick yesterday.
 
-**S19. Admin income dashboard and "Mark gym as lost" (#42): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+**S19. Admin income dashboard and "Mark gym as lost" (#42): built 2026-12-22 on branch `redesign-and-notices`, database live 2026-12-22, website live after the merge.**
 - Admin > **Income** (phone: More > Income). Cards: expected this month, collected this month, overdue (every missed cycle counted from the due date) and gyms lost this month. Also: gyms by status (Active, Trial, Suspended, Lost), a 6-month "collected" bar chart, gyms due in the next 14 days (each with **Send access notice**), the overdue list and the lost list.
 - "Expected this month" = payments that covered a due date in this month + due dates in this month still unpaid. "Collected" = subscriptions and setup fees by the Manila day paid. Card orders are not included.
 - Gym page > **Lost customer** > **Mark gym as lost**: date + reason (required, 300 characters). Admin only (table `gym_loss`, the owner never sees it); written to the audit log. **Back as a customer** undoes it. A lost gym leaves expected/overdue income and the Overview alerts; status, scanner and billing do not change.
@@ -536,18 +536,18 @@ Done when all three pass. They have **never been run**.
 - Tests: rules check on a local copy 0 of 194 failed (14 new); browser checks with sample data 21 of 21.
 - Phone test: Admin > More > Income; check the cards. Open a gym > Mark gym as lost > the Income page changes > Back as a customer.
 
-**S20. CSV export with a date range and a members file (#23): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+**S20. CSV export with a date range and a members file (#23): built 2026-12-22 on branch `redesign-and-notices`, database live 2026-12-22, website live after the merge.**
 - Reports > **Export CSV** (owner): From / To dates (up to one year, not in the future) and three files: **Payments**, **Check-ins**, **Members (all)**. A confirm step lists what is in the file and warns that it holds personal details (keep it private, delete it when done).
 - Admin: open the gym in the admin area > **Export CSV** (same files). "View as gym" is read-only, so its Reports page points there.
 - The database builds every file (`export_gym_data()`) and logs it: owners in the gym's activity log, the admin in the admin audit log (file, dates, row count; no names).
 - Never in a file: photos, chip UIDs (only the printed card number), removed (anonymized) members. Files start with a byte order mark so Excel shows ñ correctly; cells starting with = + - @ are made safe.
 - Changed: the old check-ins export had a "Card UID" column; it now has "Card number".
-- The owner of a **suspended** gym can still export their own data (decided 2026-12-23): Reports > Export CSV stays usable, the rest of Reports and every other screen stay read-only. The export is logged as usual.
+- The owner of a **suspended** gym can still export their own data (decided 2026-12-22): Reports > Export CSV stays usable, the rest of Reports and every other screen stay read-only. The export is logged as usual.
 - Files: `supabase/migrations/20261223050000_csv_export.sql`, `src/lib/exportCsv.ts`, `src/components/ExportPanel.tsx`.
 - Tests: rules check on a local copy 0 of 205 failed (11 new); browser checks with sample data 21 of 21 (the files were read back: BOM, columns, no UID, no photo links).
 - Phone test: Reports > Export CSV > Members (all) > Download CSV; open it in Google Sheets or Excel. Check the activity log entry.
 
-**S21. Peak hours by weekday and hour: built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+**S21. Peak hours by weekday and hour: built 2026-12-22 on branch `redesign-and-notices`, database live 2026-12-22, website live after the merge.**
 - Reports > **Peak hours** is now a heatmap: hours down the side (5 AM-10 PM, wider if needed), Monday to Sunday across, so it fits a phone. One blue scale, light = few, dark = many. **Last 30 days** / **Last 90 days**.
 - In words: the busiest weekday + hour and the quietest hour (all days together, between the first and last hour with check-ins). Tap a square to read its number; **Show as table** gives every number as text.
 - Counts only allowed entries, in Manila time. Only counts reach the browser (no names). The database counts (`peak_hours()`); owner, or the admin in View as gym.
@@ -568,15 +568,15 @@ Done when all three pass. They have **never been run**.
 
 **Sign-in page and fewer files (performance fix 5, 2026-12-22): built on branch `redesign-and-notices`, website only.** The sign-in page no longer downloads the Supabase library (it loads when there is a saved login or when "Continue with Google" is tapped). Lighthouse mobile: sign-in 97, Check-ins 92-93 (target 80). Before/after of all tests: `docs/perf-report.md` "After the fixes". Phone test: sign out, open the site (sign-in page at once), sign in with Google, the gym screens open.
 
-**Check-ins live (performance fix 2, 2026-12-22): built on branch `redesign-and-notices`, migration `20261223090000_checkin_realtime.sql` not pushed live.** New taps show on Check-ins in about 0.3 s (Supabase Realtime, own gym only, RLS checked); every 10 s from the database if Realtime is down. Free plan limits and the gym estimate: decisions.md. Phone test: keep Check-ins open, tap a card, the row appears at once; turn Wi-Fi off and on, the missed taps appear.
+**Check-ins live (performance fix 2, 2026-12-22): built on branch `redesign-and-notices`, migration `20261223090000_checkin_realtime.sql` live 2026-12-22 (website after the merge).** New taps show on Check-ins in about 0.3 s (Supabase Realtime, own gym only, RLS checked); every 10 s from the database if Realtime is down. Free plan limits and the gym estimate: decisions.md. Phone test: keep Check-ins open, tap a card, the row appears at once; turn Wi-Fi off and on, the missed taps appear.
 
-**Light loading (performance fix 1, 2026-12-22): built on branch `redesign-and-notices`, migration `20261223080000_light_loading.sql` not pushed live.** The website no longer downloads every row. Test gym with 1,000 members and 90 days: sign-in to first screen at phone speed 10.1 s -> 2.8 s, data 14.1 MB -> 1.6 MB; a renewal reloads 19 KB instead of everything. Loads on demand: Reports totals (database), a member's full history, Activity log (50 + Show more), admin Audit log (50 + Show more), Repeat taps, admin gym numbers. Phone test list: see the commit message / progress.md.
+**Light loading (performance fix 1, 2026-12-22): built on branch `redesign-and-notices`, migration `20261223080000_light_loading.sql` live 2026-12-22 (website after the merge).** The website no longer downloads every row. Test gym with 1,000 members and 90 days: sign-in to first screen at phone speed 10.1 s -> 2.8 s, data 14.1 MB -> 1.6 MB; a renewal reloads 19 KB instead of everything. Loads on demand: Reports totals (database), a member's full history, Activity log (50 + Show more), admin Audit log (50 + Show more), Repeat taps, admin gym numbers. Phone test list: see the commit message / progress.md.
 
-**Test gyms (2026-12-22): built on branch `redesign-and-notices`, migration `20261223070000_test_gyms.sql` not pushed live.** Admin > gym > **Test gym** > **Mark as test gym**. A test gym counts nowhere (income, gym counts, due soon, overdue, alerts, access notices); a "Test gym" label shows on the gym and in the gyms list. Rules check 0 of 220 (7 new); browser 15 of 15. After the merge: create "TEST - FitTap" with fake members and a test scanner, then run perf tests 1-3.
+**Test gyms (2026-12-22): built on branch `redesign-and-notices`, migration `20261223070000_test_gyms.sql` live 2026-12-22 (website after the merge).** Admin > gym > **Test gym** > **Mark as test gym**. A test gym counts nowhere (income, gym counts, due soon, overdue, alerts, access notices); a "Test gym" label shows on the gym and in the gyms list. Rules check 0 of 220 (7 new); browser 15 of 15. After the merge: create "TEST - FitTap" with fake members and a test scanner, then run perf tests 1-3.
 
 **Performance tests (2026-12-22): `docs/perf-report.md` (+ PDF).** Local copy and local builds only; nothing ran on live. Pass: rush hour (database path), database reports and exports, photo shrink, member query. Fail: a new tap shows on Check-ins after about 12 s (15-second polling, no Realtime); Lighthouse mobile score 61-72; screen switches slow down with history (the website downloads all rows, about 13 MB for 90 days of a 1,000-member gym); over the free Edge Function quota at 17 scanners (2-minute heartbeat). Fixes 0-5 were applied afterwards (see "After the fixes" at the top of the report). Live tests 1-3 wait for a test gym and scanner.
 
-**Multi-branch (#25): plan only (2026-12-23).** See `docs/multi-branch-plan.md`. Build it later on a new branch `multi-branch` from `main`, after `redesign-and-notices` is merged.
+**Multi-branch (#25): plan only (2026-12-22).** See `docs/multi-branch-plan.md`. Build it later on a new branch `multi-branch` from `main`, after `redesign-and-notices` is merged.
 
 ### D3. LATER
 
@@ -589,7 +589,7 @@ Done when all three pass. They have **never been run**.
 | Gyms pay in the website (#33) | Like card orders, with a receipt picture |
 | Automatic SMS (#14, phase 2) | Costs money per text. Only after DTI registration: PH networks require a registered sender name (for example with Semaphore) |
 | Online payments (#20) | Needs a registered business |
-| **Supabase Pro**, US$25 a month | Move **before about 19 scanners**. Adds daily backups. Check the price first |
+| **Supabase Pro**, US$25 a month | Move **before 17 scanners**. Adds daily backups. Check the price first |
 
 ### D4. The scanner: parts, wiring, building, testing
 
@@ -811,7 +811,7 @@ docker exec supabase_db_fittap-restore-test psql -q -U postgres -d postgres -f /
 npx supabase stop --no-backup --workdir "$env:TEMP\fittap-restore-test"
 ```
 
-Good result: `0 of 104 failed`, near the end, in a red error. The red error is
+Good result: `0 of 232 failed`, near the end, in a red error. The red error is
 normal. These commands were run on 2026-12-15 and worked.
 
 ### Deploy the functions
@@ -906,7 +906,7 @@ the newest backup folder for it, so keep a copy outside this PC.
 | Email "Not sent: no notify_email set" | No address was saved | Admin > Settings > Your email notifications > **Save email settings**. Old ones are not sent later |
 | Email "Failed ... 403" | The address is not your Resend account's address | Use the same address, or verify a domain in Resend |
 | Rules check: `duplicate key ... nfc_card_card_uid_key` | An old copy of the check: its test card IDs clashed with your data | Copy the file again with the command in D, M3 |
-| Rules check ends in a red error | It is made that way, to undo its test data | Read the first line: `0 of 104 failed` is good |
+| Rules check ends in a red error | It is made that way, to undo its test data | Read the first line: `0 of 232 failed` is good |
 | Owner cannot log in with Google | The Google app may still be in Testing, or the website address is missing in Supabase > Redirect URLs | Publish it (M5); check the Redirect URLs (table in M9) |
 | Project is paused | 1 week without activity on Free | Supabase dashboard > **Restore project** |
 | Wokwi: "HTTPS failed" | The simulator's certificate check is unreliable | Use `TEST_SKIP_CERT_CHECK` in Wokwi **only**, never on a real scanner |
@@ -945,7 +945,7 @@ Use **Add Context**, or type `#` and the file name.
 
 1. Never show, ask for or write a real key, token or password.
 2. Never change `firmware/gym_scanner/` (1.4.0).
-3. Never edit a migration that is already live. Make a **new** file with a later number than `20261214050000`.
+3. Never edit a migration that is already live. Make a **new** file with a later number than `20261223100000`.
 4. Every new table: RLS on, then the revoke and grant lines.
 5. A new `scanner` column the website reads must be **granted**, or the login breaks.
 6. Screens use `data.ts` or `adminData.ts`. They never call Supabase directly.
@@ -1001,7 +1001,7 @@ Use **Add Context**, or type `#` and the file name.
 
 **7. A safe database change**
 > I need `<change>` in the database. Write a new migration with a number after
-> 20261214050000. Follow the style of the newest ones: security definer,
+> 20261223100000. Follow the style of the newest ones: security definer,
 > search_path = '', role check, audit log, RLS, revoke and grant. Add checks to
 > supabase/tests/rules_check.sql. Show me how to test it on a local copy. Do not
 > run db push.
@@ -1021,6 +1021,8 @@ you expected, and the file. Remove any key, token or password first.
 ## Keeping this file useful
 
 When you finish a gap, tick it in [remaining-tasks.md](remaining-tasks.md) and
-change its status in section C. The PDF is a snapshot from 2026-12-15. The tool
-that made it is not in the repo. To make a new one, use a "Markdown PDF"
-extension in VS Code, or print the file from GitHub.
+change its status in section C. The PDF of this file is a snapshot. The whole
+project is also in `docs/FitTap-Complete.md`; after changing that file, rebuild
+its PDF with `node scripts/build-pdf.mjs docs/FitTap-Complete.md` (needs Chrome
+or Edge). The same script can print this file too:
+`node scripts/build-pdf.mjs docs/HANDOVER.md`.

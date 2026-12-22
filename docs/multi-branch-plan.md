@@ -1,6 +1,6 @@
 # Multiple branches per owner (#25): plan
 
-Status: **plan only** (written 2026-12-23). Moved from Ideas to Wave 3.
+Status: **plan only** (written 2026-12-22). Moved from Ideas to Wave 3.
 Build it later on its own branch **`multi-branch`**, created from `main`
 **after** `redesign-and-notices` is merged. Nothing here is built yet.
 

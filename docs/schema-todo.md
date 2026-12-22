@@ -63,8 +63,8 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 ## Open: server side
 
 - [x] **Owner invites** (written, not deployed): Edge Function `supabase/functions/invite-owner` (invite and resend, platform admin only) plus migration `20261210000000_owner_invites_and_view_as.sql` (`admin_add_owner`, `admin_note_invite_resent`, `admin_log_view_as`, `accept_invite`). Setup steps: [go-live.md](go-live.md).
-- [x] **Sign in with Google with admin approval** (written, not applied): migration `20261210010000_google_access_requests.sql` (`access_request`, `request_access`, `admin_approve_access`, `admin_reject_access`) and the admin page **Access requests**. Approval makes the person owner or staff of one gym. Google setup: [go-live.md](go-live.md) step 5.
-- [x] **Staff accounts** (written, not applied): migration `20261210020000_staff_invites.sql`. The owner adds staff by name and Google email on the Staff page; the person gets a staff account on their first Google sign-in, with no platform admin approval. The owner can remove an unused invite and turn staff off and on. All logged in the gym activity log.
+- [x] **Sign in with Google with admin approval** (live): migration `20261210010000_google_access_requests.sql` (`access_request`, `request_access`, `admin_approve_access`, `admin_reject_access`) and the admin page **Access requests**. Approval makes the person owner or staff of one gym. Google setup: [go-live.md](go-live.md) step 5.
+- [x] **Staff accounts** (live): migration `20261210020000_staff_invites.sql`. The owner adds staff by name and Google email on the Staff page; the person gets a staff account on their first Google sign-in, with no platform admin approval. The owner can remove an unused invite and turn staff off and on. All logged in the gym activity log.
 - [x] **Photo cleanup** (#30, 2026-12-10): `storage_cleanup` list + daily `fittap-storage-cleanup` job + `storage-cleanup` Edge Function; covers all four picture buckets, not only member photos.
 - [ ] Moving scanners between stock, gym and repair (`hardware_status`, `gym_id`) has no function yet.
 - [ ] Offline check-ins (Wave 3, #10): a `scanner_sync` function that accepts queued check-ins with their own `checkin_id` and ignores ones already saved.
@@ -83,23 +83,23 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] Gym activity log knows `membership_frozen` and `membership_unfrozen`.
 - [x] Simulate buttons (tap, link tap, 5 cards) and the "Testing as" switch only exist with sample data.
 
-## Notifications (2026-12-10, written, not applied)
+## Notifications (2026-12-10, live)
 
 - [x] Bell in the top bar (and a slim header on phones) with unread count; clicking opens the page and marks it read. Migration `20261210030000_notifications.sql`.
 - [x] Right away: new access request (admins), approval (the person), staff joined (owners), gym suspended or active again (owners and staff).
 - [x] Daily 8:00 AM Manila (pg_cron): memberships ending within 7 days (owners and staff), FitTap payment due within 3 days (owners), gym overdue (admins). Read notifications older than 60 days are deleted.
-- [x] Scanner offline alerts (written, not applied): every 10 minutes, scanners on firmware 1.4.0+ silent for 30 minutes notify the owner and admins, once per outage.
-- [x] Phone push notifications (written, not applied): service worker `public/sw.js`, app manifest and icons, the switch in the bell panel, `push_subscription` table, `send-push` Edge Function called by a database webhook. Setup: go-live.md step 8. Not yet tested on a phone.
+- [x] Scanner offline alerts (live): every 10 minutes, scanners on firmware 1.4.0+ silent for 30 minutes notify the owner and admins, once per outage.
+- [x] Phone push notifications (database part live; `send-push` not deployed and the webhook not made yet: HANDOVER M6): service worker `public/sw.js`, app manifest and icons, the switch in the bell panel, `push_subscription` table, `send-push` Edge Function called by a database webhook. Setup: go-live.md step 8. Not yet tested on a phone.
 - [ ] Optional emails for the same events: only if an email service is set up (go-live.md step 6).
-- [x] "Access ending soon" notice (2026-12-22, migration `20261222000000_access_notice.sql`, **not pushed live**): table `gym_access_notice` (RLS: admin all, owners their own gym; no direct writes), `admin_send_access_notice()` (admin only, one per gym per Manila day, refuses trial gyms, writes `audit_log`), bell for owners only, home-screen banner. Email to owners waits for a domain (M9).
+- [x] "Access ending soon" notice (2026-12-22, migration `20261222000000_access_notice.sql`, **live since 2026-12-22**): table `gym_access_notice` (RLS: admin all, owners their own gym; no direct writes), `admin_send_access_notice()` (admin only, one per gym per Manila day, refuses trial gyms, writes `audit_log`), bell for owners only, home-screen banner. Email to owners waits for a domain (M9).
 - [ ] Suggested, not decided: automatic access reminders 7, 3 and 1 days before the end date, by extending `daily_notifications()`.
 
-- [x] Peak hours (2026-12-23, migration `20261223060000_peak_hours.sql`, **not pushed live**): `peak_hours(days, gym)`.
-- [x] CSV export #23 (2026-12-23, migration `20261223050000_csv_export.sql`, **not pushed live**): `export_gym_data(kind, from, to, gym)`, logged.
-- [x] Admin income #42 (2026-12-23, migration `20261223040000_admin_income.sql`, **not pushed live**): table `gym_loss` (admin only), `admin_mark_gym_lost`, `admin_unmark_gym_lost`, `admin_income_summary()`.
-- [x] Daily cash closing #41 (2026-12-23, migration `20261223030000_cash_closing.sql`, **not pushed live**): table `cash_closing` (RLS: owner/admin all, staff today's), `cash_day_report(day, gym)`, `close_cash_day(day, counted, note)`.
-- [x] Card sharing protection #40 (2026-12-23, migration `20261223000000_repeat_taps.sql`, **not pushed live**): `gym.repeat_tap_mode` / `repeat_tap_minutes`, `checkin.repeat_minutes` / `allowed_by` / `override_of`, result `repeat`, `scanner_tap` replaced, `allow_repeat_tap()`, `save_repeat_tap_settings()`.
-- [x] Text reminders consent #14 (2026-12-23, migration `20261223010000_text_reminders.sql`, **not pushed live**): `member.text_consent_at` (cleared when anonymized), `gym.text_template`, `register_member(..., p_text_consent)`, `set_text_consent()`, `save_text_template()`, `record_reminder` refuses without consent.
+- [x] Peak hours (2026-12-22, migration `20261223060000_peak_hours.sql`, **live since 2026-12-22**): `peak_hours(days, gym)`.
+- [x] CSV export #23 (2026-12-22, migration `20261223050000_csv_export.sql`, **live since 2026-12-22**): `export_gym_data(kind, from, to, gym)`, logged.
+- [x] Admin income #42 (2026-12-22, migration `20261223040000_admin_income.sql`, **live since 2026-12-22**): table `gym_loss` (admin only), `admin_mark_gym_lost`, `admin_unmark_gym_lost`, `admin_income_summary()`.
+- [x] Daily cash closing #41 (2026-12-22, migration `20261223030000_cash_closing.sql`, **live since 2026-12-22**): table `cash_closing` (RLS: owner/admin all, staff today's), `cash_day_report(day, gym)`, `close_cash_day(day, counted, note)`.
+- [x] Card sharing protection #40 (2026-12-22, migration `20261223000000_repeat_taps.sql`, **live since 2026-12-22**): `gym.repeat_tap_mode` / `repeat_tap_minutes`, `checkin.repeat_minutes` / `allowed_by` / `override_of`, result `repeat`, `scanner_tap` replaced, `allow_repeat_tap()`, `save_repeat_tap_settings()`.
+- [x] Text reminders consent #14 (2026-12-22, migration `20261223010000_text_reminders.sql`, **live since 2026-12-22**): `member.text_consent_at` (cleared when anonymized), `gym.text_template`, `register_member(..., p_text_consent)`, `set_text_consent()`, `save_text_template()`, `record_reminder` refuses without consent.
 
 ## Open: website
 

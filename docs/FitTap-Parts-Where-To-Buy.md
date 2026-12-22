@@ -24,10 +24,10 @@ These are hard to find in local stores. Order them first: shipping can take
 |---|---|---|---|---|---|
 | ESP32 DevKit V1, 30-pin, ESP32-WROOM-32 | 3 | ₱250-400 each | Shopee/Lazada only (likely). Confirm by calling | The classic ESP32, **not** S2, S3 or C3. Check which USB plug it has (Micro-USB or USB-C) | |
 | PN532 NFC module V3 (red board) | 2 | ₱250-450 each | Shopee/Lazada only (likely). Confirm by calling | **Not** an RC522. Set its 2 small switches to SPI | |
-| OLED 0.96", SSD1306, I2C, 4 pins | 2 | ₱150-250 each | Either. Confirm by calling | 4 pins (VCC, GND, SCL, SDA), not 7 | |
+| OLED 0.96", SSD1306, I2C, 4 pins | 2 | ₱150-250 each | Either. Confirm by calling | 4 pins (VCC, GND, SCL, SDA), not 7. **Some boards swap GND and VCC: read the printed names before wiring** | |
 | WS2812 LED ring, 24 LEDs, 5 V | 2 | ₱150-300 each | Shopee/Lazada only (likely). Confirm by calling | For later. Write down its outer size for the case | |
 | Level shifter 74AHCT125 | 2 | ₱30-80 each | Shopee/Lazada only (likely). Confirm by calling | For the ring's data wire | |
-| Active buzzer module, 3 pins | 2 | ₱30-60 each | Either. Confirm by calling | "Active" beeps by itself | |
+| Active buzzer module, 3 pins, **"high level trigger"** | 2 | ₱30-60 each | Either. Confirm by calling | "Active" beeps by itself. The firmware turns it on with HIGH, so a "low level trigger" module would beep all the time | |
 | Panel-mount USB-C socket | 2 | ₱50-150 each | Shopee/Lazada only (likely). Confirm by calling | Choose one with 5.1 kΩ CC resistors | |
 | NFC cards NTAG215, 13.56 MHz | 10-20 | ₱15-35 each | Shopee/Lazada only (likely). Confirm by calling | **Not** 125 kHz cards. Blank white cards are fine | |
 | M2 and M3 standoffs, screws and nuts kit | 1 kit | ₱150-350 | Either. Confirm by calling | Plastic ones near the antenna | |
@@ -49,15 +49,18 @@ you buy.
 | Push button, momentary, panel-mount | 2 | ₱20-60 each | Either. Confirm by calling | The setup button | |
 | 5 V 2 A adapter with a USB-C cable | 2 | ₱150-350 each | Either. Confirm by calling | 2 A, for the ring | |
 | USB **data** cable for the ESP32 | 1 | ₱80-200 | Local store likely. Confirm by calling | Same plug as your ESP32. Not a charge-only cable | |
-| Breadboard, half size or larger | 1 | ₱60-150 | Either. Confirm by calling | | |
+| Breadboard, half size or larger | **2** | ₱60-150 each | Either. Confirm by calling | Two side by side: the ESP32 is too wide for one (added 2026-12-22) | |
 | Jumper wires, male-male | 1 set | ₱60-120 | Either. Confirm by calling | | |
 | Jumper wires, male-female | 1 set | ₱60-120 | Either. Confirm by calling | | |
+| Jumper wires, **female-female** | 1 set | ₱60-120 | Either. Confirm by calling | Added 2026-12-22 | |
 | Perfboard about 5 × 7 cm | 3 | ₱20-50 each | Either. Confirm by calling | For the soldered version | |
 | Pin headers (strip) | 2 strips | ₱15-40 each | Either. Confirm by calling | | |
+| **Female header socket, 15 pins** | 4 (2 per board) | ₱15-40 each (unverified) | Either. Confirm by calling | The ESP32 plugs into them on the perfboard, so it can be taken out (added 2026-12-22) | |
+| **2-pin screw terminal** (5 mm pitch) | 2 | ₱5-20 each (unverified) | Either. Confirm by calling | Power input on the perfboard (added 2026-12-22) | |
 | Wire: thin for signals, 22 AWG for 5 V and GND | 1 set | ₱100-250 | Local store likely. Confirm by calling | Several colors. Red = 5 V, black = GND | |
 | Heat-shrink tube set | 1 set | ₱60-150 | Either. Confirm by calling | | |
 | Rubber feet or bumpers | 1 pack | ₱30-80 | Local store likely. Confirm by calling | | |
-| ABS project box | 1 | ₱80-250 | Either. Confirm by calling | Larger is easier | |
+| ABS project box, about **150 × 90 × 50 mm** | 1 | ₱80-250 | Either. Confirm by calling | A 100 × 60 × 25 mm box is too low (changed 2026-12-22) | |
 | Cable clips, mounting tape or wall screws | 1 set | ₱50-150 | Local store likely. Confirm by calling | Hardware store | |
 
 Estimated total for this group: about **₱1,200 to ₱2,800**.
@@ -104,7 +107,10 @@ Estimated total for tools: about **₱1,200 to ₱3,500**.
 | Screen | `0.96 OLED SSD1306 I2C 4 pin` |
 | LED ring | `WS2812 24 LED ring` |
 | Level shifter | `74AHCT125` |
-| Buzzer | `active buzzer module 3 pin` |
+| Buzzer | `active buzzer module 3 pin high level trigger` |
+| ESP32 sockets | `female header 15 pin 2.54` |
+| Power terminal | `2 pin screw terminal 5mm` |
+| Box | `ABS project box 150x90x50` |
 | USB-C socket | `USB-C panel mount female 5.1k` |
 | Cards | `NTAG215 cards 13.56MHz` |
 | Standoffs | `M2 M3 nylon standoff kit` |
@@ -113,5 +119,6 @@ Estimated total for tools: about **₱1,200 to ₱3,500**.
 
 - The ESP32 says **ESP32-WROOM-32** and **30 pin**.
 - The NFC card listing says **13.56 MHz** and **NTAG215**.
-- The OLED has **4 pins**.
+- The OLED has **4 pins**. Read the order of GND and VCC on the board.
+- The buzzer module says **high level trigger**.
 - The adapter says **5 V 2 A**.

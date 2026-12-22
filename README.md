@@ -1,75 +1,30 @@
-# React + TypeScript + Vite
+# FitTap
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Gym check-in and membership system for small gyms in the Philippines. Members
+tap an NFC card at the door; a scanner (ESP32 + PN532) asks the server whether
+they may enter. Owners and staff run members, renewals, payments and reports on
+a mobile-first website. Website: React 19 + Vite + TypeScript + Tailwind 4;
+database, login and server functions: Supabase.
 
-Currently, two official plugins are available:
+## Start here
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| File | What it is |
+|---|---|
+| [docs/FitTap-Complete.md](docs/FitTap-Complete.md) ([PDF](docs/FitTap-Complete.pdf)) | The whole project in one document: status, rules, every screen, table and function, firmware, hardware, open tasks, commands, problems, costs |
+| [docs/HANDOVER.md](docs/HANDOVER.md) | Status tables, gaps, release steps |
+| [docs/remaining-tasks.md](docs/remaining-tasks.md) | Everything left, in order, with checkboxes |
+| [CLAUDE.md](CLAUDE.md) | Rules for AI assistants (also `.github/copilot-instructions.md`) |
+| [docs/roadmap.md](docs/roadmap.md) / [docs/decisions.md](docs/decisions.md) | The plan and why things are built this way |
 
-## React Compiler
+## Commands (PowerShell, in this folder)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+npm install                                    # once
+$env:VITE_USE_SAMPLE_DATA = 'true'; npm run dev  # sample data, does not touch live
+npm run lint
+npm run build                                  # type-check + build
+node scripts/build-pdf.mjs docs/FitTap-Complete.md   # rebuild the handover PDF (needs Chrome or Edge)
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+Live mode needs a `.env.local` (copy `.env.example`; never commit it). The
+repository is public: never put keys, tokens or passwords in it.

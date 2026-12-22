@@ -151,13 +151,13 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **Move scanners** between stock, gym and repair on the website (S4).
 - [ ] **Automated tests and a GitHub check** on every push (S2).
 - [ ] **Deno checks** for the server functions (S3).
-- [ ] **Load only recent data**, so the website stays fast (S5).
+- [x] **Load only recent data**, so the website stays fast (S5). Done by performance fix 1 (2026-12-22; database live, website after the merge).
 - [ ] **Freeze rule mismatch** in `memberAccess()` (S6).
-- [ ] **Update old docs**: `README.md` and the hardware PDF (S11).
+- [ ] **Update old docs**: `README.md` (done 2026-12-22) and the hardware PDF (S11).
 
 ## Part E: later
 
-- [ ] **Supabase Pro** (US$25 a month) **before about 19 scanners**. Adds daily backups.
+- [ ] **Supabase Pro** (US$25 a month) **before 17 scanners**. Adds daily backups.
 - [ ] **#10 Offline mode** on the scanner. Worth moving up once the hardware works.
 - [ ] **Firmware updates over Wi-Fi** (OTA).
 - [ ] **#29** Owner "Report scanner lost or stolen".

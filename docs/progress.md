@@ -3,7 +3,7 @@
 Build history. For the current status and what to do next, read
 [HANDOVER.md](HANDOVER.md) first.
 
-## Card sharing protection and Text member (2026-12-23, branch `redesign-and-notices`)
+## Card sharing protection and Text member (2026-12-22, branch `redesign-and-notices`)
 
 - [x] Commits on the branch: `3c4af1b` (M7 docs), `dd1d99b` (S13, S14, parts PDF), `4bbfaa8` (redesign step 1: Check-ins). Pushed to the branch for a Vercel preview, not merged.
 - [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (**not pushed live**), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
