@@ -29,8 +29,10 @@ export default function AppShell() {
   // database refuses its saves too); its scanners keep working.
   const suspended = !viewing && gym.status === 'suspended'
   // Support stays usable while suspended (the gym may need to ask about it).
+  // Reports locks itself, except Export CSV: owners may take their own data.
   const inSupport = pathname === '/support' || pathname.startsWith('/support/')
-  const readOnly = viewing !== null || (suspended && !inSupport)
+  const ownLock = pathname === '/reports'
+  const readOnly = viewing !== null || (suspended && !inSupport && !ownLock)
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])

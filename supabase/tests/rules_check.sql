@@ -1741,6 +1741,17 @@ exception when others then
   insert into fittap_test.results values ('Export: unknown file kinds are refused', sqlerrm = 'bad_export_kind', sqlerrm);
 end $$;
 
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.export_gym_data('members');
+begin
+  insert into fittap_test.results values ('Export: the owner of a suspended gym can still export their own data',
+    v_r ->> 'kind' = 'members'
+      and exists (select 1 from public.gym_audit_log where action = 'data_exported' and gym_id = 'a0000000-0000-4000-8000-000000000003'),
+    null);
+end $$;
+
 select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
 do $$
 begin

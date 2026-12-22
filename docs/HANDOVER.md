@@ -539,7 +539,7 @@ Done when all three pass. They have **never been run**.
 - The database builds every file (`export_gym_data()`) and logs it: owners in the gym's activity log, the admin in the admin audit log (file, dates, row count; no names).
 - Never in a file: photos, chip UIDs (only the printed card number), removed (anonymized) members. Files start with a byte order mark so Excel shows ñ correctly; cells starting with = + - @ are made safe.
 - Changed: the old check-ins export had a "Card UID" column; it now has "Card number".
-- Not possible yet: the owner of a **suspended** gym cannot export (the whole screen is read-only while suspended). Decide later whether to allow it.
+- The owner of a **suspended** gym can still export their own data (decided 2026-12-23): Reports > Export CSV stays usable, the rest of Reports and every other screen stay read-only. The export is logged as usual.
 - Files: `supabase/migrations/20261223050000_csv_export.sql`, `src/lib/exportCsv.ts`, `src/components/ExportPanel.tsx`.
 - Tests: rules check on a local copy 0 of 205 failed (11 new); browser checks with sample data 21 of 21 (the files were read back: BOM, columns, no UID, no photo links).
 - Phone test: Reports > Export CSV > Members (all) > Download CSV; open it in Google Sheets or Excel. Check the activity log entry.

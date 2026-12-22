@@ -224,6 +224,7 @@ One line per decision, grouped by part.
 - Card sharing report: per card, last 30 days, on the owner-only Reports page. Staff can still see each flag on Check-ins (they already see every tap), so the report is hidden from them, not secret (2026-12-23).
 - Multi-branch (#25): moved from Ideas to Wave 3; plan only (`docs/multi-branch-plan.md`). The owner's current branch stays in `app_user.gym_id` and `switch_branch()` changes it, so the 29 row rules and 46 role checks stay unchanged. Build on branch `multi-branch` after the merge (2026-12-23).
 - Peak hours: counted in the database per Manila weekday and hour (allowed entries only, 30 or 90 days), shown as hours x weekdays so it fits a phone; one sequential blue scale (2026-12-23).
+- A suspended gym's owner may still export their own data (it is their data; reading is allowed while suspended), logged as usual (2026-12-23).
 - CSV export (#23): the database builds the rows and logs every export; owner only, and the admin from the gym's admin page (View as gym stays read-only). No photos, no chip UIDs, no anonymized members; at most one year per file (2026-12-23).
 - Lost gyms (#42): a separate admin-only table (`gym_loss`), not a gym status, so the reason never reaches the owner and suspend/reactivate keep working. Lost gyms leave expected/overdue income and the Overview alerts (2026-12-23).
 - Admin income (#42): "overdue" counts every billing cycle that started before today and is unpaid, not only the first one (2026-12-23).
