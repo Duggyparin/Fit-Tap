@@ -45,6 +45,7 @@ Part C must be done before a real gym pays you.
       Realtime on Check-ins, loading less history into the browser, the
       heartbeat interval (over the free quota at 17 scanners). For live
       tests 1-3: pick or create a test gym + scanner (ask Claude first).
+- [ ] **After the merge: test gym + live perf tests 1-3**: push the migrations, then Claude creates "TEST - FitTap" (fake members, a test scanner; the token goes straight into an environment variable, never printed) and runs tests 1-3.
 - [ ] **Later, after the merge**: build multiple branches (#25) on a new
       branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`
       (it ends with 3 questions for you).

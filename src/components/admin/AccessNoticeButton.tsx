@@ -16,7 +16,9 @@ export default function AccessNoticeButton({ summary }: { summary: GymSummary })
   const { gym, daysLeft, lastNotice, noticeSentToday, owner } = summary
   const end = gym.next_due_date
 
-  const reason = !end
+  const reason = gym.is_test
+    ? 'Test gym: no access notices.'
+    : !end
     ? 'No end date yet (trial).'
     : !owner
       ? 'No owner yet.'

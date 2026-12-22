@@ -181,6 +181,7 @@ export interface Alert {
 
 export interface Overview {
   byStatus: Record<Gym['status'] | 'lost', number> // lost gyms count only as lost
+  testGyms: number // shown apart, counted nowhere else
   activeMembers: number
   checkinsToday: number
   scannersOffline: number
@@ -192,12 +193,13 @@ export interface Overview {
 export function useOverview(): Query<Overview> {
   const data = useAll()
   const now = useNow(30_000)
-  const gyms = useAdminGyms().data
+  const all = useAdminGyms().data
+  const gyms = all.filter((g) => !g.gym.is_test) // test gyms count nowhere
   const deployed = data.scanners.filter(
     (s) =>
       s.hardware_status === 'at_gym' &&
       s.status === 'active' &&
-      data.gyms.some((g) => g.gym_id === s.gym_id && g.status !== 'suspended'),
+      data.gyms.some((g) => g.gym_id === s.gym_id && g.status !== 'suspended' && !g.is_test),
   )
 
   const alerts: Alert[] = []
@@ -257,6 +259,7 @@ export function useOverview(): Query<Overview> {
         suspended: count('suspended'),
         lost: gyms.length - kept.length,
       },
+      testGyms: all.length - gyms.length,
       activeMembers: gyms.reduce((sum, g) => sum + g.activeMembers, 0),
       checkinsToday: gyms.reduce((sum, g) => sum + g.checkinsToday, 0),
       scannersOffline: deployed.filter((s) => !isScannerOnline(s, now)).length,
@@ -715,6 +718,7 @@ export async function sendAccessNotice(gymId: string) {
   }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
   if (!gym) throw friendly('gym_not_found')
+  if (gym.is_test) throw friendly('test_gym')
   if (!gym.next_due_date) throw friendly('no_end_date')
   const owners = db.appUsers.filter((u) => u.gym_id === gymId && u.role === 'owner' && u.is_active)
   if (owners.length === 0) throw friendly('no_owner')
@@ -805,6 +809,26 @@ export async function unmarkGymLost(gymId: string) {
   commit(
     { gymLosses: db.gymLosses.filter((l) => l.gym_id !== gymId) },
     entry('gym_lost_undone', gymId, 'Back as a customer'),
+  )
+}
+
+// Test gym on or off: a test gym counts nowhere (income, counts, alerts,
+// notices). Admin only, in the audit log.
+export async function setGymTest(gymId: string, isTest: boolean) {
+  if (LIVE) {
+    await save('admin_set_gym_test', { p_gym_id: gymId, p_is_test: isTest })
+    return
+  }
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym) throw friendly('gym_not_found')
+  if (Boolean(gym.is_test) === isTest) throw friendly('no_change')
+  commit(
+    { gyms: changeGym(gymId, { is_test: isTest }) },
+    entry(
+      isTest ? 'gym_marked_test' : 'gym_test_undone',
+      gymId,
+      isTest ? 'Marked as a test gym (counts nowhere)' : 'Counts as a real gym again',
+    ),
   )
 }
 

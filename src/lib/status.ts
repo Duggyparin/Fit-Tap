@@ -20,6 +20,7 @@ import {
   Snowflake,
   Wifi,
   WifiOff,
+  FlaskConical,
   type LucideIcon,
 } from 'lucide-react'
 import type {
@@ -122,6 +123,9 @@ export const GYM_STATUS: Record<GymStatus, StatusLook> = {
 
 // A gym that stopped using FitTap (#42), shown next to its status.
 export const LOST_STATUS: StatusLook = { tone: 'muted', icon: CircleSlash, label: 'Lost' }
+
+// A test or demo gym: counts nowhere.
+export const TEST_STATUS: StatusLook = { tone: 'warning', icon: FlaskConical, label: 'Test gym' }
 
 export const SUBSCRIPTION_STATUS: Record<SubscriptionState, StatusLook> = {
   trial: { tone: 'muted', icon: Clock, label: 'Not billed yet' },

@@ -97,6 +97,12 @@ export default function AdminOverviewPage() {
             <StatusBadge {...LOST_STATUS} />
           </li>
         </ul>
+        {overview.testGyms > 0 && (
+          <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">
+            {overview.testGyms === 1 ? '1 test gym is' : `${overview.testGyms} test gyms are`} not counted here or in
+            any total.
+          </p>
+        )}
       </Panel>
 
       <Panel title={`Alerts (${overview.alerts.length})`}>

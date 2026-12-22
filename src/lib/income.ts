@@ -64,6 +64,10 @@ export function missedCycles(gym: Gym, today: DateString): number {
 
 export function sampleIncome(gyms: Gym[], payments: GymPayment[], losses: GymLoss[], today: DateString): IncomeSummary {
   const lossOf = new Map(losses.map((l) => [l.gym_id, l]))
+  const real = gyms.filter((g) => !g.is_test) // test gyms count nowhere
+  const realIds = new Set(real.map((g) => g.gym_id))
+  payments = payments.filter((p) => realIds.has(p.gym_id))
+  gyms = real
   const kept = gyms.filter((g) => !lossOf.has(g.gym_id))
   const month = monthOf(today)
   const paidIn = (m: string) =>

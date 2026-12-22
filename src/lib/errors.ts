@@ -35,6 +35,8 @@ const MESSAGES: Record<string, string> = {
   bad_export_kind: 'This export is not available. Reload the page.',
   reason_too_long: 'Keep the reason to 300 characters or less.',
   not_lost: 'This gym is not marked as lost. Reload the page.',
+  test_gym: 'This is a test gym: it gets no access notices or bills.',
+  no_change: 'Nothing changed. Reload the page.',
   bad_amount: 'Enter the cash you counted, for example 1250 or 1250.50.',
   // Text reminders (#14)
   no_text_consent:

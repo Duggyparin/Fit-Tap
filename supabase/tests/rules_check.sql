@@ -1853,6 +1853,69 @@ begin
 end $$;
 reset role;
 
+-- ---------- Test gyms (migration 20261223070000) ----------
+update public.gym set next_due_date = public.manila_today() + 3 where gym_id = 'a0000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', true);
+  insert into fittap_test.results values ('Test gym: an owner cannot mark a gym as a test gym', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Test gym: an owner cannot mark a gym as a test gym', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  update public.gym set is_test = true where gym_id = 'a0000000-0000-4000-8000-000000000002';
+  insert into fittap_test.results values ('Test gym: the browser cannot set is_test directly',
+    not (select is_test from public.gym where gym_id = 'a0000000-0000-4000-8000-000000000002'), 'the flag changed');
+exception when others then
+  insert into fittap_test.results values ('Test gym: the browser cannot set is_test directly', sqlstate = '42501', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_before jsonb := public.admin_income_summary();
+  v_after  jsonb;
+  v_n      integer;
+begin
+  v_before := public.admin_income_summary();
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', true);
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000001', true);
+  v_after := public.admin_income_summary();
+  insert into fittap_test.results values ('Test gym: left out of overdue, due soon and the gym counts',
+    exists (select 1 from jsonb_array_elements(v_before -> 'overdue') o where o ->> 'gym_name' = 'Test Gym B')
+      and exists (select 1 from jsonb_array_elements(v_before -> 'due_soon') o where o ->> 'gym_name' = 'Test Gym A')
+      and not exists (select 1 from jsonb_array_elements(v_after -> 'overdue') o where o ->> 'gym_name' in ('Test Gym A', 'Test Gym B'))
+      and not exists (select 1 from jsonb_array_elements(v_after -> 'due_soon') o where o ->> 'gym_name' in ('Test Gym A', 'Test Gym B'))
+      and (v_after -> 'by_status' ->> 'active')::int = (v_before -> 'by_status' ->> 'active')::int - 2
+      and (v_after ->> 'overdue_centavos')::int < (v_before ->> 'overdue_centavos')::int
+      and (v_after ->> 'expected_month_centavos')::int <= (v_before ->> 'expected_month_centavos')::int,
+    (v_after -> 'by_status')::text);
+  select count(*) into v_n from public.audit_log where action = 'gym_marked_test' and gym_id = 'a0000000-0000-4000-8000-000000000002';
+  insert into fittap_test.results values ('Test gym: marking it is in the admin audit log', v_n = 1, v_n || ' entries');
+  begin
+    perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+    insert into fittap_test.results values ('Test gym: gets no access notice', false, 'it was sent');
+  exception when others then
+    insert into fittap_test.results values ('Test gym: gets no access notice', sqlerrm = 'test_gym', sqlerrm);
+  end;
+  begin
+    perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', true);
+    insert into fittap_test.results values ('Test gym: marking it twice says nothing changed', false, 'it worked');
+  exception when others then
+    insert into fittap_test.results values ('Test gym: marking it twice says nothing changed', sqlerrm = 'no_change', sqlerrm);
+  end;
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', false);
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000001', false);
+  v_after := public.admin_income_summary();
+  insert into fittap_test.results values ('Test gym: undo counts the gym again',
+    exists (select 1 from jsonb_array_elements(v_after -> 'overdue') o where o ->> 'gym_name' = 'Test Gym B')
+      and (v_after -> 'by_status' ->> 'active')::int = (v_before -> 'by_status' ->> 'active')::int,
+    (v_after -> 'by_status')::text);
+end $$;
+reset role;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

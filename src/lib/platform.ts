@@ -23,6 +23,8 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   gym_marked_lost: 'Gym marked as lost',
   data_exported: 'Gym data exported (CSV)',
   gym_lost_undone: 'Gym back as a customer',
+  gym_marked_test: 'Gym marked as a test gym',
+  gym_test_undone: 'Gym counts as a real gym again',
   view_as_started: 'Viewed as gym',
   scanner_registered: 'Scanner registered',
   token_rotated: 'Token rotated',

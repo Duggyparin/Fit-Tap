@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import AccessNoticeButton from '../../components/admin/AccessNoticeButton'
 import BillingDialog from '../../components/admin/BillingDialog'
 import GymLossPanel from '../../components/admin/GymLossPanel'
+import TestGymPanel from '../../components/admin/TestGymPanel'
 import GymPaymentDialog from '../../components/admin/GymPaymentDialog'
 import Button from '../../components/Button'
 import ButtonLink from '../../components/ButtonLink'
@@ -19,7 +20,7 @@ import { reactivateGym, startViewAs, suspendGym, useAdminGym } from '../../lib/a
 import { formatDate, formatPeso } from '../../lib/format'
 import { METHOD_LABEL } from '../../lib/payments'
 import { cyclePrice, GRACE_DAYS } from '../../lib/platform'
-import { GYM_STATUS, LOST_STATUS, SUBSCRIPTION_STATUS } from '../../lib/status'
+import { GYM_STATUS, LOST_STATUS, SUBSCRIPTION_STATUS, TEST_STATUS } from '../../lib/status'
 import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 
@@ -62,6 +63,7 @@ export default function AdminGymPage() {
           <span className="flex flex-wrap justify-end gap-2">
             <StatusBadge {...GYM_STATUS[gym.status]} />
             {detail.loss && <StatusBadge {...LOST_STATUS} />}
+            {gym.is_test && <StatusBadge {...TEST_STATUS} />}
           </span>
         }
       />
@@ -178,6 +180,10 @@ export default function AdminGymPage() {
           <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Lost customer</h3>
           <div className="px-4 pt-2 pb-4">
             <GymLossPanel gym={gym} loss={detail.loss} />
+          </div>
+          <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Test gym</h3>
+          <div className="px-4 pt-2 pb-4">
+            <TestGymPanel gym={gym} />
           </div>
           <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Payment history</h3>
           {payments.length === 0 ? (

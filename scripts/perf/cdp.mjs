@@ -24,8 +24,10 @@ export async function launch({ width = 390, height = 844, port = 9700 } = {}) {
   await new Promise((r) => ws.addEventListener('open', r, { once: true }))
   let id = 0
   const waiting = new Map()
+  const listeners = new Map()
   ws.addEventListener('message', (e) => {
     const msg = JSON.parse(e.data)
+    if (msg.method) for (const fn of listeners.get(msg.method) ?? []) fn(msg.params)
     if (msg.id && waiting.has(msg.id)) {
       const { resolve, reject } = waiting.get(msg.id)
       waiting.delete(msg.id)
@@ -42,6 +44,8 @@ export async function launch({ width = 390, height = 844, port = 9700 } = {}) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: width < 600 })
   return {
     send,
+    // Listen to a DevTools event, e.g. on('Network.loadingFinished', fn).
+    on(method, fn) { listeners.set(method, [...(listeners.get(method) ?? []), fn]) },
     async go(url) { await send('Page.navigate', { url }); await sleep(1500) },
     async eval(expression) {
       const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })

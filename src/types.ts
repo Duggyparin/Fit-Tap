@@ -66,6 +66,8 @@ export type AuditAction =
   | 'gym_marked_lost'
   | 'data_exported'
   | 'gym_lost_undone'
+  | 'gym_marked_test'
+  | 'gym_test_undone'
   | 'view_as_started'
   | 'scanner_registered'
   | 'token_rotated'
@@ -141,6 +143,9 @@ export interface Gym {
   repeat_tap_minutes?: number
   // Text reminders (#14): null = the default text.
   text_template?: string | null
+  // Test or demo gym: counts nowhere (income, counts, alerts, notices).
+  // Optional: missing until migration 20261223070000 is live.
+  is_test?: boolean
 }
 
 export interface GymPayment {
