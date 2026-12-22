@@ -53,7 +53,7 @@ the go-live steps are listed in schema-todo.md under "Planned: support".
 - [x] #39 email to the admin (Resend): migration `20261214030000_support_email.sql` (email_outbox queue + log, triggers, 10-minute chat digest, retries, 90/day cap, cron `fittap-send-email`), `send-email` Edge Function (tested against a fake Resend server), Admin > Settings "Your email notifications" (address, pause, test email, log; preview on sample data). The address is in `notify_setting`, readable by the admin only.
 - [x] #37 support chat: migration `20261214040000_support_chat.sql` (one conversation per gym shared by owner and staff, read state per side, 30 messages/h per gym, retention), Chat tab on Support, `/admin/support` inbox and conversation, unread badges, refresh every 10 s while a support screen is open. Usable while suspended. Browser test passed at 390 and 1440 px on sample data. Rules check 104 of 104 on a local copy (2026-12-15).
 - [x] Timer secret: `20261214050000_cron_secret.sql`; `send-email` and `storage-cleanup` answer 401 without the Vault secret in `x-cron-secret` (tested locally, and on the live project 2026-12-15).
-- [x] Resend key set; the first 2 ticket emails were accepted by Resend (2026-12-15). Arrival in the inbox is not confirmed yet.
+- [x] Resend key set; the first 2 ticket emails were accepted by Resend (2026-12-15). Arrival confirmed by the platform admin (2026-12-15).
 
 ## Scanner Wi-Fi setup (#34, #35, #36), built without hardware (started 2026-12-14)
 

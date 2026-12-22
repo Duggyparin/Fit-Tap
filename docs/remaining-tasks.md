@@ -31,7 +31,7 @@ Part C must be done before a real gym pays you.
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).
-- [ ] **Check that a ticket email arrives** in your inbox (M7).
+- [x] **Check that a ticket email arrives** in your inbox (M7). Done 2026-12-15.
 - [ ] **Publish the Google sign-in app**, then test with a Google account that
       is not a test user (M5, go-live.md step 5).
 - [x] **Replace the placeholder support email** in `src/lib/config.ts` (M1),

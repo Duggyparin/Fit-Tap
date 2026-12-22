@@ -294,11 +294,10 @@ Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 - Done when: your phone shows a notification while FitTap is closed. Test Android, and an iPhone with FitTap on the Home Screen.
 - Set the secrets **before** you deploy. Without the keys the function will not start.
 
-**M7. Check that emails really arrive**
-- Missing: your confirmation. Resend accepted 2 emails, but nobody has reported seeing them.
-- Why: "accepted" can still mean Spam.
-- Where: Gmail, search `FitTap`. Admin > Settings > Latest emails.
-- Done when: a Critical ticket email is in your inbox.
+**M7. Check that emails really arrive: done 2026-12-15**
+- You confirmed that ticket emails work. Resend accepted 3, sent to the admin Gmail.
+- If one seems missing, "accepted" can still mean Spam. Look in resend.com > Emails for "Delivered" or "Bounced".
+- Where: Gmail, search `in:anywhere from:onboarding@resend.dev`. Admin > Settings > Latest emails.
 
 **M8. Know the Supabase limits**
 - The Free plan allows **500,000 function calls a month**. One scanner uses about 26,100. That is about **19 scanners**.
@@ -592,7 +591,7 @@ Times are rough guesses for evenings and weekends. Tick as you go.
 1. [ ] Copy `FitTap-backups` to another device. Save your recovery codes. (30 min)
 2. [x] Make a fresh backup and run the restore test. (Done 2026-12-15; repeat weekly)
 3. [x] Run the rules check on the live project. (Done 2026-12-15: 0 of 104 failed)
-4. [ ] Confirm a ticket email arrives. (10 min)
+4. [x] Confirm a ticket email arrives. Done 2026-12-15.
 5. [ ] Publish the Google app and test with a new account. (20 min)
 6. [x] Replace the placeholder addresses (M1). Done 2026-12-15.
 7. [ ] Set up phone notifications (go-live.md step 8). (1 to 2 hours)

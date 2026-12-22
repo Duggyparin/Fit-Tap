@@ -200,7 +200,7 @@ Go live (steps in go-live.md, 2 and 10):
 - [x] Rules check in the live SQL Editor (2026-12-15): 0 of 104 failed. Repeat after every migration (HANDOVER.md, M3).
 - [x] Changed two test card IDs in `supabase/tests/rules_check.sql` (2026-12-15): the old ones clashed with simulator cards in the live data.
 - [x] Resend key and notification address set; one Critical ticket and the admin reply worked end to end (2026-12-15).
-- [ ] Confirm that an email really arrives in the inbox (Resend accepted 2; not confirmed).
+- [x] Email arrival confirmed by the platform admin (2026-12-15).
 
 ## Heartbeat cost
 
