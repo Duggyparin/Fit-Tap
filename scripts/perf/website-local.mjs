@@ -64,7 +64,9 @@ const hash = createHash('sha256').update('perf-scanner-1').digest('hex')
 const uid = (n) => 'F0' + n.toString(16).toUpperCase().padStart(12, '0')
 const delays = []
 for (let i = 0; i < 10; i++) {
-  const member = 400 + i * 13 // allowed members, a new one each try (no repeat tap)
+  // Allowed members, a new one each try (no repeat tap). TAP_START moves the
+  // range for a second run on the same day.
+  const member = Number(process.env.TAP_START ?? 400) + i * 13
   const name = await (await fetch(`${env.API_URL}/rest/v1/member?select=full_name&member_number=eq.${member}&gym_id=eq.f0000000-0000-4000-8000-000000000001`, {
     headers: { apikey: env.SERVICE_ROLE_KEY, authorization: `Bearer ${env.SERVICE_ROLE_KEY}` },
   })).json()

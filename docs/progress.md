@@ -9,6 +9,7 @@ Build history. For the current status and what to do next, read
 - [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (**not pushed live**), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
 - [x] #14 Text member with consent (S16): migration `20261223010000_text_reminders.sql` (**not pushed live**), consent checkbox, owner template, privacy notice draft4.
 - [x] Backup `2026-12-22_1200`; restore test 67 of 67; rules check on the local copy 0 of 153 failed; browser 30 of 30 (sample data, 390 px).
+- [x] Perf fix 2, Check-ins live (Realtime; migration `20261223090000`, not pushed live): tap to row 12 s -> 0.34 s median (max 0.69 s); fallback with Realtime stopped 6.1 s median (max 8.6 s); RLS test passed (another gym's tap never arrives).
 - [x] Perf fix 1, light loading (migration `20261223080000`, not pushed live): first screen at phone speed 10.1 s -> 2.8 s, 14.1 MB -> 1.6 MB. Same numbers as before on 17 screens (compared old and new build on the local copy; the old Reports lost 2 check-ins to a paging bug, fixed). Saves 15 of 15, View as gym 12 of 12, rules check 0 of 231 (11 new).
 - [x] Test gyms (`gym.is_test`, migration `20261223070000`, not pushed live): left out of income, counts, alerts and access notices. Rules check 0 of 220, browser 15 of 15.
 - [x] S22 Sentry error alerts (errors only, scrubbed reports, friendly error screen, admin "Send test error", Sentry on /privacy). Browser 14 of 14 on sample data.

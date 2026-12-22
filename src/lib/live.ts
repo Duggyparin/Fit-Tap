@@ -9,13 +9,15 @@
 //   and the small tables. Older history is fetched when a screen asks.
 // - Each save calls one database function, then loads again only the parts
 //   it changed (see Part below).
-// - Recent check-ins, scanners and link requests are refreshed every 15 s,
+// - New check-ins arrive live (Supabase Realtime, own gym only; every 10 s
+//   from the database while Realtime is down). Scanners, link requests and
+//   the bell are refreshed every 15 s,
 //   the current rows every 5 minutes, while the tab is visible. Support
 //   (tickets and chat) every 10 s while a support screen is open.
 // - Member photos and QR pictures live in private storage buckets; the store
 //   holds short-lived signed links to them.
 
-import type { AuthChangeEvent } from '@supabase/supabase-js'
+import type { AuthChangeEvent, RealtimeChannel } from '@supabase/supabase-js'
 import type {
   GymAccessNotice,
   GymLoss,
@@ -652,8 +654,10 @@ export async function loadAll(): Promise<void> {
 export async function switchGym(gymId: string | null): Promise<void> {
   update({ viewGymId: gymId, loadedGymId: null, members: [], memberships: [], payments: [], checkins: [], walkIns: [], renewalReminders: [] })
   photoPaths.clear()
+  stopWatching()
   await loadParts(GYM_PARTS)
   if (db.viewGymId === gymId) update({ loadedGymId: openGym() })
+  if (db.session === 'ready') watchCheckins()
 }
 
 // Tickets with their history, and the chat (#37, #38), with photo links.
@@ -721,11 +725,54 @@ async function loadNotifications(): Promise<AppNotification[]> {
   return data as AppNotification[]
 }
 
-// The fast-changing parts, every 15 s: check-ins of today and yesterday,
-// scanners, link requests and the bell (the admin's own screens: the gym
-// numbers instead of check-ins).
+// The fast-changing parts, every 15 s: scanners, link requests and the bell
+// (the admin's own screens: the gym numbers too). New check-ins arrive by
+// Realtime; see watchCheckins().
 async function loadRecent(): Promise<void> {
-  await loadParts(openGym() ? ['checkins', 'scanners', 'notices'] : ['scanners', 'notices', 'admin'])
+  await loadParts(openGym() ? ['scanners', 'notices'] : ['scanners', 'notices', 'admin'])
+}
+
+// ---------- Check-ins live (Realtime, performance fix 2) ----------
+//
+// New check-in rows of the open gym are pushed by Supabase Realtime, so a
+// tap shows within about a second. Realtime checks Row Level Security for
+// every listener. While Realtime is not connected, check-ins are fetched
+// every 10 s instead; after a reconnect (or when the phone wakes up), the
+// missed ones are fetched once.
+
+let channel: RealtimeChannel | null = null
+let channelGym: string | null = null
+let realtimeUp = false
+
+function watchCheckins() {
+  const gymId = openGym()
+  if (channel && channelGym === gymId) return
+  stopWatching()
+  if (!gymId) return
+  channelGym = gymId
+  channel = client()
+    .channel(`checkins-${gymId}`)
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'checkin', filter: `gym_id=eq.${gymId}` },
+      (payload) => {
+        const row = payload.new as Checkin
+        if (row.gym_id !== openGym() || db.checkins.some((c) => c.checkin_id === row.checkin_id)) return
+        update({ checkins: [row, ...db.checkins] })
+      },
+    )
+    .subscribe((status) => {
+      const was = realtimeUp
+      realtimeUp = status === 'SUBSCRIBED'
+      if (realtimeUp && !was) void loadParts(['checkins']).catch((e) => console.warn('FitTap: check-ins not loaded', e))
+    })
+}
+
+function stopWatching() {
+  if (channel) void client().removeChannel(channel)
+  channel = null
+  channelGym = null
+  realtimeUp = false
 }
 
 // One link request, while the Link card page waits for a tap.
@@ -796,6 +843,8 @@ let timers: number[] = []
 
 function startRefreshing() {
   stopRefreshing()
+  watchCheckins()
+  document.addEventListener('visibilitychange', onVisible)
   const whenVisible = (work: () => Promise<void>) => () => {
     if (document.visibilityState === 'visible' && db.session === 'ready') {
       work().catch((e) => console.warn('FitTap: refresh failed', e))
@@ -803,15 +852,30 @@ function startRefreshing() {
   }
   timers = [
     window.setInterval(whenVisible(loadRecent), 15_000),
+    // Realtime down: check-ins every 10 s until it is back.
+    window.setInterval(
+      whenVisible(async () => {
+        if (openGym() && !realtimeUp) await loadParts(['checkins'])
+      }),
+      10_000,
+    ),
     // Changes made on other phones (new members, renewals, settings): the
     // current rows only, never the history.
     window.setInterval(whenVisible(() => loadParts(ALL_PARTS)), 5 * 60_000),
   ]
 }
 
+// A phone that wakes up may have missed taps while the page slept.
+function onVisible() {
+  if (document.visibilityState !== 'visible' || db.session !== 'ready' || !openGym()) return
+  loadParts(['checkins']).catch((e) => console.warn('FitTap: check-ins not loaded', e))
+}
+
 function stopRefreshing() {
   timers.forEach((t) => window.clearInterval(t))
   timers = []
+  document.removeEventListener('visibilitychange', onVisible)
+  stopWatching()
 }
 
 // ---------- Login ----------
