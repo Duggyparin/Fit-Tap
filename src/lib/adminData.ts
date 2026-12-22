@@ -29,7 +29,15 @@ import type {
 } from '../types'
 import { emailError, linkError, normalizeLink, SOCIALS } from './contact'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts, type NewCard } from './batches'
-import { addSampleMessage, chatView, markChatReadHere, setDefaultScanner, type Query } from './data'
+import {
+  LOG_PAGE,
+  addSampleMessage,
+  chatView,
+  markChatReadHere,
+  setDefaultScanner,
+  type PagedLog,
+  type Query,
+} from './data'
 import { daysLeft, formatAgo, formatDate, formatPeso, todayInManila } from './format'
 import { friendly, FriendlyError, messageFor } from './errors'
 import { buildMemberRecord, canEnter, formatPhoneInput } from './members'
@@ -55,7 +63,9 @@ import {
   call,
   callInviteFunction,
   loadAll,
+  loadLogPage,
   loadSupport,
+  switchGym,
   platformQrPathOf,
   removePicture,
   save,
@@ -100,11 +110,14 @@ function summarize(data: Db, gym: Gym): GymSummary {
   const mine = <T extends { gym_id: string | null }>(rows: T[]) =>
     rows.filter((r) => r.gym_id === gym.gym_id)
   const owners = mine(data.appUsers).filter((u) => u.role === 'owner')
-  const members = mine(data.members).filter((m) => m.status === 'active')
+  // LIVE: the member and check-in rows of other gyms are not loaded; the
+  // database counts them (gym_stats). Sample mode counts the store.
+  const stat = LIVE ? data.gymStats.find((s) => s.gym_id === gym.gym_id) : undefined
+  const members = LIVE ? [] : mine(data.members).filter((m) => m.status === 'active')
   const records = members.map((m) =>
     buildMemberRecord(m, data.memberships, data.plans, data.cards),
   )
-  const checkins = mine(data.checkins)
+  const checkins = LIVE ? [] : mine(data.checkins)
   const today = todayInManila()
   const steps = onboardingSteps({
     ownerInvited: owners.length > 0,
@@ -112,21 +125,23 @@ function summarize(data: Db, gym: Gym): GymSummary {
     // "At least once", so the tick stays when the scanner goes offline.
     scannerSeen: mine(data.scanners).some((s) => s.last_seen_at !== null),
     cardLinked: mine(data.cards).some((c) => c.member_id !== null),
-    checkin: checkins.length > 0,
+    checkin: LIVE ? Boolean(stat?.last_checkin_at) : checkins.length > 0,
   })
   const age = (Date.now() - Date.parse(gym.created_at)) / 86_400_000
   const lastNotice = mine(data.accessNotices).sort((a, b) => b.sent_at.localeCompare(a.sent_at))[0] ?? null
   return {
     gym,
     owner: owners[0] ?? null,
-    memberCount: members.length,
-    activeMembers: records.filter((r) => canEnter(r.status)).length,
-    checkinsToday: new Set(
-      checkins
-        .filter((c) => c.result === 'allowed' && dayOf(c.scanned_at) === today)
-        .map((c) => c.member_id),
-    ).size,
-    lastActivity: checkins.map((c) => c.scanned_at).sort().at(-1) ?? null,
+    memberCount: LIVE ? (stat?.member_count ?? 0) : members.length,
+    activeMembers: LIVE ? (stat?.active_members ?? 0) : records.filter((r) => canEnter(r.status)).length,
+    checkinsToday: LIVE
+      ? (stat?.checkins_today ?? 0)
+      : new Set(
+          checkins
+            .filter((c) => c.result === 'allowed' && dayOf(c.scanned_at) === today)
+            .map((c) => c.member_id),
+        ).size,
+    lastActivity: LIVE ? (stat?.last_checkin_at ?? null) : (checkins.map((c) => c.scanned_at).sort().at(-1) ?? null),
     subscription: subscriptionState(gym),
     steps,
     stuck: gym.status === 'trial' && age >= ONBOARDING_STUCK_DAYS && steps.some((s) => !s.done),
@@ -293,7 +308,7 @@ export function useIncome(): { data: IncomeSummary | null; isLoading: boolean; e
     return () => {
       active = false
     }
-  }, [data.gymPayments, data.gyms, data.gymLosses])
+  }, [data.gymPayments, data.gyms, data.gymLosses, data.saveCount])
 
   const sample = useMemo(
     () => (LIVE ? null : sampleIncome(data.gyms, data.gymPayments, data.gymLosses, todayInManila())),
@@ -360,7 +375,7 @@ export async function addGym(input: {
       p_setup_centavos: input.setupFeeCentavos,
       p_billing_cycle: input.billingCycle,
       p_discount_percent: input.discountPercent,
-    })
+    }, ['gym', 'people'])
     try {
       await inviteOwner(gymId, input.ownerName, input.ownerEmail)
       return { gymId, inviteProblem: null }
@@ -448,7 +463,7 @@ export async function recordGymPayment(
       p_amount_centavos: amountCentavos,
       p_method: payment.method,
       p_reference_no: savedReference(payment),
-    })
+    }, ['gym', 'admin'])
     return
   }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
@@ -492,7 +507,7 @@ export async function setBilling(gymId: string, cycle: BillingCycle, discountPer
       p_gym_id: gymId,
       p_cycle: cycle,
       p_discount_percent: discountPercent,
-    })
+    }, ['gym', 'admin'])
     return
   }
   commit(
@@ -519,13 +534,13 @@ export async function setPlatformQr(method: QrMethod, image: string | null) {
     if (image) {
       const path = await uploadPicture('payment-qr', 'platform', image)
       try {
-        await save('admin_set_platform_qr', { p_method: method, p_path: path })
+        await save('admin_set_platform_qr', { p_method: method, p_path: path }, ['gym'])
       } catch (problem) {
         await removePicture('payment-qr', path)
         throw problem
       }
     } else {
-      await save('admin_set_platform_qr', { p_method: method, p_path: null })
+      await save('admin_set_platform_qr', { p_method: method, p_path: null }, ['gym'])
     }
     await removePicture('payment-qr', oldPath)
     return
@@ -560,7 +575,7 @@ export async function setPaymentDetails(details: PlatformPaymentDetails) {
       p_gcash_number: gcash,
       p_maya_name: details.maya_name,
       p_maya_number: maya,
-    })
+    }, ['gym'])
     return
   }
   commit(
@@ -657,7 +672,7 @@ export async function setNotifyEmail(email: string, paused: boolean) {
   if (emailError(email)) throw friendly('email_invalid')
   const clean = email.trim().toLowerCase()
   if (LIVE) {
-    await save('admin_set_notify_email', { p_email: clean, p_paused: paused })
+    await save('admin_set_notify_email', { p_email: clean, p_paused: paused }, ['admin'])
     return
   }
   commit(
@@ -672,7 +687,7 @@ export async function setNotifyEmail(email: string, paused: boolean) {
 
 export async function sendTestEmail() {
   if (LIVE) {
-    await save('admin_send_test_email')
+    await save('admin_send_test_email', undefined, ['admin'])
     return
   }
   sampleTestEmail()
@@ -698,7 +713,7 @@ export async function setContactDetails(details: PlatformContact) {
       p_facebook: clean.facebook_url,
       p_instagram: clean.instagram_url,
       p_tiktok: clean.tiktok_url,
-    })
+    }, ['gym'])
     return
   }
   commit(
@@ -713,7 +728,7 @@ export async function setContactDetails(details: PlatformContact) {
 // bell once send-push is set up (M6).
 export async function sendAccessNotice(gymId: string) {
   if (LIVE) {
-    await save('admin_send_access_notice', { p_gym_id: gymId })
+    await save('admin_send_access_notice', { p_gym_id: gymId }, ['notices'])
     return
   }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
@@ -784,7 +799,7 @@ export async function markGymLost(gymId: string, leftOn: string, reason: string)
   if (!text) throw friendly('reason_required')
   if (text.length > 300) throw friendly('reason_too_long')
   if (LIVE) {
-    await save('admin_mark_gym_lost', { p_gym_id: gymId, p_left_on: leftOn, p_reason: text })
+    await save('admin_mark_gym_lost', { p_gym_id: gymId, p_left_on: leftOn, p_reason: text }, ['admin'])
     return
   }
   const loss: GymLoss = {
@@ -802,7 +817,7 @@ export async function markGymLost(gymId: string, leftOn: string, reason: string)
 
 export async function unmarkGymLost(gymId: string) {
   if (LIVE) {
-    await save('admin_unmark_gym_lost', { p_gym_id: gymId })
+    await save('admin_unmark_gym_lost', { p_gym_id: gymId }, ['admin'])
     return
   }
   if (!db.gymLosses.some((l) => l.gym_id === gymId)) throw friendly('not_lost')
@@ -816,7 +831,7 @@ export async function unmarkGymLost(gymId: string) {
 // notices). Admin only, in the audit log.
 export async function setGymTest(gymId: string, isTest: boolean) {
   if (LIVE) {
-    await save('admin_set_gym_test', { p_gym_id: gymId, p_is_test: isTest })
+    await save('admin_set_gym_test', { p_gym_id: gymId, p_is_test: isTest }, ['gym', 'admin'])
     return
   }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
@@ -834,7 +849,7 @@ export async function setGymTest(gymId: string, isTest: boolean) {
 
 export async function suspendGym(gymId: string) {
   if (LIVE) {
-    await save('admin_suspend_gym', { p_gym_id: gymId })
+    await save('admin_suspend_gym', { p_gym_id: gymId }, ['gym'])
     return
   }
   commit(
@@ -845,7 +860,7 @@ export async function suspendGym(gymId: string) {
 
 export async function reactivateGym(gymId: string) {
   if (LIVE) {
-    await save('admin_reactivate_gym', { p_gym_id: gymId })
+    await save('admin_reactivate_gym', { p_gym_id: gymId }, ['gym'])
     return
   }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
@@ -917,7 +932,7 @@ export async function approveAccess(
     p_gym_id: gymId,
     p_role: role,
     p_name: name.trim(),
-  })
+  }, ['people', 'gym'])
 }
 
 // Approves a new owner together with their own new gym (trial, default fees;
@@ -943,7 +958,7 @@ export async function approveOwnerWithNewGym(
       p_gym_id: gymId,
       p_role: 'owner',
       p_name: ownerName.trim(),
-    })
+    }, ['people', 'gym'])
   } catch (problem) {
     await loadAll() // show the new gym
     throw new FriendlyError(
@@ -954,7 +969,7 @@ export async function approveOwnerWithNewGym(
 
 export async function rejectAccess(userId: string) {
   if (!LIVE) throw friendly('not_allowed')
-  await save('admin_reject_access', { p_user_id: userId })
+  await save('admin_reject_access', { p_user_id: userId }, ['people'])
 }
 
 // ---------- View as gym (read-only) ----------
@@ -963,14 +978,16 @@ export async function rejectAccess(userId: string) {
 export async function startViewAs(gymId: string) {
   if (LIVE) {
     await call('admin_log_view_as', { p_gym_id: gymId })
-    update({ viewGymId: gymId })
+    await switchGym(gymId) // empties the old gym's rows, then loads this one's
     return
   }
   commit({ viewGymId: gymId }, entry('view_as_started', gymId, 'Opened the gym read-only'))
 }
 
 export function stopViewAs() {
-  if (db.viewGymId) update({ viewGymId: null })
+  if (!db.viewGymId) return
+  if (LIVE) void switchGym(null).catch((e) => console.warn('FitTap: could not leave the gym', e))
+  else update({ viewGymId: null })
 }
 
 // ---------- Scanners ----------
@@ -1021,7 +1038,7 @@ export async function registerScanner(gymId: string, name: string): Promise<stri
     const reply = await save<{ scanner_id: string; token: string }>('admin_register_scanner', {
       p_gym_id: gymId,
       p_name: name.trim(),
-    })
+    }, ['scanners'])
     return reply.token
   }
   const scanner: Scanner = {
@@ -1043,7 +1060,7 @@ export async function registerScanner(gymId: string, name: string): Promise<stri
 }
 
 export async function rotateToken(scannerId: string): Promise<string | null> {
-  if (LIVE) return save<string>('admin_rotate_token', { p_scanner_id: scannerId })
+  if (LIVE) return save<string>('admin_rotate_token', { p_scanner_id: scannerId }, ['scanners'])
   const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
   if (!scanner || scanner.status !== 'active') return null
   const token = mockToken(scannerId) // replaces the old hash
@@ -1053,7 +1070,7 @@ export async function rotateToken(scannerId: string): Promise<string | null> {
 
 export async function revokeScanner(scannerId: string) {
   if (LIVE) {
-    await save('admin_revoke_scanner', { p_scanner_id: scannerId })
+    await save('admin_revoke_scanner', { p_scanner_id: scannerId }, ['scanners'])
     return
   }
   const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
@@ -1091,7 +1108,7 @@ export async function revokeScanner(scannerId: string) {
 
 export async function setGymDefaultScanner(scannerId: string) {
   if (LIVE) {
-    await save('admin_set_default_scanner', { p_scanner_id: scannerId })
+    await save('admin_set_default_scanner', { p_scanner_id: scannerId }, ['scanners'])
     return
   }
   const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
@@ -1201,7 +1218,7 @@ export async function adminCommentTicket(ticketId: string, body: string, photos:
   if (LIVE) {
     const gymId = db.tickets.find((t) => t.ticket_id === ticketId)?.gym_id ?? ''
     const paths = await Promise.all(photos.map((p) => uploadPicture('support-attachments', gymId, p)))
-    await save('admin_comment_ticket', { p_ticket_id: ticketId, p_body: body.trim(), p_attachment_paths: paths })
+    await save('admin_comment_ticket', { p_ticket_id: ticketId, p_body: body.trim(), p_attachment_paths: paths }, ['support'])
     return
   }
   const t = sampleTicket(ticketId)
@@ -1213,7 +1230,7 @@ export async function adminCommentTicket(ticketId: string, body: string, photos:
 // Any status, including reopening a closed ticket.
 export async function adminSetTicketStatus(ticketId: string, status: TicketStatus, note = '') {
   if (LIVE) {
-    await save('admin_set_ticket_status', { p_ticket_id: ticketId, p_status: status, p_note: note.trim() })
+    await save('admin_set_ticket_status', { p_ticket_id: ticketId, p_status: status, p_note: note.trim() }, ['support'])
     return
   }
   const t = sampleTicket(ticketId)
@@ -1228,7 +1245,7 @@ export async function adminSetTicketStatus(ticketId: string, status: TicketStatu
 
 export async function adminSetTicketSeverity(ticketId: string, severity: TicketSeverity) {
   if (LIVE) {
-    await save('admin_set_ticket_severity', { p_ticket_id: ticketId, p_severity: severity })
+    await save('admin_set_ticket_severity', { p_ticket_id: ticketId, p_severity: severity }, ['support'])
     return
   }
   const t = sampleTicket(ticketId)
@@ -1238,7 +1255,7 @@ export async function adminSetTicketSeverity(ticketId: string, severity: TicketS
 
 export async function adminMarkSpareSent(ticketId: string, note: string) {
   if (LIVE) {
-    await save('admin_mark_spare_sent', { p_ticket_id: ticketId, p_note: note.trim() })
+    await save('admin_mark_spare_sent', { p_ticket_id: ticketId, p_note: note.trim() }, ['support', 'scanners'])
     return
   }
   const t = sampleTicket(ticketId)
@@ -1283,7 +1300,7 @@ export async function quoteCardOrder(batchId: string, priceCentavos: number, not
       p_batch_id: batchId,
       p_price_centavos: priceCentavos,
       p_note: note.trim(),
-    })
+    }, ['cards'])
     return
   }
   const batch = db.cardBatches.find((b) => b.batch_id === batchId)
@@ -1311,7 +1328,7 @@ export async function quoteCardOrder(batchId: string, priceCentavos: number, not
 
 export async function setBatchStatus(batchId: string, status: CardBatchStatus) {
   if (LIVE) {
-    await save('admin_set_batch_status', { p_batch_id: batchId, p_status: status })
+    await save('admin_set_batch_status', { p_batch_id: batchId, p_status: status }, ['cards'])
     return
   }
   const batch = db.cardBatches.find((b) => b.batch_id === batchId)
@@ -1347,7 +1364,7 @@ export async function registerBatch(gymId: string, batchId: string | null, cards
       p_gym_id: gymId,
       p_batch_id: batchId,
       p_cards: cards.map((c) => ({ uid: c.uid, number: c.number })),
-    })
+    }, ['cards'])
     return
   }
   const batch: CardBatch | null = batchId
@@ -1387,11 +1404,27 @@ export async function registerBatch(gymId: string, batchId: string | null, cards
 
 // ---------- Audit log ----------
 
-export function useAuditLog(): Query<(AuditEntry & { actor: string; gymName: string })[]> {
+// The newest 50 actions, "Show more" adds 50. LIVE: fetched from the database.
+export function useAuditLog(): PagedLog<AuditEntry & { actor: string; gymName: string }> {
   const data = useAll()
+  const [pages, setPages] = useState(1)
+  const [fetched, setFetched] = useState<AuditEntry[] | null>(null)
+
+  useEffect(() => {
+    if (!LIVE) return
+    let active = true
+    loadLogPage<AuditEntry>('audit_log', null, 0, pages * LOG_PAGE + 1)
+      .then((rows) => active && setFetched(rows))
+      .catch((problem) => console.warn('FitTap: audit log not loaded', problem))
+    return () => {
+      active = false
+    }
+  }, [pages, data.saveCount])
+
+  const source = LIVE ? (fetched ?? []) : data.auditLog
   const log = useMemo(
     () =>
-      [...data.auditLog]
+      [...source]
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .map((e) => ({
           ...e,
@@ -1399,7 +1432,13 @@ export function useAuditLog(): Query<(AuditEntry & { actor: string; gymName: str
             data.appUsers.find((u) => u.user_id === e.actor_user_id)?.display_name ?? 'Unknown',
           gymName: data.gyms.find((g) => g.gym_id === e.gym_id)?.gym_name ?? '—',
         })),
-    [data],
+    [data, source],
   )
-  return { data: log, isLoading: false }
+  const limit = pages * LOG_PAGE
+  return {
+    data: log.slice(0, limit),
+    isLoading: LIVE && fetched === null,
+    hasMore: log.length > limit,
+    showMore: () => setPages((p) => p + 1),
+  }
 }

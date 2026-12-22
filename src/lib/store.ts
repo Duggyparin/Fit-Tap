@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react'
 import * as mock from '../mock'
 import type { CashClosing } from './cash'
 import type {
+  GymStat,
   GymAccessNotice,
   GymLoss,
   AccessRequest,
@@ -100,6 +101,15 @@ const sampleDb = {
   noAccountReason: null as NoAccountReason | null,
   currentUserId: startingUser(),
   viewGymId: null as string | null, // set while the admin uses "View as gym"
+  // LIVE: the gym whose rows (members, check-ins, ...) are loaded; screens
+  // wait while it differs from the open gym. Sample mode has every gym.
+  loadedGymId: null as string | null,
+  // Goes up after every save, so screens that fetch from the database
+  // (reports, history, activity) fetch again.
+  saveCount: 0,
+  // Numbers per gym counted in the database (admin Overview, gym list,
+  // "First check-in"). LIVE only; sample mode counts the store.
+  gymStats: [] as GymStat[],
   gyms: [mock.gym, ...platform.gyms],
   settingsByGym: {} as Record<string, GymSettings>,
   appUsers: [...mock.appUsers, ...platform.users],
@@ -177,6 +187,9 @@ export const EMPTY_DB: Db = {
   noAccountReason: null,
   currentUserId: '',
   viewGymId: null,
+  loadedGymId: null,
+  saveCount: 0,
+  gymStats: [],
   gyms: [],
   settingsByGym: {},
   appUsers: [],

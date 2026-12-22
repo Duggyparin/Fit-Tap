@@ -1916,6 +1916,72 @@ begin
 end $$;
 reset role;
 
+-- ---------- Light loading (migration 20261223080000) ----------
+-- An old, finished membership of Alma (she also has a running one): not loaded.
+insert into public.membership (membership_id, gym_id, member_id, plan_id, start_date, end_date, status) values
+  ('e0000000-0000-4000-8000-0000000000a9', 'a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001',
+   'c0000000-0000-4000-8000-000000000001', public.manila_today() - 130, public.manila_today() - 101, 'active');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results
+select 'Light loading: the latest membership of an expired member is loaded',
+  exists (select 1 from public.loaded_memberships('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-000000000003'), null;
+insert into fittap_test.results
+select 'Light loading: a running membership is loaded, an old finished one is not',
+  exists (select 1 from public.loaded_memberships('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-000000000001')
+  and not exists (select 1 from public.loaded_memberships('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-0000000000a9'), null;
+insert into fittap_test.results
+select 'Light loading: an owner gets no memberships of another gym',
+  count(*) = 0, count(*) || ' rows' from public.loaded_memberships('a0000000-0000-4000-8000-000000000002');
+insert into fittap_test.results
+select 'Light loading: the owner gets the payments of the loaded memberships (also old ones)',
+  exists (select 1 from public.loaded_payments('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-000000000003'), null;
+insert into fittap_test.results
+select 'Light loading: gym numbers only for the own gym',
+  count(*) = 1 and bool_and(gym_id = 'a0000000-0000-4000-8000-000000000001'), count(*) || ' gyms' from public.gym_stats();
+do $$
+declare
+  v jsonb := public.gym_report(public.manila_today() - 89, public.manila_today(), 'a0000000-0000-4000-8000-000000000002');
+begin
+  insert into fittap_test.results values ('Report: the owner gets totals and days of their own gym (another gym id is ignored)',
+    (v -> 'totals' ->> 'memberships')::bigint >= 200000 and jsonb_typeof(v -> 'days') = 'array', (v -> 'totals')::text);
+end $$;
+do $$
+begin
+  perform public.gym_report(public.manila_today(), public.manila_today() - 1);
+  insert into fittap_test.results values ('Report: a range that ends before it starts is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Report: a range that ends before it starts is refused', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.gym_report(public.manila_today() - 400, public.manila_today());
+  insert into fittap_test.results values ('Report: more than a year is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Report: more than a year is refused', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results
+select 'Light loading: staff get only today''s payments',
+  not exists (select 1 from public.loaded_payments('a0000000-0000-4000-8000-000000000001') where paid_at < now() - interval '1 day'), null;
+do $$
+begin
+  perform public.gym_report(public.manila_today() - 29, public.manila_today());
+  insert into fittap_test.results values ('Report: staff cannot open the income report', false, 'it opened');
+exception when others then
+  insert into fittap_test.results values ('Report: staff cannot open the income report', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+set local role anon;
+do $$
+begin
+  perform count(*) from public.loaded_memberships('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Light loading: not callable without login', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Light loading: not callable without login', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

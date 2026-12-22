@@ -12,7 +12,7 @@ import PageLoading from '../components/PageLoading'
 import Icon from '../components/Icon'
 import NotificationBell from '../components/NotificationBell'
 import ViewAsBanner from '../components/ViewAsBanner'
-import { useGym, useIsOwner, useSupportChat, useTickets, useViewingGym } from '../lib/data'
+import { useGym, useGymReady, useIsOwner, useSupportChat, useTickets, useViewingGym } from '../lib/data'
 import { LIVE } from '../lib/supabase'
 
 // The frame around every signed-in page. Below lg: page + bottom tabs.
@@ -33,6 +33,9 @@ export default function AppShell() {
   const inSupport = pathname === '/support' || pathname.startsWith('/support/')
   const ownLock = pathname === '/reports'
   const readOnly = viewing !== null || (suspended && !inSupport && !ownLock)
+  // The gym's rows are still loading (View as gym just opened): wait, so the
+  // previous gym never shows.
+  const ready = useGymReady()
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
@@ -83,7 +86,9 @@ export default function AppShell() {
           {/* Read-only (View as gym, or suspended): a disabled fieldset turns
               off every button and field inside it. Links still work. */}
           <Suspense fallback={<PageLoading />}>
-            {readOnly ? (
+            {!ready ? (
+              <PageLoading />
+            ) : readOnly ? (
               <fieldset disabled className="min-w-0">
                 <Outlet />
               </fieldset>

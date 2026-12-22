@@ -45,6 +45,7 @@ Part C must be done before a real gym pays you.
       Realtime on Check-ins, loading less history into the browser, the
       heartbeat interval (over the free quota at 17 scanners). For live
       tests 1-3: pick or create a test gym + scanner (ask Claude first).
+- [ ] **Phone test, light loading (perf fix 1)**: Check-ins, Members (all filters, search), a member page (history, payments), Renew an expired member, Text button on an expired member ("ended on"), Walk-in, Cash closing, Reports (numbers, Repeat taps, Peak hours), Settings > Activity log (Show more), Dashboard; admin: Overview numbers, Gyms list, View as gym then another gym, Audit log (Show more).
 - [ ] **After the merge: test gym + live perf tests 1-3**: push the migrations, then Claude creates "TEST - FitTap" (fake members, a test scanner; the token goes straight into an environment variable, never printed) and runs tests 1-3.
 - [ ] **Later, after the merge**: build multiple branches (#25) on a new
       branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`

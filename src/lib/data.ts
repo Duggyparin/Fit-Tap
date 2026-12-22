@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import * as mock from '../mock'
 import { randomCheckin } from '../mock/simulate'
 import type {
+  DateString,
   GymAccessNotice,
   AppUser,
   AuditEntry,
@@ -20,7 +21,6 @@ import type {
   Membership,
   NfcCard,
   Payment,
-  PaymentMethod,
   Plan,
   GymWifiNetwork,
   PlatformContact,
@@ -52,9 +52,12 @@ import { buildMemberRecord, canEnter, type MemberRecord } from './members'
 import { friendly, messageFor } from './errors'
 import {
   call,
-  loadAll,
   loadLinkRequest,
   loadSupport,
+  loadMemberHistory,
+  loadLogPage,
+  loadParts,
+  loadRepeatTaps,
   mergeLinkRequest,
   photoPathOf,
   qrPathOf,
@@ -75,7 +78,7 @@ import {
   type MemberExportRow,
   type PaymentExportRow,
 } from './exportCsv'
-import { dayOf, inRange, type Range } from './reports'
+import { dayOf, daysIn, inRange, membersPerDay, type Range } from './reports'
 import { samplePeakHours, type PeakDays, type PeakHours } from './peakHours'
 import { sampleChatEmail, sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
 import { isScannerOnline } from './scanners'
@@ -161,6 +164,12 @@ function scoped(all: Db) {
 type GymView = ReturnType<typeof scoped>
 const views = new WeakMap<Db, GymView>()
 
+// LIVE: false while the open gym's rows are loading (after a gym switch).
+export function useGymReady(): boolean {
+  const all = useAll()
+  return !LIVE || (all.loadedGymId ?? '') === activeGymId(all)
+}
+
 function useDb(): GymView {
   const all = useAll()
   let view = views.get(all)
@@ -169,6 +178,11 @@ function useDb(): GymView {
 }
 
 // ---------- Helpers ----------
+
+// The member a membership belongs to (for loading only that member again).
+function memberOf(membershipId: string): string | undefined {
+  return db.memberships.find((m) => m.membership_id === membershipId)?.member_id
+}
 
 function isToday(c: Checkin): boolean {
   return todayInManila(new Date(c.scanned_at)) === todayInManila()
@@ -273,7 +287,10 @@ export function useGettingStarted(): StartStep[] {
         key: 'checkin',
         label: 'First check-in',
         hint: 'A member taps their card on the scanner.',
-        done: data.checkins.some((c) => c.result === 'allowed'),
+        // LIVE: older check-ins are not loaded; the database says (gym_stats).
+        done:
+          data.checkins.some((c) => c.result === 'allowed') ||
+          (LIVE && data.gymStats.some((s) => s.gym_id === data.gym.gym_id && s.has_allowed)),
         to: '/checkins',
       },
     ]
@@ -307,7 +324,7 @@ export function useLastReminder(memberId: string, endDate: string | null): Remin
 // Records that a reminder was just sent (the SMS app does the sending).
 export async function recordReminder(memberId: string) {
   if (LIVE) {
-    await save('record_reminder', { p_member_id: memberId })
+    await save('record_reminder', { p_member_id: memberId }, ['reminders'])
     return
   }
   const member = db.members.find((m) => m.member_id === memberId)
@@ -335,7 +352,7 @@ export async function recordReminder(memberId: string) {
 // "May we text you reminders?" ticked or unticked later (owner or staff).
 export async function setTextConsent(memberId: string, agree: boolean) {
   if (LIVE) {
-    await save('set_text_consent', { p_member_id: memberId, p_agree: agree })
+    await save('set_text_consent', { p_member_id: memberId, p_agree: agree }, ['members'], memberId)
     return
   }
   const member = db.members.find((m) => m.member_id === memberId && m.gym_id === activeGymId(db))
@@ -353,7 +370,7 @@ export async function setTextConsent(memberId: string, agree: boolean) {
 export async function saveTextTemplate(template: string) {
   const text = template.trim()
   if (LIVE) {
-    await save('save_text_template', { p_template: text })
+    await save('save_text_template', { p_template: text }, ['gym'])
     return
   }
   if (!isRealOwner()) throw friendly('not_allowed')
@@ -486,7 +503,7 @@ export function useCheckinSummary(): Query<Summary> {
 // Records a check-in made by staff. Throws (and saves nothing) if the member
 // may not enter today; the database checks this again.
 export async function addManualCheckin(memberId: string): Promise<Checkin> {
-  if (LIVE) return save<Checkin>('manual_checkin', { p_member_id: memberId })
+  if (LIVE) return save<Checkin>('manual_checkin', { p_member_id: memberId }, ['checkins'])
 
   const member = db.members.find((m) => m.member_id === memberId)
   if (member?.status !== 'active') throw friendly('member_not_found')
@@ -524,7 +541,7 @@ export function repeatTapSettings(gym: Gym): RepeatTapSettings {
 
 export async function saveRepeatTapSettings(mode: RepeatTapMode, minutes: number) {
   if (LIVE) {
-    await save('save_repeat_tap_settings', { p_mode: mode, p_minutes: minutes })
+    await save('save_repeat_tap_settings', { p_mode: mode, p_minutes: minutes }, ['gym'])
     return
   }
   if (!isRealOwner()) throw friendly('not_allowed')
@@ -544,7 +561,7 @@ export async function saveRepeatTapSettings(mode: RepeatTapMode, minutes: number
 // records who allowed it. The database checks everything again.
 export async function allowRepeatTap(checkinId: string) {
   if (LIVE) {
-    await save('allow_repeat_tap', { p_checkin_id: checkinId })
+    await save('allow_repeat_tap', { p_checkin_id: checkinId }, ['checkins'])
     return
   }
   const tap = db.checkins.find((c) => c.checkin_id === checkinId && c.gym_id === activeGymId(db))
@@ -589,12 +606,31 @@ export interface RepeatTapRow {
 }
 
 // "Repeat taps" report: per card, the last 30 days, most first.
+// LIVE: the repeat taps of those days are fetched from the database (the
+// store holds only today and yesterday).
 export function useRepeatTapReport(days = 30): RepeatTapRow[] {
   const data = useDb()
+  const all = useAll()
+  const gymId = data.gym?.gym_id
+  const [fetched, setFetched] = useState<{ key: string; rows: Checkin[] } | null>(null)
+  const key = `${gymId}|${days}`
+
+  useEffect(() => {
+    if (!LIVE || !gymId) return
+    let active = true
+    loadRepeatTaps(gymId, days)
+      .then((rows) => active && setFetched({ key, rows }))
+      .catch((problem) => console.warn('FitTap: repeat taps not loaded', problem))
+    return () => {
+      active = false
+    }
+  }, [key, gymId, days, all.saveCount, all.checkins.length])
+
+  const taps = LIVE ? (fetched?.key === key ? fetched.rows : []) : data.checkins
   return useMemo(() => {
     const since = addDays(todayInManila(), -(days - 1)) // Manila days, today included
     const rows = new Map<string, RepeatTapRow>()
-    for (const c of data.checkins) {
+    for (const c of taps) {
       if (c.repeat_minutes == null || !c.card_uid) continue
       if (todayInManila(new Date(c.scanned_at)) < since) continue
       const row = rows.get(c.card_uid) ?? {
@@ -611,7 +647,7 @@ export function useRepeatTapReport(days = 30): RepeatTapRow[] {
       rows.set(c.card_uid, row)
     }
     return [...rows.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
-  }, [data, days])
+  }, [data, days, taps])
 }
 
 // SAMPLE MODE ONLY: the newest member who came in by card taps again, as if
@@ -666,7 +702,7 @@ export function useCashDay(day: string): {
       active = false
     }
     // all.payments / all.walkIns change after every save (the store reloads).
-  }, [key, day, viewing?.gym_id, all.payments, all.walkIns, all.cashClosings])
+  }, [key, day, viewing?.gym_id, all.payments, all.walkIns, all.cashClosings, all.saveCount])
 
   const sample = useMemo(() => {
     if (LIVE) return null
@@ -694,7 +730,7 @@ export function useCashDay(day: string): {
 // expected cash is worked out by the database, not sent from here.
 export async function closeCashDay(day: string, countedCentavos: number, note: string) {
   if (LIVE) {
-    await save('close_cash_day', { p_day: day, p_counted_centavos: countedCentavos, p_note: note.trim() })
+    await save('close_cash_day', { p_day: day, p_counted_centavos: countedCentavos, p_note: note.trim() }, [])
     return
   }
   const user = db.appUsers.find((u) => u.user_id === db.currentUserId)
@@ -760,7 +796,7 @@ export function usePeakHours(days: PeakDays): { data: PeakHours | null; isLoadin
     return () => {
       active = false
     }
-  }, [key, days, viewing?.gym_id, all.checkins])
+  }, [key, days, viewing?.gym_id, all.checkins, all.saveCount])
 
   const sample = useMemo(
     () => (LIVE ? null : samplePeakHours(data.checkins, days, todayInManila())),
@@ -914,29 +950,64 @@ export interface MemberDetail extends MemberRecord {
 }
 
 // data is null when no member has this id.
+type MemberHistoryRows = Awaited<ReturnType<typeof loadMemberHistory>>
+const historyFetches = new Map<string, Promise<MemberHistoryRows>>() // member id -> newest fetch
+const historyKeys = new Map<string, string>()
+
+function memberHistory(id: string, key: string): Promise<MemberHistoryRows> {
+  if (historyKeys.get(id) !== key || !historyFetches.has(id)) {
+    historyKeys.set(id, key)
+    historyFetches.set(id, loadMemberHistory(id))
+  }
+  return historyFetches.get(id)!
+}
+
+// LIVE: the history (older memberships, payments, check-ins) is fetched when
+// the member page opens; the status comes from the loaded memberships.
 export function useMember(id: string | undefined): Query<MemberDetail | null> {
   const data = useDb()
+  const all = useAll()
+  const [history, setHistory] = useState<{ key: string; rows: MemberHistoryRows } | null>(null)
+  // Fetched again after a save or a new check-in; screens showing the same
+  // member share one fetch.
+  const key = `${id}|${all.saveCount}|${all.checkins.length}`
+
+  useEffect(() => {
+    if (!LIVE || !id) return
+    let active = true
+    memberHistory(id, key)
+      .then((rows) => active && setHistory({ key, rows }))
+      .catch((problem) => console.warn('FitTap: member history not loaded', problem))
+    return () => {
+      active = false
+    }
+  }, [id, key])
+
+  const rows = LIVE && history && history.key === key ? history.rows : null
   const detail = useMemo(() => {
     // Includes anonymized members, whose history can still be read.
     const found = data.members.find((m) => m.member_id === id)
     if (!found) return null
     const record = buildMemberRecord(found, data.memberships, data.plans, data.cards)
-    const own = data.memberships
+    const memberships = rows?.memberships ?? data.memberships
+    const payments = rows?.payments ?? data.payments
+    const checkins = rows?.checkins ?? data.checkins
+    const own = memberships
       .filter((m) => m.member_id === id)
       .sort((a, b) => b.start_date.localeCompare(a.start_date))
       .map((m) => ({ ...m, planName: planName(data, m.plan_id) }))
     return {
       ...record,
       memberships: own,
-      payments: data.payments
+      payments: payments
         .flatMap((p) => {
           const membership = own.find((m) => m.membership_id === p.membership_id)
           return membership ? [{ ...p, planName: membership.planName }] : []
         })
         .sort((a, b) => b.paid_at.localeCompare(a.paid_at)),
-      checkins: data.checkins.filter((c) => c.member_id === id).sort(newestFirst),
+      checkins: checkins.filter((c) => c.member_id === id).sort(newestFirst),
     }
-  }, [data, id])
+  }, [data, id, rows])
   return { data: detail, isLoading: false }
 }
 
@@ -1036,7 +1107,7 @@ export async function registerMember(input: NewMember): Promise<string> {
       p_reference_no: savedReference(input.payment),
       // Sent only when ticked, so this also works before the migration is live.
       ...(input.textConsent ? { p_text_consent: true } : {}),
-    })
+    }, ['members', 'memberships', 'gym'], (memberId) => memberId)
   }
 
   const plan = db.plans.find((p) => p.plan_id === input.planId)!
@@ -1243,7 +1314,7 @@ export async function createTicket(input: NewTicket): Promise<string> {
       p_description: input.description.trim(),
       p_scanner_id: input.scannerId,
       p_attachment_paths: paths,
-    })
+    }, ['support'])
   }
   const gymId = activeGymId(db)
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
@@ -1287,7 +1358,7 @@ export async function commentTicket(ticketId: string, body: string, photos: stri
   checkTicketText(null, body, photos)
   if (LIVE) {
     const paths = await uploadPhotos(photos)
-    await save('comment_ticket', { p_ticket_id: ticketId, p_body: body.trim(), p_attachment_paths: paths })
+    await save('comment_ticket', { p_ticket_id: ticketId, p_body: body.trim(), p_attachment_paths: paths }, ['support'])
     return
   }
   const ticket = db.tickets.find((t) => t.ticket_id === ticketId)
@@ -1316,7 +1387,7 @@ export async function commentTicket(ticketId: string, body: string, photos: stri
 export async function ownerCloseTicket(ticketId: string) {
   if (!isRealOwner()) throw friendly('not_allowed')
   if (LIVE) {
-    await save('owner_close_ticket', { p_ticket_id: ticketId })
+    await save('owner_close_ticket', { p_ticket_id: ticketId }, ['support'])
     return
   }
   const ticket = db.tickets.find((t) => t.ticket_id === ticketId)
@@ -1495,7 +1566,7 @@ export async function saveWifiNetworks(list: WifiNetworkInput[]) {
   if (LIVE) {
     await save<number>('owner_save_wifi_networks', {
       p_networks: list.map((n) => ({ network_id: n.network_id, ssid: n.ssid, password: n.password })),
-    })
+    }, ['wifi', 'gym'])
     return
   }
   const gymId = activeGymId(db)
@@ -1529,7 +1600,7 @@ export async function saveWifiNetworks(list: WifiNetworkInput[]) {
 export async function forgetLocalNetwork(scannerId: string) {
   if (!isRealOwner()) throw friendly('not_allowed')
   if (LIVE) {
-    await save('owner_forget_local_network', { p_scanner_id: scannerId })
+    await save('owner_forget_local_network', { p_scanner_id: scannerId }, ['scanners', 'wifi'])
     return
   }
   const scanner = db.scanners.find((s) => s.scanner_id === scannerId)
@@ -1556,7 +1627,7 @@ export function useLinkRequest(requestId: string | null): Query<LinkRequest | nu
         const request = await loadLinkRequest(requestId)
         if (request && request.status !== 'pending') {
           finished = true
-          if (request.status === 'done') await loadAll()
+          if (request.status === 'done') await loadParts(['cards', 'notices'])
         }
       } catch (problem) {
         console.warn('FitTap: could not check the link request', problem)
@@ -1642,7 +1713,7 @@ export async function endLinkRequest(requestId: string, status: 'cancelled' | 'e
 // Used by "Replace card": the old card stops working before a new one is linked.
 export async function markCardsLost(memberId: string) {
   if (LIVE) {
-    await save('mark_card_lost', { p_member_id: memberId })
+    await save('mark_card_lost', { p_member_id: memberId }, ['cards'])
     return
   }
   update({
@@ -1712,7 +1783,7 @@ function linkMessage(result: string, number?: string): string | null {
 // Both return an error message, or null when the card was linked.
 export async function linkCardByUid(memberId: string, uid: string): Promise<string | null> {
   if (LIVE) {
-    return linkMessage(await save<string>('link_card', { p_member_id: memberId, p_card_uid: uid }))
+    return linkMessage(await save<string>('link_card', { p_member_id: memberId, p_card_uid: uid }, ['cards', 'notices']))
   }
   const problem = cardProblem(
     db.cards.find((c) => c.card_uid === uid),
@@ -1727,7 +1798,7 @@ export async function linkCardByNumber(memberId: string, number: string): Promis
     const result = await save<string>('link_card', {
       p_member_id: memberId,
       p_card_number: number.trim(),
-    })
+    }, ['cards', 'notices'])
     return linkMessage(result, number)
   }
   const wanted = number.trim().toUpperCase()
@@ -1797,7 +1868,7 @@ export async function renewMembership(
       p_amount_centavos: amountCentavos,
       p_method: payment.method,
       p_reference_no: savedReference(payment),
-    })
+    }, ['memberships'], memberId)
   }
   const plan = db.plans.find((p) => p.plan_id === planId)!
   const today = todayInManila()
@@ -1850,10 +1921,39 @@ function gymLog(action: GymAuditAction, detail: string): GymAuditEntry[] {
   return [entry, ...db.gymAuditLog]
 }
 
-export function useGymActivity(): Query<(GymAuditEntry & { actor: string })[]> {
+// The newest 50 entries, "Show more" adds 50. LIVE: fetched from the database
+// (the store does not hold the log).
+export const LOG_PAGE = 50
+
+export interface PagedLog<T> {
+  data: T[]
+  isLoading: boolean
+  hasMore: boolean
+  showMore: () => void
+}
+
+export function useGymActivity(): PagedLog<GymAuditEntry & { actor: string }> {
   const data = useDb()
   const all = useAll()
-  const entries = data.gymAuditLog
+  const gymId = data.gym?.gym_id ?? null
+  const [pages, setPages] = useState(1)
+  const [fetched, setFetched] = useState<{ key: string; rows: GymAuditEntry[] } | null>(null)
+  const key = `${gymId}|${pages}`
+
+  useEffect(() => {
+    if (!LIVE || !gymId) return
+    let active = true
+    // One more row than shown tells whether there is more.
+    loadLogPage<GymAuditEntry>('gym_audit_log', gymId, 0, pages * LOG_PAGE + 1)
+      .then((rows) => active && setFetched({ key, rows }))
+      .catch((problem) => console.warn('FitTap: activity log not loaded', problem))
+    return () => {
+      active = false
+    }
+  }, [key, gymId, pages, all.saveCount])
+
+  const source = LIVE ? (fetched?.rows ?? []) : data.gymAuditLog
+  const entries = source
     .map((e) => ({
       ...e,
       actor: e.actor_user_id
@@ -1861,7 +1961,13 @@ export function useGymActivity(): Query<(GymAuditEntry & { actor: string })[]> {
         : 'Automatic',
     }))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-  return { data: entries, isLoading: false }
+  const limit = pages * LOG_PAGE
+  return {
+    data: entries.slice(0, limit),
+    isLoading: LIVE && fetched === null,
+    hasMore: entries.length > limit,
+    showMore: () => setPages((p) => p + 1),
+  }
 }
 
 // Sets, replaces or (with null) removes a payment QR picture. Every change is
@@ -1874,13 +1980,13 @@ export async function setQrCode(method: QrMethod, image: string | null) {
     if (image) {
       const path = await uploadPicture('payment-qr', gymId, image)
       try {
-        await save('set_qr_code', { p_method: method, p_path: path })
+        await save('set_qr_code', { p_method: method, p_path: path }, ['gym'])
       } catch (problem) {
         await removePicture('payment-qr', path)
         throw problem
       }
     } else {
-      await save('set_qr_code', { p_method: method, p_path: null })
+      await save('set_qr_code', { p_method: method, p_path: null }, ['gym'])
     }
     await removePicture('payment-qr', oldPath)
     return
@@ -1905,7 +2011,7 @@ export async function anonymizeMember(memberId: string) {
   if (LIVE) {
     // The database clears the photo's path; then the file itself is removed.
     const photoPath = photoPathOf(memberId)
-    await save('anonymize_member', { p_member_id: memberId })
+    await save('anonymize_member', { p_member_id: memberId }, ['members', 'memberships', 'cards'])
     await removePicture('member-photos', photoPath)
     return
   }
@@ -1932,7 +2038,7 @@ export function freezableMembership(memberships: Membership[], today = todayInMa
 export async function freezeMembership(membershipId: string, reason: string) {
   if (!reason.trim()) throw friendly('reason_required')
   if (LIVE) {
-    await save('freeze_membership', { p_membership_id: membershipId, p_reason: reason.trim() })
+    await save('freeze_membership', { p_membership_id: membershipId, p_reason: reason.trim() }, ['memberships'], memberOf(membershipId))
     return
   }
   const today = todayInManila()
@@ -1955,7 +2061,7 @@ export async function freezeMembership(membershipId: string, reason: string) {
 // by the days frozen. Same rules as unfreeze_membership().
 export async function unfreezeMembership(membershipId: string) {
   if (LIVE) {
-    await save('unfreeze_membership', { p_membership_id: membershipId })
+    await save('unfreeze_membership', { p_membership_id: membershipId }, ['memberships'], memberOf(membershipId))
     return
   }
   const ms = db.memberships.find((m) => m.membership_id === membershipId)
@@ -2006,7 +2112,7 @@ export async function addWalkIn(input: {
       p_amount_centavos: input.amountCentavos,
       p_method: input.payment.method,
       p_reference_no: savedReference(input.payment),
-    })
+    }, ['walkIns'])
   }
   const walkIn: WalkIn = {
     walkin_id: newId(),
@@ -2024,78 +2130,81 @@ export async function addWalkIn(input: {
 
 // ---------- Reports ----------
 
-export interface IncomeRow {
-  kind: 'membership' | 'walkin'
-  at: string
-  name: string
-  plan: string
-  amountCentavos: number
-  method: PaymentMethod
-  reference: string | null
-}
-
 export interface Report {
-  income: IncomeRow[] // oldest first
   totals: { memberships: number; walkIns: number; total: number; walkInCount: number }
-  checkins: (Checkin & { memberName: string; scannerName: string })[] // oldest first
+  allowed: number // allowed entries in the range
+  days: { day: DateString; count: number }[] // unique members allowed in, every day of the range
 }
 
-// Everything that happened at this gym between two Manila dates (inclusive).
+const NO_REPORT_TOTALS = { memberships: 0, walkIns: 0, total: 0, walkInCount: 0 }
+
+// What the database function gym_report() returns.
+interface ReportRow {
+  totals: { memberships: number; walk_ins: number; total: number; walk_in_count: number }
+  allowed: number
+  days: { day: DateString; count: number }[]
+}
+
+// Income and check-ins at this gym between two Manila dates (inclusive).
+// LIVE: counted by the database (gym_report), owner or the admin in View as
+// gym; staff see no income, so nothing is fetched for them. Sample: the
+// same rules on the store.
 export function useReport(range: Range): Query<Report> {
   const data = useDb()
+  const all = useAll()
+  const viewing = useViewingGym()
+  const isOwner = useIsOwner()
   const { from, to } = range
-  const report = useMemo(() => {
-    const within = (at: string) => inRange(at, { from, to })
-    const nameOf = (id: string | null) =>
-      data.members.find((m) => m.member_id === id)?.full_name ?? 'Unknown card'
+  const key = `${from}|${to}|${viewing?.gym_id ?? ''}`
+  const [fetched, setFetched] = useState<{ key: string; row: ReportRow | null } | null>(null)
 
-    const paid: IncomeRow[] = data.payments
-      .filter((p) => within(p.paid_at))
-      .map((p) => {
-        const membership = data.memberships.find((m) => m.membership_id === p.membership_id)!
-        return {
-          kind: 'membership',
-          at: p.paid_at,
-          name: nameOf(membership.member_id),
-          plan: planName(data, membership.plan_id),
-          amountCentavos: p.amount_centavos,
-          method: p.method,
-          reference: p.reference_no,
-        }
+  useEffect(() => {
+    if (!LIVE || !(isOwner || viewing)) return
+    let active = true
+    call<ReportRow>('gym_report', { p_from: from, p_to: to, p_gym_id: viewing?.gym_id ?? null })
+      .then((row) => active && setFetched({ key, row }))
+      .catch((problem) => {
+        console.warn('FitTap: report not loaded', problem)
+        if (active) setFetched({ key, row: null })
       })
-    const visits: IncomeRow[] = data.walkIns
-      .filter((w) => within(w.visited_at))
-      .map((w) => ({
-        kind: 'walkin',
-        at: w.visited_at,
-        name: w.guest_name ?? 'Walk-in guest',
-        plan: '',
-        amountCentavos: w.amount_centavos,
-        method: w.method,
-        reference: w.reference_no,
-      }))
-    const sum = (rows: IncomeRow[]) => rows.reduce((total, r) => total + r.amountCentavos, 0)
+    return () => {
+      active = false
+    }
+  }, [key, from, to, viewing?.gym_id, isOwner, all.saveCount, all.checkins.length])
 
+  const sample = useMemo(() => {
+    if (LIVE) return null
+    const within = (at: string) => inRange(at, { from, to })
+    const paid = data.payments.filter((p) => within(p.paid_at))
+    const visits = data.walkIns.filter((w) => within(w.visited_at))
+    const memberships = paid.reduce((t, p) => t + p.amount_centavos, 0)
+    const walkIns = visits.reduce((t, w) => t + w.amount_centavos, 0)
+    const inRangeTaps = data.checkins.filter((c) => within(c.scanned_at))
     return {
-      income: [...paid, ...visits].sort((a, b) => a.at.localeCompare(b.at)),
-      totals: {
-        memberships: sum(paid),
-        walkIns: sum(visits),
-        total: sum(paid) + sum(visits),
-        walkInCount: visits.length,
-      },
-      checkins: data.checkins
-        .filter((c) => within(c.scanned_at))
-        .sort((a, b) => a.scanned_at.localeCompare(b.scanned_at))
-        .map((c) => ({
-          ...c,
-          memberName: nameOf(c.member_id),
-          scannerName:
-            data.scanners.find((s) => s.scanner_id === c.scanner_id)?.scanner_name ?? '',
-        })),
+      totals: { memberships, walkIns, total: memberships + walkIns, walkInCount: visits.length },
+      allowed: inRangeTaps.filter((c) => c.result === 'allowed').length,
+      days: membersPerDay(inRangeTaps, { from, to }),
     }
   }, [data, from, to])
-  return { data: report, isLoading: false }
+
+  if (sample) return { data: sample, isLoading: false }
+  const row = fetched?.key === key ? fetched.row : null
+  const counts = new Map((row?.days ?? []).map((d) => [d.day, d.count]))
+  return {
+    data: {
+      totals: row
+        ? {
+            memberships: Number(row.totals.memberships),
+            walkIns: Number(row.totals.walk_ins),
+            total: Number(row.totals.total),
+            walkInCount: row.totals.walk_in_count,
+          }
+        : NO_REPORT_TOTALS,
+      allowed: Number(row?.allowed ?? 0),
+      days: daysIn({ from, to }).map((day) => ({ day, count: counts.get(day) ?? 0 })),
+    },
+    isLoading: (isOwner || !!viewing) && fetched?.key !== key,
+  }
 }
 
 // ---------- Plans ----------
@@ -2115,7 +2224,7 @@ export async function savePlan(input: PlanInput, planId?: string) {
       p_name: input.name.trim(),
       p_duration_days: input.durationDays,
       p_price_centavos: input.priceCentavos,
-    })
+    }, ['plans'])
     return
   }
   const fields = {
@@ -2133,7 +2242,7 @@ export async function savePlan(input: PlanInput, planId?: string) {
 // Plans are retired, never deleted, so old memberships keep their history.
 export async function setPlanActive(planId: string, active: boolean) {
   if (LIVE) {
-    await save('set_plan_active', { p_plan_id: planId, p_active: active })
+    await save('set_plan_active', { p_plan_id: planId, p_active: active }, ['plans'])
     return
   }
   update({
@@ -2145,7 +2254,7 @@ export async function setPlanActive(planId: string, active: boolean) {
 
 export async function setDefaultScanner(scannerId: string) {
   if (LIVE) {
-    await save('set_default_scanner', { p_scanner_id: scannerId })
+    await save('set_default_scanner', { p_scanner_id: scannerId }, ['scanners'])
     return
   }
   const gym = db.scanners.find((s) => s.scanner_id === scannerId)?.gym_id
@@ -2184,7 +2293,7 @@ export async function addStaff(name: string, email: string) {
   if (!isRealOwner()) throw friendly('not_allowed')
   const wanted = email.trim().toLowerCase()
   if (LIVE) {
-    await save('owner_add_staff', { p_name: name.trim(), p_email: wanted })
+    await save('owner_add_staff', { p_name: name.trim(), p_email: wanted }, ['people'])
     return
   }
   if (db.appUsers.some((u) => u.email.toLowerCase() === wanted)) throw friendly('email_taken')
@@ -2209,7 +2318,7 @@ export async function addStaff(name: string, email: string) {
 export async function cancelStaffInvite(inviteId: string) {
   if (!isRealOwner()) throw friendly('not_allowed')
   if (LIVE) {
-    await save('owner_cancel_staff_invite', { p_invite_id: inviteId })
+    await save('owner_cancel_staff_invite', { p_invite_id: inviteId }, ['people'])
     return
   }
   const invite = db.staffInvites.find((i) => i.invite_id === inviteId)
@@ -2224,7 +2333,7 @@ export async function cancelStaffInvite(inviteId: string) {
 export async function setStaffActive(userId: string, active: boolean) {
   if (!isRealOwner()) throw friendly('not_allowed')
   if (LIVE) {
-    await save('owner_set_staff_active', { p_user_id: userId, p_active: active })
+    await save('owner_set_staff_active', { p_user_id: userId, p_active: active }, ['people'])
     return
   }
   const staff = db.appUsers.find((u) => u.user_id === userId && u.role === 'staff')
@@ -2246,7 +2355,7 @@ export async function saveSettings(input: {
       p_walk_in_centavos: input.walkInCentavos,
       p_contact_name: input.privacyContact.name.trim(),
       p_contact_detail: input.privacyContact.detail.trim(),
-    })
+    }, ['gym'])
     return
   }
   const id = activeGymId(db)
@@ -2381,7 +2490,7 @@ export async function requestCards(input: CardRequest) {
       p_kind: input.kind,
       p_logo_path: logoPath,
       p_notes: input.notes.trim(),
-    })
+    }, ['cards'])
     return
   }
   const batch: CardBatch = {
@@ -2406,7 +2515,7 @@ export async function requestCards(input: CardRequest) {
 export async function cancelCardOrder(batchId: string) {
   if (!isRealOwner()) throw friendly('not_allowed')
   if (LIVE) {
-    await save('owner_cancel_card_order', { p_batch_id: batchId })
+    await save('owner_cancel_card_order', { p_batch_id: batchId }, ['cards'])
     return
   }
   stepBatch(batchId, 'cancelled', 'Cancelled by the owner')
@@ -2438,7 +2547,7 @@ export async function sendCardPayment(batchId: string, payment: PaymentInput, pr
         p_method: payment.method,
         p_reference: reference,
         p_proof_path: path,
-      })
+      }, ['cards'])
     } catch (problem) {
       await removePicture('payment-proofs', path)
       throw problem
@@ -2457,7 +2566,7 @@ export async function sendCardPayment(batchId: string, payment: PaymentInput, pr
 export async function markCardsReceived(batchId: string) {
   if (!isRealOwner()) throw friendly('not_allowed')
   if (LIVE) {
-    await save('owner_mark_cards_received', { p_batch_id: batchId })
+    await save('owner_mark_cards_received', { p_batch_id: batchId }, ['cards'])
     return
   }
   stepBatch(batchId, 'received', 'Received by the gym')

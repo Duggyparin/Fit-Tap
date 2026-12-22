@@ -11,7 +11,6 @@ import { EXPIRING_DAYS } from '../lib/constants'
 import { useGym, useIsOwner, useReport, useViewingGym } from '../lib/data'
 import { formatDate, formatPeso, formatRange } from '../lib/format'
 import {
-  membersPerDay,
   rangeFor,
   type RangePreset,
 } from '../lib/reports'
@@ -33,8 +32,7 @@ export default function ReportsPage() {
   const gym = useGym().data
   const suspended = !viewing && gym.status === 'suspended'
   const { totals } = report
-  const days = membersPerDay(report.checkins, range)
-  const allowed = report.checkins.filter((c) => c.result === 'allowed').length
+  const { days, allowed } = report
 
   const share = (part: number) => (totals.total ? (part / totals.total) * 100 : 0)
 

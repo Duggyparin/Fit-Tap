@@ -148,6 +148,16 @@ export interface Gym {
   is_test?: boolean
 }
 
+// Numbers per gym from the database function gym_stats() (light loading).
+export interface GymStat {
+  gym_id: Uuid
+  member_count: number
+  active_members: number
+  checkins_today: number // unique members allowed in today (Manila)
+  last_checkin_at: Timestamp | null
+  has_allowed: boolean // at least one allowed check-in ever
+}
+
 export interface GymPayment {
   gym_payment_id: Uuid
   gym_id: Uuid
