@@ -41,6 +41,10 @@ Part C must be done before a real gym pays you.
       (S15, S16): the checklists are in HANDOVER.md.
 - [ ] **Test cash closing, the admin Income page, CSV export and peak hours
       on your phones** (S18-S21): the steps are in HANDOVER.md.
+- [ ] **Performance (docs/perf-report.md)**: decide on the suggested fixes:
+      Realtime on Check-ins, loading less history into the browser, the
+      heartbeat interval (over the free quota at 17 scanners). For live
+      tests 1-3: pick or create a test gym + scanner (ask Claude first).
 - [ ] **Later, after the merge**: build multiple branches (#25) on a new
       branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`
       (it ends with 3 questions for you).

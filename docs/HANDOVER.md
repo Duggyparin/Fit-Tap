@@ -552,6 +552,8 @@ Done when all three pass. They have **never been run**.
 - Tests: rules check on a local copy 0 of 212 failed (7 new); browser checks at 375 px 11 of 11.
 - Phone test: Reports > scroll to Peak hours > tap the darkest square; switch to Last 90 days.
 
+**Performance tests (2026-12-22): `docs/perf-report.md` (+ PDF).** Local copy and local builds only; nothing ran on live. Pass: rush hour (database path), database reports and exports, photo shrink, member query. Fail: a new tap shows on Check-ins after about 12 s (15-second polling, no Realtime); Lighthouse mobile score 61-72; screen switches slow down with history (the website downloads all rows, about 13 MB for 90 days of a 1,000-member gym); over the free Edge Function quota at 17 scanners (2-minute heartbeat). Fixes are suggested in the report, not applied. Live tests 1-3 wait for a test gym and scanner.
+
 **Multi-branch (#25): plan only (2026-12-23).** See `docs/multi-branch-plan.md`. Build it later on a new branch `multi-branch` from `main`, after `redesign-and-notices` is merged.
 
 ### D3. LATER
