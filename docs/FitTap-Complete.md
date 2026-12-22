@@ -4,6 +4,8 @@ For an AI assistant (or a person) who continues FitTap and has **only this PDF**
 
 **Written 2026-12-22 against commit `0faf663` (branch `redesign-and-notices`).** PDF built {{BUILD_DATE}} from commit `{{BUILD_COMMIT}}` (branch `{{BUILD_BRANCH}}`).
 
+**If your AI can open .md files, use `docs/FitTap-Complete.md`. It has the same content.**
+
 How to read it: section 1, then section 2 (the rules), then whatever your task needs. Facts were taken from the code, the migrations and the live project (read-only). Anything that could not be checked says **unverified**. The repository is public, so this PDF contains no keys, tokens, passwords, personal email addresses, member names, phone numbers or backup content. Secrets appear only by name, with where they are kept.
 
 ## 1. Start here
@@ -27,7 +29,7 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 
 - **Live website** = branch `main` (commit `d46605c`) on Vercel at `https://fit-tap.vercel.app`. It is the older website.
 - **Live database** (Supabase project "Fit-Tap", production): **28 migrations, the newest `20261223100000_payment_index_time_ranges.sql`**. The last 12 were pushed on 2026-12-22 at 18:18 after a backup, a dry run and a rehearsal on a local copy. The security rules check on live gave `0 of 232 failed`. The old website still works with the new database. One accepted side effect until the merge: "Send reminder" on the old website shows an error, because the new database needs the member's text consent.
-- **Branch `redesign-and-notices`** (23 commits ahead of `main`): the new website. It needs the new database (it calls `loaded_memberships()` and `loaded_payments()`), which is now live. It runs only on the Vercel preview `https://fit-tap-git-redesign-and-notices-duggyparins-projects.vercel.app` (private: Vercel login first). Release step 5, the phone test, is next. Then the merge.
+- **Branch `redesign-and-notices`** (25 commits ahead of `main` on 2026-12-22): the next website version: new features (S13-S22), performance fixes and **redesign step 1 only**. Only the **Check-ins** screen has the new look (commit `4bbfaa8`), plus shared parts every screen uses: colored status badges, rounder buttons, light-blue initials and the navy phone top bar. Every other screen keeps its old layout (5.5). It needs the new database (it calls `loaded_memberships()` and `loaded_payments()`), which is now live. It runs only on the Vercel preview `https://fit-tap-git-redesign-and-notices-duggyparins-projects.vercel.app` (private: Vercel login first). Release step 5, the phone test, is next. Then the merge.
 - **Next migration number:** later than `20261223100000`, for example `20261224000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
 - **Edge Functions on live:** `checkin` (v3), `invite-owner` (v2), `send-email` (v2), `storage-cleanup` (v3). `send-push` is written but **not deployed**.
 - **Gyms on live:** no real gym uses FitTap yet. "Iron Public Town" is the owner's own trial gym (2 members): **never change anything there**. "TEST - FitTap" (10 fake members, a test scanner record without a device) and "TEST - FitTap 2" (2 fake members, no owner) were made on 2026-12-22 for testing. Both are marked as test gyms, so they count nowhere.
@@ -128,10 +130,10 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 3. **Edge Function `checkin`** (`supabase/functions/checkin/index.ts`): it decides nothing. It hashes the token with SHA-256 (`hash.ts`) and calls the database function `scanner_tap(token_hash, uid)` with the service-role key.
 4. **Database `scanner_tap`** (one transaction): finds the scanner by its token hash (unknown or revoked: the function answers 401). It updates `last_seen_at`. If an owner started "link a card by tapping" for this gym, it links the card (refusing `other_gym`, `already_linked`, `blocked` cards). Otherwise it finds the card, the member and the membership, and decides with Manila dates: allowed, `expired`, `frozen`, `unknown` (not a member card, also stock cards), `disabled` (lost card) or `repeat` (card sharing protection, #40). It saves a `checkin` row and answers with the first name and the days left.
 5. **Repeat taps (#40):** counted from the member's last successful check-in: same card within 10 seconds = the same answer again (nothing saved); under 2 minutes = "already checked in" (green, nothing saved); from 2 minutes to the gym's window (default 30, 5 to 120): Off = normal, Flag only (default) = let in and flagged, Block = refused, and staff can press **Allow anyway**.
-6. **Answer on the scanner** (firmware): allowed = "Hi <name>" / "N days left" (or "Last day today"), green LED, 1 beep. Denied = "Denied" / "Membership expired", "Membership frozen", "Unknown card", "Card lost/disabled" or "See front desk" (for `repeat` and anything unexpected), red LED, 2 beeps. HTTP 401 = "Stopped / Scanner revoked" (stops). Other HTTP error = "Error / See front desk". No answer = "Offline / See front desk". Then "Ready / Tap your card".
+6. **Answer on the scanner** (firmware): allowed = "Hi <name>" / "N days left" (or "Last day today"), green LED, 1 beep. Denied = "Denied" / "Membership expired", "Membership frozen", "Unknown card", "Card lost/disabled" or "See front desk" (for `repeat` and anything unexpected), red LED, 2 beeps. HTTP 401 = "Stopped / Scanner revoked": the token is wrong, rotated or revoked. The scanner does **not** stop for good: in 1.4.0 and 1.5.0 it keeps sending a heartbeat every 2 minutes and shows "Ready" again after the first good answer (for example after the token was fixed). Other HTTP error = "Error / See front desk". No answer = "Offline / See front desk". Then "Ready / Tap your card".
 7. **Website:** the new `checkin` row reaches the Check-ins screen of the same gym through Supabase Realtime (RLS applies) in about 0.3 seconds. If Realtime is down, the screen reloads today's check-ins every 10 seconds.
 
-**Heartbeat.** Every 2 minutes (not within 3 seconds after a tap) the scanner sends `{"type":"heartbeat","firmware":"1.4.0"}`. `scanner_heartbeat` updates `last_seen_at` and answers whether a link request waits (then the screen shows "Link card / Tap card for <name>"). The website shows a scanner as online when it was seen in the last 5 minutes. After 30 minutes of silence, the timer `check_scanners_offline` notifies the owner and the admin (only scanners at a gym with firmware 1.4 or newer), and `support_ticket_jobs` opens an automatic repair ticket (6 AM to 10 PM). Firmware 1.5.0 adds Wi-Fi status fields to the heartbeat and can fetch its Wi-Fi list (`{"type":"wifi_config"}`).
+**Heartbeat.** Every 2 minutes (not within 3 seconds after a tap) the scanner sends `{"type":"heartbeat", "firmware":"1.4.0"}`. `scanner_heartbeat` updates `last_seen_at` and answers whether a link request waits (then the screen shows "Link card / Tap card for <name>"). The website shows a scanner as online when it was seen in the last 5 minutes. After 30 minutes of silence, the timer `check_scanners_offline` notifies the owner and the admin (only scanners at a gym with firmware 1.4 or newer), and `support_ticket_jobs` opens an automatic repair ticket (6 AM to 10 PM). Firmware 1.5.0 adds Wi-Fi status fields to the heartbeat and can fetch its Wi-Fi list (`{"type":"wifi_config"}`).
 
 ### 3.3 How the website reads and writes
 
@@ -239,7 +241,7 @@ Counts (2026-12-22): **41 addresses** in `src/App.tsx` (40 open a page, `/contac
 | `/admin/settings` | `src/pages/admin/AdminSettingsPage.tsx` | platform admin | setQrCode, usePlatformContact, usePlatformPayment, useSettings, sendTestEmail (admin), setContactDetails (admin), setNotifyEmail (admin), setPaymentDetails (admin), setPlatformQr (admin), useEmailNotifications (admin) |
 | `/admin/more` | `src/pages/admin/AdminMorePage.tsx` | platform admin | useSupportCounts (admin) |
 | `/admin/*` | `src/pages/NotFoundPage.tsx` | platform admin | useViewingGym |
-| `/` | `HomePage` | owner, staff (admin: View as gym, read-only) | - |
+| `/` | `src/pages/HomePage.tsx` | owner, staff (admin: View as gym, read-only) | - |
 | `/checkins` | `src/pages/CheckinsPage.tsx` | owner, staff (admin: View as gym, read-only) | addManualCheckin, allowRepeatTap, clearCheckins, simulateRepeatTap, simulateTap, useCheckinSummary, useGettingStarted, useGym, useIsOwner, useMember, useMembers, useScanners, useTodayCheckins, useViewingGym |
 | `/members` | `src/pages/MembersPage.tsx` | owner, staff (admin: View as gym, read-only) | useMembers, useViewingGym |
 | `/members/new` | `src/pages/RegisterMemberPage.tsx` | owner, staff (admin: View as gym, read-only) | registerMember, useGym, useIsOwner, useMembers, usePlans, usePrivacyContact, useSettings, useViewingGym |
@@ -277,6 +279,20 @@ With the keys in `.env.local`, `npm run dev` uses the **live** database. For saf
 - Mobile first: many owners only have a phone, often an iPhone. Touch targets at least 44 px, a label on every field, works at 375 px wide.
 - Pages are lazy-loaded in `App.tsx`.
 - New error words get a message in `errors.ts`; saves use `useAction`.
+
+### 5.5 The design (docs/design-spec.md) and how far the redesign is
+
+Rule: a redesign changes how things look, **never what they do** (same addresses, buttons, data and wording). The look comes from `design/fittap-redesign/fittap-redesign-preview.html` (copy the look only, never its code or sample names). Summary of `docs/design-spec.md`:
+
+- **Colors** are tokens in the `@theme` block of `src/index.css` (never a hex value in a component): `navy` #14213D (top bar, sidebar, headings), `primary` #2563EB (main buttons, active tab, links), `page` #F7F8FA, `card` white, `line` #E5E7EB, `ink` / `ink-muted`, and soft/text pairs for success (green), danger (red), warning (amber) and neutral.
+- **Status badge:** always a color, a word and an icon (color is never the only signal); fully rounded, 12 px semibold. Words and icons stay in `src/lib/status.ts`; `Badge` only draws them.
+- **Card:** white, 1 px `border-line`, 12 px corners; a list row is a card (44 px photo or initials, name and one grey line, the badge on the right); lists are separate cards 8-10 px apart.
+- **Buttons:** at least 44 px high, 12 px corners; one primary per screen part; full width (48 px) for the last action of a phone form; busy = spinner.
+- **Inputs:** 44 px+, a label above every field; filter chips, segmented choice (Cash / GCash / Maya), choice cards for plans. **Banner** for notices (icon, bold title, 1-2 lines).
+- **Phone (below `lg`, designed at 390 px):** navy top bar (gym name, bell), page title 24 px bold navy, bottom tab bar with 5 tabs (Check-ins, Members, Renew, Walk-in, More). **Desktop:** navy sidebar 220-256 px, white top bar, lists may become tables.
+- Spacing 4/8/12/16/24/32 px; text 14 px body, 24 px page titles; system font; contrast at least 4.5:1; works at 375 px.
+
+**How far it is (2026-12-22):** step 1 only (commit `4bbfaa8`): the spec, the `Badge` and `Card` components, the **Check-ins** screen (each tap is a card with the result on the right) and the shared changes (badges, buttons, initials, navy phone top bar). Cash closing was built later with the new `Card` but was not checked against the spec. **Still in the old look:** Dashboard (desktop), Members, Member profile, Register member, Renew, Walk-in, Link card, More, Plans, Reports, Cash closing (check), Scanners, Set up scanner Wi-Fi, Card orders, Staff, Settings, Support (chat, contact, tickets), New ticket, Ticket, Login, Privacy, Not found, and the 15 admin screens. Task A15 in 12.1 applies the design one screen at a time.
 
 ## 6. Database
 
@@ -745,8 +761,8 @@ Five functions in `supabase/functions/` (Deno, TypeScript); four are live, `send
 
 | Function | Called by | Receives | Answers | Needs | Live |
 |---|---|---|---|---|---|
-| `checkin` | The scanner | POST, header `x-scanner-token: <token>`. Tap: `{"uid":"04A1..."}` (`"type":"tap"` optional). Heartbeat: `{"type":"heartbeat","firmware":"1.5.0"}` plus optional `wifi_version`, `wifi_ssid`, `wifi_rssi`, `local_ssid`, `heap_min`, `uptime`. Wi-Fi list: `{"type":"wifi_config"}` | Check-in: `{"mode":"checkin","allowed":true,"reason":"ok\|expired\|frozen\|unknown\|disabled\|repeat","name":"...","days_left":23}`. Link: `{"mode":"link","linked":true,"reason":"ok\|already_linked\|other_gym\|blocked","name":"..."}`. Heartbeat: `{"ok":true,"pending_link":false,"name":"...","wifi_version":3,"forget_local":false}`. Wi-Fi: `{"version":3,"networks":[{"ssid":"...","password":"..."}]}`. Errors: 401 wrong or revoked token, 400, 405, 500 | Database functions `scanner_tap`, `scanner_heartbeat`, `scanner_wifi_config` | v3 |
-| `invite-owner` | Admin area | POST, `Authorization: Bearer <admin's login token>`. `{"action":"invite","gym_id":"...","name":"...","email":"..."}` or `{"action":"resend","user_id":"..."}` | `{"ok":true}` or `{"error":"<word>"}` with 400/401/403/409/500 | `SUPABASE_ANON_KEY`; calls `admin_add_owner`, `admin_note_invite_resent` as the admin | v2 |
+| `checkin` | The scanner | POST, header `x-scanner-token: <token>`. Tap: `{"uid":"04A1..."}` (`"type":"tap"` optional). Heartbeat: `{"type":"heartbeat", "firmware":"1.5.0"}` plus optional `wifi_version`, `wifi_ssid`, `wifi_rssi`, `local_ssid`, `heap_min`, `uptime`. Wi-Fi list: `{"type":"wifi_config"}` | Check-in: `{"mode":"checkin", "allowed":true, "reason":"ok \| expired \| frozen \| unknown \| disabled \| repeat", "name":"...", "days_left":23}`. Link: `{"mode":"link", "linked":true, "reason":"ok \| already_linked \| other_gym \| blocked", "name":"..."}`. Heartbeat: `{"ok":true, "pending_link":false, "name":"...", "wifi_version":3, "forget_local":false}`. Wi-Fi: `{"version":3, "networks":[{"ssid":"...", "password":"..."}]}`. Errors: 401 wrong or revoked token, 400, 405, 500 | Database functions `scanner_tap`, `scanner_heartbeat`, `scanner_wifi_config` | v3 |
+| `invite-owner` | Admin area | POST, `Authorization: Bearer <admin's login token>`. `{"action":"invite", "gym_id":"...", "name":"...", "email":"..."}` or `{"action":"resend", "user_id":"..."}` | `{"ok":true}` or `{"error":"<word>"}` with 400/401/403/409/500 | `SUPABASE_ANON_KEY`; calls `admin_add_owner`, `admin_note_invite_resent` as the admin | v2 |
 | `send-email` | Timer `run_email_queue()` every minute, when an email waits | POST with `x-cron-secret` (from Vault) | Sends queued `email_outbox` rows to the admin's own address through Resend; reports each with `finish_email`. 401 without the secret | `RESEND_API_KEY`; optional `EMAIL_FROM` (default the Resend test sender), `SITE_URL` (default `https://fit-tap.vercel.app`), `RESEND_API_URL` (tests) | v2 |
 | `storage-cleanup` | Timer `run_storage_cleanup()` daily 03:00 Manila | POST with `x-cron-secret` | Deletes the files listed in `storage_cleanup`, then removes them from the list. 401 without the secret | - | v3 |
 | `send-push` | A Database Webhook on new `notification` rows (not made yet) | POST with `x-push-secret` | Sends a phone notification to the person's subscriptions | `PUSH_WEBHOOK_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (set before deploying, or it will not start) | **not deployed** |
@@ -800,7 +816,7 @@ Heartbeat every 2 minutes; no heartbeat in the 3 seconds after a tap; the same c
 | Linked / <name>, Not linked / Card already in use, Other gym's card, Card lost/disabled | Link result |
 | Offline / See front desk | No answer from the server |
 | Error / See front desk | The server answered with an error |
-| Stopped / Scanner revoked | 401: wrong, rotated or revoked token. Stops until restarted |
+| Stopped / Scanner revoked | 401: wrong, rotated or revoked token. Taps are refused, but heartbeats go on every 2 minutes; after the first good answer it shows "Ready" again (1.4.0 and 1.5.0) |
 | Reader / not found | The PN532 does not answer |
 | Wi-Fi setup / Restarting... | 1.5.0 setup mode |
 
@@ -916,12 +932,65 @@ Memory rule: the lowest free memory (`ESP.getMinFreeHeap()`) must stay above **4
 
 Firmware 1.4.0 and 1.5.0 drive two LEDs (GPIO 25 and 26). The ring needs new code (owner's decision 2026-12-15). Proposal, not in any code: ring 5 V and GND from the 5 V supply (not 3V3), DIN from GPIO 25 through the level shifter and a resistor, 1000 µF across 5 V and GND; GPIO 26 becomes free. 24 LEDs at full white draw about 1.4 A: limit the brightness in code.
 
+### 9.7 Installing a scanner at a gym (from "yes" to the first green light)
+
+There is no `docs/gym-install-steps.md`; these steps come from the code (the website screens, firmware 1.5.0 and `secrets.example.h`). **No scanner was ever installed.** Everything on the scanner side is **unverified** on real hardware, including the setup mode, the FitTap-Setup page, Bluetooth and the hotspot tips. The website steps were tested on sample data and on live with test gyms.
+
+Words used below. **Laptop** = the platform admin's PC with Arduino IDE and the repository. **Admin phone** = the platform admin signed in at `https://fit-tap.vercel.app` (Admin area). **Owner phone** = the gym owner's own phone and Google account. Use firmware **1.5.0** (it has the Wi-Fi setup). 1.4.0 only works with Wi-Fi typed into `secrets.h`.
+
+#### What to pack
+
+- The scanner (tested at home, 9.5), its 5 V 2 A adapter and USB-C cable, the spare scanner if you have one.
+- 10 to 20 blank NTAG215 cards (13.56 MHz).
+- Laptop, its charger, a **data** USB cable (version A only).
+- Your phone, charged, with mobile data (to make a hotspot if the gym Wi-Fi fails).
+- A printout or screenshot of these steps. Never a printout of a token.
+
+#### The steps (shared by both versions)
+
+| # | Device and account | What to do (exact names) | What you should see | If it fails |
+|---|---|---|---|---|
+| 1 | Owner phone, owner's Google account | Open `https://fit-tap.vercel.app`, tap **Continue with Google** | "Waiting for approval" | Wrong Google account: Log out and try again. The page says "Demo version": the website is in sample mode (5.3) |
+| 2 | Admin phone or laptop, admin account | Admin > **Gyms** > **Add gym**: Gym name, City or town, Monthly fee, One-time setup fee, Billing cycle | The gym is in the list (trial) | An error word appears: read the message; nothing was saved |
+| 3 | Admin, admin account | Admin > **Access requests** > the owner's request > **Approve**: Role = **Gym owner**, Their gym = **A gym already in FitTap**, Gym = the new gym | The owner's phone opens the gym by itself within about 30 s | The owner sees "Waiting for approval" longer: pull to refresh, or Log out and sign in again |
+| 4 | Admin, admin account | Admin > **Scanners** > **Register scanner**: Gym, Scanner name (for example "Front door") | A "Scanner token" box: **Copy token**, then **I have saved it** | The token is shown only once. Lost it: **Rotate token** on that scanner (the old one stops working) |
+| 5 | Laptop | Put the token into `firmware/gym_scanner_1_5/secrets.h` as `SCANNER_TOKEN` (and `CHECKIN_URL` with `<project-ref>`). Leave `WIFI_SSID` / `WIFI_PASS` out, so the owner picks the Wi-Fi at the gym. Never commit or screenshot this file | - | - |
+| 6 | Laptop, Arduino IDE | Upload 1.5.0 as in 8.7 (ESP32 Dev Module, **Minimal SPIFFS**, the COM port, Upload; hold **BOOT** at "Connecting...") | The OLED shows "Starting 1.5.0", then "Wi-Fi setup" (no network saved yet) | Upload fails: other USB cable (data, not charge-only), other port, hold BOOT. Blank OLED: check its 4 wires and the GND/VCC order |
+| 7 | At the gym: scanner + owner phone | Plug the scanner into its adapter near the door. It opens setup mode by itself (no Wi-Fi saved, or none works for 2 minutes), or hold the **setup button 5 seconds** | OLED: "Wi-Fi setup", `FitTap-Setup-XXXX`, "Wi-Fi code" and 8 digits, a "BT" passkey and the time left (5 minutes) | Nothing after 2 minutes: hold the button 5 s. Time ran out: hold it again |
+| 8 | Owner phone | The website: **Scanners** > **Set up scanner Wi-Fi** shows these steps too. On the phone: Settings > Wi-Fi > join **FitTap-Setup-XXXX** (the name on the OLED); password = the **8-digit code** | The phone joins the scanner's network. Android may say "No internet": choose **Stay connected** | Wrong code: read it again from the OLED (it is new every time setup mode starts) |
+| 9 | Owner phone | The setup page opens by itself. If not: open the browser and go to `http://192.168.4.1` (http, not https) | A list of the Wi-Fi networks the scanner sees, strongest first | No page: switch the phone's mobile data off for a moment and type the address again |
+| 10 | Owner phone | Pick the gym's Wi-Fi, type its password, press **Connect** | "Connected" (the scanner tests it before saving), then it restarts. "Wrong password" = nothing saved | Network missing from the list: it must be **2.4 GHz** and WPA2 (not WPA3 only); move the scanner closer |
+| 11 | Owner phone | Leave FitTap-Setup (iPhone: Settings > Wi-Fi, forget it), rejoin the normal Wi-Fi | Scanner OLED: "Wi-Fi..." then **Ready / Tap your card**. Within about 1 minute: Scanners shows it Online, firmware 1.5.0 | "Offline / See front desk": the internet behind that Wi-Fi is down. "Stopped / Scanner revoked": the token in `secrets.h` is wrong, rotated or revoked: **Rotate token**, put the new one into `secrets.h` and upload again (step 6) |
+| 12 | Owner phone, owner account | More > **Plans** > **Add plan**: Plan name (for example "1 month"), Duration in days, Price | The plan is in the list | Only the owner can add plans (staff cannot) |
+| 13 | Owner phone | **Members** > **Add member**: photo (required), Full name, Phone number, the privacy notice and consent, a plan, the payment, then **Register member** | The member's profile, "N days left" | The photo does not save: take it again (the website shrinks it to JPEG; iPhone photos were never tested on a real phone, S13) |
+| 14 | Owner phone + scanner | On the member's profile: **Link card** > **Tap on scanner** (60 seconds), the member taps a blank card | Scanner: "Link card" / "Tap card for <name>", then **"Linked / <name>"**; the website shows it too | "Already linked" or "Other gym": use another blank card. Too slow: start Tap on scanner again |
+| 15 | Scanner | The member taps the same card again (wait 3 seconds: the scanner ignores the same card for 3 s) | **Green light, 1 beep, "Hi <name>" / "N days left"**: done | Red light: read the second line ("Unknown card" = not linked; "Membership expired" = no running plan) |
+| 16 | Owner phone, owner account | Optional: Settings > **Scanner Wi-Fi**: add the hotspot of the front-desk phone as a backup network | The scanner gets the list at its next heartbeat | - |
+
+**Wi-Fi with only an iPhone** (the owner has no router, or as a backup):
+- Settings > Personal Hotspot: **Maximize Compatibility on** (this makes it 2.4 GHz), **Allow Others to Join on**. Keep the phone charging at the front desk.
+- The hotspot's name is the phone's name, often with a curly apostrophe ("Juan's iPhone"). Pick it from the list on the setup page instead of typing it.
+- If the hotspot is on **this same iPhone**: turn the hotspot on first and note its password, then join FitTap-Setup-XXXX, then pick the hotspot on the setup page.
+- Android hotspot: AP band **2.4 GHz**, security **WPA2**, and switch off "Turn off hotspot automatically".
+- iPhones cannot use Bluetooth from a website (any browser), so on an iPhone always use the FitTap-Setup page (steps 8-10). Android Chrome can also use the **Bluetooth** tab of Set up scanner Wi-Fi (the phone asks for the 6-digit BT passkey on the OLED).
+
+#### Version A: one visit, with the laptop
+
+Do steps 1 to 16 at the gym in that order. Steps 4 to 6 need the laptop at the gym (about 10 minutes for the upload). Plan about 1 hour plus the 1-hour staff training (#2).
+
+#### Version B: two visits, laptop work at home
+
+- **At home, before the visit:** step 2 (add the gym), step 4 (register the scanner for that gym), steps 5 and 6 (token and upload). Bench test on your own Wi-Fi: steps 7 to 11 with your home network, check "Ready" and Online on Admin > Scanners, tap a blank card (expected: red, "Denied / Unknown card"). The scanner keeps one network "set on the scanner"; at the gym your home network is not found, so after 2 minutes it opens setup mode by itself (step 7), and the owner's network replaces yours in step 10. **Unverified** on a real board.
+- **Visit 1 (owner says yes, no laptop):** step 1 (owner signs in), step 3 (approve), step 12 (first plan), and training on the website with Manual check-in.
+- **Visit 2 (with the scanner, no laptop):** steps 7 to 11 (Wi-Fi with the owner's phone), 13 to 16.
+- Today the scanner must be registered **for that gym** before its token is loaded (step 4 asks for a gym). That is why the laptop work cannot start before the gym exists. S4 (move a scanner, 12.3 C8) would let you prepare scanners at home without a gym.
+
 ## 10. Honest status table
 
 | Part | Live | Only on the branch | Never tested for real |
 |---|---|---|---|
 | Old website (`main`): members, renew, walk-ins, plans, reports, card orders, QR codes, support, admin area | Yes | | |
-| New website (redesign; S13-S22 screens; performance fixes 1, 2, 4, 5) | | Yes (Vercel preview) | Phone test pending; tested on sample data and local copies |
+| Next website version: S13-S22 features, performance fixes 1, 2, 4, 5, and redesign **step 1 only** (Check-ins screen + shared badges, buttons, initials, phone top bar; the other screens keep the old look, 5.5) | | Yes (Vercel preview) | Phone test pending; tested on sample data and local copies |
 | Database: 28 migrations incl. access notice, card sharing protection, text consent, FitTap QR, cash closing, income, CSV export, peak hours, test gyms, light loading, Realtime, payment index | Yes (rules check 0 of 232) | | Used only by the old website until the merge |
 | Edge Functions `checkin`, `invite-owner`, `send-email`, `storage-cleanup` | Yes | | `deno` checks never run |
 | `send-push` and phone notifications (#31) | | Written | Never deployed or tested |
@@ -1187,6 +1256,7 @@ One line per decision, grouped by part.
 - Sign-in page (perf fix 5): the Supabase library loads only when there is a saved login (or Google sends the user back); a visitor with no login gets just the sign-in page (about 140 KB). The gym screens, home page and the dev role switch are separate downloads; the page preconnects to the Supabase address (origin only). Icons are one file and small display parts (no data code) another, so a gym screen needs about 29 files instead of 55; parts that use data code are left out of that file so the sign-in page stays without the data code (2026-12-22).
 - Release order for `redesign-and-notices`: the database goes live first (the 12 migrations `20261222000000` to `20261223100000`, backup and dry run first, plus a rehearsal on a local copy of that backup), then the rules check on live, then a check that the live website (`main`) still works, then the phone test on the Vercel preview against the live database, and only then the merge. Reason: the branch website calls `loaded_memberships()` and `loaded_payments()` with no fallback, so an owner login on the preview fails until the migrations are live. Accepted until the merge: "Send reminder" on the old website shows an error, because the new database requires the member's text consent (#14) and only the new website can record it; the SMS app still opens (2026-12-22).
 - Test gyms on live (2026-12-22): the owner's empty "Gym" became "TEST - FitTap" (same owner account) and "TEST - FitTap 2" was added with no owner; both are marked as test gyms, so they count nowhere. All test names start with TEST, phone numbers are 0900 000 00NN, emails end in @example.com, and the photos are drawn (initials), never real people. The test scanner record has a random token that was never stored or shown, so no device can use it, and no firmware version, so it raises no offline alerts or tickets. The data was added as one database block with checks that undo everything if Iron Public Town changes. Reason: the phone test needs every member state on the live database without touching a real gym.
+- Move a scanner (S4) moved from "after one gym" to "before the first paying gym" (2026-12-22): without it, a scanner must be registered for a gym before its token is loaded, so every new gym needs the laptop at the gym. Plan: register without a gym, load the token at home, pick the gym later on the phone; watch the per-gym `wifi_version` and `forget_local` traps (FitTap-Complete.md 12.3 C8).
 
 ### 11.2 Roadmap items (docs/roadmap.md)
 
@@ -1265,6 +1335,7 @@ Codes: M = must before the first gym, S = should, # = roadmap item (details in `
 | A12 | Facebook page (S9) | Its link is in Admin > Settings |
 | A13 | Maybe: faster Renew (draw 50 members in its picker) | Renew opens in under 1 s at phone speed |
 | A14 | After the merge: multiple branches (#25), plan in `docs/multi-branch-plan.md` | The owner answered its 3 questions; build later on a new branch `multi-branch` from `main` |
+| A15 | Redesign the other screens, **one screen per commit**, following `docs/design-spec.md` (5.5): Members, Member profile, Register member, Renew, Walk-in, Link card, More, Plans, Reports, Cash closing (check), Scanners, Set up scanner Wi-Fi, Card orders, Staff, Settings, Support, New ticket, Ticket, Dashboard (desktop), Login; then the 15 admin screens | Each screen matches the spec at 375 px and on a computer, nothing it does changed (same buttons, data and wording), lint and build pass, and it was checked on sample data |
 
 ### 12.2 Part B: the scanner
 
@@ -1295,11 +1366,23 @@ Codes: M = must before the first gym, S = should, # = roadmap item (details in `
 | C5 | Buy a domain and move to a host that allows business use (M9) | Login, an email link and a phone notification work on the new address |
 | C6 | Setup visit, 1-hour training (#2), support promise (#5) (M20) | Both are written down |
 | C7 | Owner guide with short videos in Filipino or Bisaya (#4, S1) | An owner can do the main tasks alone |
+| C8 | **Move a scanner (S4)**, moved here from Part D on 2026-12-22: without it, every new gym needs the laptop at the gym (9.7) | The admin registers a scanner **without a gym** (in stock), loads its token at home, and later picks the gym on the phone (Admin > Scanners); the scanner then gets the new gym's Wi-Fi list and keeps a network just set at the new gym; rules checks cover it |
+
+**Plan for C8 (not built; a new migration plus Admin > Scanners):**
+1. `admin_register_scanner` accepts no gym: the scanner is `in_stock` with `gym_id` null. Its token can be put into `secrets.h` at home.
+2. A new admin function moves a scanner: stock to gym, gym to gym, gym or stock to repair, and back. Audit log. It clears `is_default` at the old gym (another working scanner takes over) and sets it at the new gym if that gym has none.
+3. Admin > Scanners gets a **Move** button with a gym picker that works on a phone.
+4. A scanner without a gym gets a clear answer on a tap (for example "Not at a gym"), not "Unknown card". The firmware's reaction to that answer must be tested.
+5. Rules checks: only the admin may move; a moved scanner's taps count for the new gym only.
+
+**Two traps (write the code so they cannot happen):**
+- **`wifi_version` counts per gym.** The scanner fetches a new Wi-Fi list only when the reply's `wifi_version` differs from the one it has (firmware: `version != store.version`). If the old and the new gym have the same number (for example both 2), the scanner keeps the **old gym's Wi-Fi list**. Fix idea: the move raises the new gym's `wifi_version` (or the reply makes the version unique per gym), and clears `wifi_version_applied`.
+- **`forget_local` must not delete the Wi-Fi that was just set at the new gym.** If the move sets `forget_local` to remove the old gym's "set on the scanner" network, and the owner sets the new gym's Wi-Fi in setup mode before the next heartbeat, the scanner would forget the **new** network (1.5.0 forgets as soon as it is connected through another network). Fix idea: forget only when the scanner's reported `local_ssid` is still the old gym's network (store which one to forget), or let the move not touch the local network at all.
 
 ### 12.4 Part D: after one gym uses it, and Part E: later
 
 - #21 monthly summary for owners; #23 full data export and deleting a gym's data; #24 feedback call every 3 months.
-- S4 move scanners between stock, gym and repair on the website (done when the admin can do it); S2 automated tests and a GitHub check (done when each push runs lint and build); S3 Deno checks (done when `deno lint`, `deno check` and `deno test` pass); S6 freeze rule mismatch in `memberAccess()` (`src/lib/membership.ts`).
+- S2 automated tests and a GitHub check (done when each push runs lint and build); S3 Deno checks (done when `deno lint`, `deno check` and `deno test` pass); S6 freeze rule mismatch in `memberAccess()` (`src/lib/membership.ts`).
 - Later: Supabase Pro (about US$25 a month) before about 17 scanners; #10 offline mode; updates over Wi-Fi (OTA); #29 owner "Report scanner lost"; #33 gyms pay in the website; #14 phase 2 automatic SMS (costs per text, needs a DTI-registered sender name); #20 online payments (needs a registered business); emails to owners once there is a domain (first: the access notice).
 - Already done by the branch (live after the merge): S5 "load only recent data" (performance fix 1). Done 2026-12-22: S11 (`README.md` now points to these docs).
 
@@ -1433,7 +1516,7 @@ More scanner problems: `docs/hardware-test-guide.md` Part F.
 | SMS | Not built | Automatic SMS (for example Semaphore) costs per text and needs a DTI-registered sender name |
 | Hardware | About ₱1,300-2,600 per basic scanner (**unverified**) | Keep 1 spare per 5 gyms |
 
-## 16. Ready prompts for the next 10 tasks
+## 16. Ready prompts for the next tasks
 
 Give the AI this PDF first. Each prompt says what to read, what not to touch and when it is done.
 
@@ -1466,6 +1549,12 @@ Give the AI this PDF first. Each prompt says what to read, what not to touch and
 
 **10. Firmware 1.5.0 tests (M12-M14)**
 > Read sections 8 and 9. Guide me through Parts C, D and E of docs/hardware-test-guide.md on my board, including the watchdog test C8 and the memory numbers (minimum free heap above 40 KB during an HTTPS tap). Change only firmware/gym_scanner_1_5 if a fix is needed, keep the tap speed and the Bluetooth protocol in src/lib/wifiSetup.ts the same, and log ESP.getFreeHeap() and getMinFreeHeap() when memory use changes.
+
+**11. Redesign one more screen (A15)**
+> Read sections 2, 5.4 and 5.5 of FitTap-Complete.pdf, then docs/design-spec.md and the Check-ins screen (src/pages/CheckinsPage.tsx, src/components/CheckinItem.tsx, Badge.tsx, Card.tsx) as the example. Redesign only <screen name> (task A15) on branch redesign-and-notices. Change only how it looks: same address, buttons, data, actions and wording; no change in src/lib/data.ts, adminData.ts or the database. Use the color tokens, Card and Badge, 44 px tap targets, labels on every field, and check it at 375 px wide and on a computer with sample data ($env:VITE_USE_SAMPLE_DATA = 'true'; npm run dev). Run npx tsc -b, npm run lint and npm run build. Show me before and after, then wait for my OK before the commit. One screen per commit.
+
+**12. Install the first gym (9.7)**
+> Read sections 2, 8 and 9.7. I'm installing a scanner at <gym>. Tell me which version (one visit or two) fits, make my packing list, then guide me one step at a time; wait for what I see after each step. Never ask for the token or secrets.h content.
 
 ## 17. Word list
 

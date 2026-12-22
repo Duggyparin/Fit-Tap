@@ -56,8 +56,8 @@ on a website made for phones.
 |---|---|
 | Website | https://fit-tap.vercel.app |
 | Code | https://github.com/Duggyparin/Fit-Tap (**public**: anyone can read it) |
-| Supabase project ref | `lgspnxcgczezbdyjpfzi` (not a secret) |
-| Scanner address (CHECKIN_URL) | `https://lgspnxcgczezbdyjpfzi.supabase.co/functions/v1/checkin` |
+| Supabase project ref | `<project-ref>`: see Supabase > Project Settings > General (not a secret, but kept out of this public file) |
+| Scanner address (CHECKIN_URL) | `https://<project-ref>.supabase.co/functions/v1/checkin` |
 
 The whole Git history was scanned on 2026-12-15: no real keys, tokens or
 passwords were found. Keep it that way, because the repo is public.
@@ -430,7 +430,7 @@ deno test supabase/functions/checkin/hash_test.ts
 ```
 Done when all three pass. They have **never been run**.
 
-**S4. Moving a scanner (stock, gym, repair).** The columns exist (`hardware_status`, `gym_id`), but no function changes them. For now, a spare is registered as a **new** scanner at the gym, then the old one is revoked. Done when the admin can move a scanner on the website.
+**S4. Moving a scanner (stock, gym, repair). Moved before the first paying gym (2026-12-22); plan and traps in FitTap-Complete.md 12.3 C8.** The columns exist (`hardware_status`, `gym_id`), but no function changes them. For now, a spare is registered as a **new** scanner at the gym, then the old one is revoked. Done when the admin can move a scanner on the website.
 
 **S5. Loading too much data. DONE (performance fix 1, 2026-12-22; database live, website after the merge).** After login, and again every 5 minutes and after each save, the website loads **all** rows. This is fine for small gyms. After a year of check-ins it will feel slow. Files: `src/lib/live.ts` (`loadAll`), `src/lib/reports.ts`. Done when only recent rows load and Reports asks for its own dates.
 
@@ -880,7 +880,7 @@ package.
 2. `git clone https://github.com/Duggyparin/Fit-Tap.git`
 3. In the folder: `npm install`
 4. Copy `.env.example` to `.env.local` and fill in the two public values.
-5. `npx supabase login`, then `npx supabase link --project-ref lgspnxcgczezbdyjpfzi`
+5. `npx supabase login`, then `npx supabase link --project-ref <project-ref>`
 
 ### If the live project is ever lost
 

@@ -78,12 +78,19 @@ const listRe = /^( *)([-*+]|\d+[.)]) +(.*)$/
 // can never push the table wider than the page.
 function colgroup(head, rows) {
   const plain = (c) => String(c ?? '').replace(/[`*\\]/g, '')
-  const w = head.map((h, k) => {
+  // About 125 characters fit across a table row. Each column first gets its
+  // longest word (so no word has to break), the rest is shared by text length.
+  const ROW = 125
+  const cols = head.map((h, k) => {
     const all = [h, ...rows.map((r) => r[k])].map(plain)
-    const word = Math.min(28, Math.max(...all.map((c) => Math.max(0, ...c.split(/\s+/).map((x) => x.length)))))
+    const word = Math.max(3, ...all.map((c) => Math.max(0, ...c.split(/\s+/).map((x) => x.length))))
     const avg = all.reduce((a, c) => a + c.length, 0) / all.length
-    return Math.max(word, Math.min(avg * 0.55, 60), 3)
+    return { word: Math.min(word, 48), want: Math.max(word, Math.min(avg * 0.55, 60)) }
   })
+  const min = cols.reduce((a, c) => a + c.word, 0)
+  const extra = cols.reduce((a, c) => a + (c.want - c.word), 0)
+  const share = min >= ROW || extra === 0 ? 0 : (ROW - min) / extra
+  const w = cols.map((c) => c.word + (c.want - c.word) * Math.min(share, 1))
   const sum = w.reduce((a, b) => a + b, 0)
   return `<colgroup>${w.map((x) => `<col style="width:${((x / sum) * 100).toFixed(1)}%">`).join('')}</colgroup>`
 }
@@ -207,12 +214,13 @@ const css = `
   a { color: var(--blue); text-decoration: none; }
   .path { color: var(--muted); }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 6px 0 10px; font-size: ${phone ? '10pt' : '8pt'}; line-height: 1.35; }
-  th, td { border: 1px solid var(--line); padding: 3px 5px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+  th, td { border: 1px solid var(--line); padding: 3px 5px; text-align: left; vertical-align: top; overflow-wrap: normal; }
   th { background: var(--navy); color: #fff; font-weight: 600; }
   tr { break-inside: avoid; }
   tr:nth-child(even) td { background: var(--soft); }
-  code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; background: var(--soft); padding: 0 2px; border-radius: 3px; overflow-wrap: anywhere; }
-  pre { font-family: Consolas, "Courier New", monospace; font-size: ${phone ? '10pt' : '8pt'}; line-height: 1.35; background: #0f172a; color: #e2e8f0; padding: 8px 10px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 0.92em; background: var(--soft); padding: 0 2px; border-radius: 3px; overflow-wrap: normal; }
+  .nw { white-space: nowrap; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: ${phone ? '10pt' : '8pt'}; line-height: 1.35; background: #0f172a; color: #e2e8f0; padding: 8px 10px; border-radius: 6px; white-space: pre; overflow-wrap: normal; break-inside: avoid; }
   pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
   blockquote { margin: 5px 0 10px; padding: 6px 10px; border-left: 4px solid var(--blue); background: #eef4ff; break-inside: avoid; }
   blockquote p { margin: 0; }
@@ -226,6 +234,23 @@ const css = `
   .toc .sub { font-weight: 400; font-size: 8pt; color: var(--muted); margin: 1px 0 0 14px; }
   .toc .sub a { color: var(--muted); }
 `
+// Commands, file names and addresses ("generate-vapid-keys", "fit-tap.vercel.app")
+// must never break at a line end: AI tools then read them wrong. Every word
+// that contains - / . _ : or @ between letters or digits becomes one
+// unbreakable piece; lines still break at spaces.
+function noBreak(htmlText) {
+  let inPre = 0
+  return htmlText.split(/(<[^>]+>)/).map((part) => {
+    if (part.startsWith('<')) {
+      if (/^<(pre|style|title)\b/i.test(part)) inPre++
+      else if (/^<\/(pre|style|title)>/i.test(part)) inPre--
+      return part
+    }
+    if (inPre > 0) return part
+    return part.replace(/[^\s<>]*[A-Za-z0-9][-/._:@][^\s<>]+/g, (w) => `<span class="nw">${w}</span>`)
+  }).join('')
+}
+
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body>
 <section class="cover"><div class="band"><h1>${inline(title)}</h1></div>${blocks(intro.split('\n'))}
 <div class="toc"><h2>Contents</h2><ol>${tocHtml}</ol></div></section>
@@ -235,11 +260,56 @@ ${body}
 // ---------- Print ----------
 const dir = mkdtempSync(join(tmpdir(), 'fittap-pdf-'))
 const htmlFile = join(dir, 'page.html')
-writeFileSync(htmlFile, html)
+writeFileSync(htmlFile, noBreak(html))
 const page = await launch({ width: 1000, height: 1400, port: 9480 + Math.floor(Math.random() * 100) })
 try {
   await page.go(pathToFileURL(htmlFile).href)
   await sleep(800)
+  // Lay the page out at the printed width, then make every table and code
+  // block fit: smaller text first, a free column layout next, and only as the
+  // last resort a break inside a word (reported, so it can be fixed).
+  const widthPx = Math.floor(((phone ? 105 : 210) / 25.4 - (phone ? 0.5 : 1)) * 96)
+  await page.send('Emulation.setEmulatedMedia', { media: 'print' })
+  await page.send('Emulation.setDeviceMetricsOverride', { width: widthPx, height: 1400, deviceScaleFactor: 1, mobile: false })
+  await sleep(300)
+  const warnings = await page.eval(`(() => {
+    const warn = []
+    const over = (el) => el.scrollWidth > el.clientWidth + 1
+    const pt = (el) => parseFloat(getComputedStyle(el).fontSize)
+    for (const pre of document.querySelectorAll('pre')) {
+      let size = pt(pre)
+      while (over(pre) && size > 8) { size -= 0.5; pre.style.fontSize = size + 'px' }
+      if (over(pre)) { pre.style.whiteSpace = 'pre-wrap'; warn.push('code block wraps: ' + pre.textContent.slice(0, 60)) }
+    }
+    for (const table of document.querySelectorAll('table')) {
+      const box = table.parentElement
+      const cells = () => [...table.querySelectorAll('th, td')]
+      const bad = () => table.scrollWidth > box.clientWidth + 1 || cells().some(over)
+      let size = pt(table)
+      while (bad() && size > 8.7) { size -= 0.5; table.style.fontSize = size + 'px' }
+      if (bad()) for (const c of cells().filter(over)) {
+        for (const nw of c.querySelectorAll('.nw')) {
+          if (nw.offsetWidth <= c.clientWidth) continue
+          nw.style.whiteSpace = 'normal'; nw.style.overflowWrap = 'anywhere'
+          warn.push('a word in a table breaks: ' + nw.textContent.slice(0, 70))
+        }
+        if (over(c)) { c.style.overflowWrap = 'anywhere'; warn.push('a table cell breaks a word: ' + c.textContent.slice(0, 70)) }
+      }
+    }
+    for (const nw of document.querySelectorAll('.nw')) {
+      if (nw.closest('table, pre')) continue
+      const block = nw.closest('p, li, blockquote, div')
+      if (block && nw.offsetWidth > block.clientWidth) { nw.style.whiteSpace = 'normal'; nw.style.overflowWrap = 'anywhere'; warn.push('long word breaks: ' + nw.textContent.slice(0, 60)) }
+    }
+    // Anything still wider than the page would make Chrome shrink every page.
+    const right = document.body.clientWidth + 1
+    for (const el of document.querySelectorAll('body *')) {
+      const r = el.getBoundingClientRect()
+      if (r.right > right && !el.closest('.sticking')) { el.classList.add('sticking'); warn.push('wider than the page (' + el.tagName.toLowerCase() + ', ' + Math.round(r.right) + ' px): ' + el.textContent.slice(0, 70)) }
+    }
+    return warn
+  })()`)
+  for (const w of warnings) console.warn('Warning: ' + w)
   const m = phone ? { top: 0.3, bottom: 0.45, side: 0.25, font: 8 } : { top: 0.45, bottom: 0.55, side: 0.5, font: 8 }
   const r = await page.send('Page.printToPDF', {
     printBackground: true, preferCSSPageSize: true, generateDocumentOutline: true,

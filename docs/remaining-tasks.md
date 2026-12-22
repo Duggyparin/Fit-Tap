@@ -99,6 +99,9 @@ login on the preview fails until the migrations are live. The live website
 - [ ] **Full test run** on the live site, also on a phone (M2, go-live.md step 7).
 - [ ] **Create the Facebook page** and paste its link in Admin > Settings (S9).
 - [ ] **Back up every week**, and before every migration.
+- [ ] **Redesign the other screens**, one screen per commit, following
+      `docs/design-spec.md`. Only Check-ins has the new look so far (commit
+      `4bbfaa8`). List of screens: FitTap-Complete.md, 5.5 and task A15.
 
 ## Part B: the scanner (hardware)
 
@@ -142,13 +145,16 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **Setup visit checklist and 1-hour training (#2)** (M20; draft in `docs/drafts/`).
 - [ ] **Support promise (#5)**: your reply time (M20).
 - [ ] **Owner guide (#4)**: short videos in Filipino or Bisaya (S1).
+- [ ] **Move scanners** between stock, gym and repair on the website (S4).
+      Moved here from Part D (2026-12-22): without it, every new gym needs the
+      laptop at the gym. Plan and two traps (`wifi_version` per gym,
+      `forget_local`): FitTap-Complete.md, 12.3 C8. Install steps: 9.7.
 
 ## Part D: after one gym is using it
 
 - [ ] **#21 Monthly summary** for the owner.
 - [ ] **#23 Full data export**, and deleting a gym's data.
 - [ ] **#24 Feedback** call with each owner, every 3 months.
-- [ ] **Move scanners** between stock, gym and repair on the website (S4).
 - [ ] **Automated tests and a GitHub check** on every push (S2).
 - [ ] **Deno checks** for the server functions (S3).
 - [x] **Load only recent data**, so the website stays fast (S5). Done by performance fix 1 (2026-12-22; database live, website after the merge).
