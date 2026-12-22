@@ -43,24 +43,35 @@ login on the preview fails until the migrations are live. The live website
       Rehearsal on a local copy of that backup: all 12 applied, rules check
       `0 of 232 failed`. **Pushed 2026-12-22 18:18**, all 12 applied without
       errors; live is up to date (28 migrations).
-- [ ] **2. Rules check on live**: `supabase/tests/rules_check.sql` in the
-      Supabase SQL Editor, expect `0 of 232 failed`.
-- [ ] **3. The old website still works**: sign in on fit-tap.vercel.app.
+- [x] **2. Rules check on live**: `supabase/tests/rules_check.sql` in the
+      Supabase SQL Editor: **`0 of 232 failed`** (2026-12-22).
+- [x] **3. The old website still works**: signed in on fit-tap.vercel.app
+      (2026-12-22): Iron Public Town shows its 2 members, Check-ins opens.
       Known until the merge: "Send reminder" on the old website shows
       "Something went wrong" (the new database needs the member's text
       consent, which only the new website can set); the SMS app still opens.
-- [ ] **4. Two test gyms on live**, both marked as test: "TEST - FitTap"
-      (about 10 fake members) and "TEST - FitTap 2" (2 members).
+- [x] **4. Two test gyms on live** (2026-12-22 18:54), both marked as test:
+      the empty "Gym" became "TEST - FitTap" (same owner account; 10 fake
+      members in every state, 3 plans, walk-ins, about 45 check-ins of
+      history, a repeat tap flagged and one refused) and "TEST - FitTap 2"
+      (no owner, 2 members). 12 fake photos in storage. "TEST scanner (no
+      device)": nobody has its token, so it can never tap; no firmware
+      version, so it never raises offline alerts. Iron Public Town was
+      checked before and after: unchanged.
 - [ ] **5. Phone test on the Vercel preview** of `redesign-and-notices`
       (live database), with `docs/FitTap-Phone-Test.pdf`: photo uploads
       (S13), card sharing protection and the Text button (S15, S16),
       FitTap's GCash/Maya QR (S17), cash closing, admin Income, CSV export
       and peak hours (S18-S21), Sentry alerts (S22) and the performance
       fixes. No scanner yet: Manual check-in on the PC instead of a tap.
+      Preview: `https://fit-tap-git-redesign-and-notices-duggyparins-projects.vercel.app`
+      (Vercel login first). Add it to Supabase Redirect URLs first
+      (section 1 of the PDF).
 - [ ] **6. Merge** `redesign-and-notices` into `main` (you push).
 - [ ] **7. After the merge: live perf tests 1-3** with the test gym and a
-      test scanner (the token goes straight into an environment variable,
-      never printed).
+      test scanner. The "TEST scanner (no device)" has no known token: make
+      a new one in Admin > Scanners and put it straight into an environment
+      variable, never printed.
 
 ### Other Part A items
 
