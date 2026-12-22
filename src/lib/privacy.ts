@@ -103,7 +103,10 @@ export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
       title: 'Who can see the data',
       text: [
         'Each gym sees only its own data. FitTap sees it when that is needed to run or support the system.',
-        'We use these companies to run FitTap: Supabase (database, login and pictures, stored in India), Vercel (this website), Google (sign-in) and Resend (notification emails). Phone notifications also pass through the notification service of your browser or phone. This means data is processed outside the Philippines.',
+        // LAWYER REVIEW (M16): Sentry (USA) added 2026-12-22, a transfer of
+        // technical data to the USA. Check the wording and the cross-border rules.
+        'We use these companies to run FitTap: Supabase (database, login and pictures, stored in India), Vercel (this website), Google (sign-in), Resend (notification emails) and Sentry (error reports, USA). Phone notifications also pass through the notification service of your browser or phone. This means data is processed outside the Philippines.',
+        'When this website hits an error, it sends Sentry a technical report: what went wrong, on which screen, your role, the browser and phone type, and a code for the gym that does not show which gym it is. Names, phone numbers, email addresses and other personal details are removed before the report is sent.',
         'We do not sell personal data.',
       ],
     },
@@ -119,7 +122,7 @@ export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
     {
       title: 'Cookies',
       text: [
-        'FitTap keeps you logged in by saving your login in your browser. FitTap has no advertising and no visitor tracking.',
+        'FitTap keeps you logged in by saving your login in your browser. FitTap has no advertising and no visitor tracking. Error reports (see above) are sent only when something breaks.',
       ],
     },
     {

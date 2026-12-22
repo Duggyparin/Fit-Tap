@@ -4,6 +4,7 @@ import ErrorNote from '../../components/ErrorNote'
 import Field from '../../components/Field'
 import PageHeader from '../../components/PageHeader'
 import EmailSettings from '../../components/admin/EmailSettings'
+import TestErrorButton from '../../components/admin/TestErrorButton'
 import QrSettings from '../../components/QrSettings'
 import { setContactDetails, setPaymentDetails, setPlatformQr } from '../../lib/adminData'
 import { emailError, linkError, SOCIALS, type SocialKey } from '../../lib/contact'
@@ -127,6 +128,7 @@ export default function AdminSettingsPage() {
       />
       <ContactForm />
       <EmailSettings />
+      <TestErrorButton />
     </div>
   )
 }

@@ -101,6 +101,7 @@ Secret **names** only. Never write the values in a file, a chat or a screenshot.
 | Google Cloud | "Continue with Google" | console.cloud.google.com > Google Auth Platform |
 | Push (VAPID keys) | Phone notifications. **Not set up yet** | Supabase secrets, a database webhook, Vercel |
 | Wokwi | Scanner simulator | wokwi.com |
+| Sentry (free, USA) | Error alerts from the website (errors only, personal details removed) | sentry.io > your project > Alerts |
 
 ### The secrets
 
@@ -108,6 +109,7 @@ Secret **names** only. Never write the values in a file, a chat or a screenshot.
 |---|---|---|---|
 | `VITE_SUPABASE_URL` | `.env.local` and Vercel | Yes | No. Public value, in the dashboard |
 | `VITE_SUPABASE_ANON_KEY` | `.env.local` and Vercel | Yes | No. Public value, in the dashboard |
+| `VITE_SENTRY_DSN` | `.env.local` and Vercel (Production + Preview) | Yes | No. Copy it again from Sentry > Project settings > Client Keys |
 | `VITE_VAPID_PUBLIC_KEY` | `.env.local` and Vercel | **No** | With the private key |
 | `RESEND_API_KEY` | Supabase secrets | Yes | No. Make a new one if lost |
 | `VAPID_PUBLIC_KEY` | Supabase secrets | **No** | **Yes** |
@@ -390,6 +392,7 @@ Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup
 - Missing: a review by someone who knows the Data Privacy Act (RA 10173). Also ask if you or the gyms must register with the National Privacy Commission. **Unverified.**
 - Files: `src/lib/privacy.ts`. Remove "DRAFT" and raise `PRIVACY_VERSION`.
 - **Also review the new "Text reminders" part** (added 2026-12-23, version `2026-12-draft4`, S16): consent to be texted, from the gym's own phone, how to stop. The public `/privacy` page got one matching sentence. Ask whether ticking a box on the member's behalf (staff ask, then tick) is enough consent.
+- **Also review Sentry (USA)** (added 2026-12-22, S22): the `/privacy` page now lists Sentry as an outside service for error reports. Ask whether sending scrubbed error reports to the USA needs more words (cross-border transfer). The member notice did not change.
 - Done when: the reviewed text is live.
 
 **M17. Check your prices (#1)**
@@ -551,6 +554,17 @@ Done when all three pass. They have **never been run**.
 - Files: `supabase/migrations/20261223060000_peak_hours.sql`, `src/lib/peakHours.ts`, `src/components/PeakHoursHeatmap.tsx`.
 - Tests: rules check on a local copy 0 of 212 failed (7 new); browser checks at 375 px 11 of 11.
 - Phone test: Reports > scroll to Peak hours > tap the darkest square; switch to Last 90 days.
+
+**S22. Error alerts with Sentry: built 2026-12-22 on branch `redesign-and-notices`.**
+- When the website crashes, a friendly screen shows ("Something went wrong", **Try again**, **Go to the start screen**) and an error report goes to Sentry. You get an email if you set an alert rule (steps below).
+- On only when `VITE_SENTRY_DSN` is set (Vercel and `.env.local`). Sample data and local copies without it send nothing.
+- Errors only: no performance tracing, no Session Replay, no logs, no metrics, no session counts. Sentry loads as its own small file after the page starts (31 KB compressed).
+- Before a report leaves the browser, FitTap removes member, guest, staff and gym names it knows, emails, phone numbers, ids, card UIDs, tokens and long numbers from every text, address and breadcrumb; addresses lose their ?query and #part; no user, cookies, headers or console text. Tags: role, page (ids replaced by :id), app version, and an anonymous gym code (a hash, not the gym id).
+- Admin > Settings > **For testing** > **Send test error** sends one test report.
+- Privacy: Sentry (USA) is listed on `/privacy` (lawyer review: M16).
+- Files: `src/lib/monitoring.ts`, `src/lib/sentryClient.ts`, `src/components/ErrorScreen.tsx`, `src/components/admin/TestErrorButton.tsx`, `src/main.tsx`.
+- Tests: browser checks with sample data 14 of 14 (scrubbing, tags, error screen, test button off without a DSN).
+- **Email alert rule (once):** sentry.io > **Alerts** > **Create Alert** > **Issues** > when "A new issue is created" > action "Send a notification to Member: you" > name it "FitTap new error" > **Save**. Also check User settings > **Notifications** > **Issue alerts** is on. Then on the Vercel preview: Admin > Settings > For testing > **Send test error**, and wait for the email (a minute or two).
 
 **Performance tests (2026-12-22): `docs/perf-report.md` (+ PDF).** Local copy and local builds only; nothing ran on live. Pass: rush hour (database path), database reports and exports, photo shrink, member query. Fail: a new tap shows on Check-ins after about 12 s (15-second polling, no Realtime); Lighthouse mobile score 61-72; screen switches slow down with history (the website downloads all rows, about 13 MB for 90 days of a 1,000-member gym); over the free Edge Function quota at 17 scanners (2-minute heartbeat). Fixes are suggested in the report, not applied. Live tests 1-3 wait for a test gym and scanner.
 

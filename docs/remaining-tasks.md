@@ -49,6 +49,7 @@ Part C must be done before a real gym pays you.
       branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`
       (it ends with 3 questions for you).
 - [ ] **Ask the privacy reviewer about text reminders** too (M16).
+- [ ] **Sentry error alerts (S22)**: make the email alert rule in Sentry (steps in HANDOVER.md S22), then press Admin > Settings > For testing > Send test error on the Vercel preview and check the email. Ask the privacy reviewer about Sentry (USA) too (M16).
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).

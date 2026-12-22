@@ -9,6 +9,7 @@ Build history. For the current status and what to do next, read
 - [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (**not pushed live**), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
 - [x] #14 Text member with consent (S16): migration `20261223010000_text_reminders.sql` (**not pushed live**), consent checkbox, owner template, privacy notice draft4.
 - [x] Backup `2026-12-22_1200`; restore test 67 of 67; rules check on the local copy 0 of 153 failed; browser 30 of 30 (sample data, 390 px).
+- [x] S22 Sentry error alerts (errors only, scrubbed reports, friendly error screen, admin "Send test error", Sentry on /privacy). Browser 14 of 14 on sample data.
 - [x] Performance tests (local): `docs/perf-report.md`, scripts in `scripts/perf/`. Live tests 1-3 not run (no test gym/scanner on live).
 - [x] #25 multi-branch: plan written (`docs/multi-branch-plan.md`), moved to Wave 3. Not built.
 - [x] S21 peak hours heatmap (weekday x hour, 30/90 days, busiest/quietest in words; migration `20261223060000_peak_hours.sql`, not pushed live). Rules check 0 of 212, browser 11 of 11.
