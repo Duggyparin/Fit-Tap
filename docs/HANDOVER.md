@@ -512,6 +512,17 @@ Done when all three pass. They have **never been run**.
 - Tests: backup `2026-12-22_1229`; rules check on a local copy 0 of 162 failed (9 new, the first storage-rule checks); browser 13 of 13.
 - Phone test: Admin > Settings > upload your real GCash QR. Then as the owner of a test gym, after an access notice: Pay now shows it; "Send the reference number" opens Support > Chat.
 
+**S18. Daily cash closing (#41): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+- More > **Cash closing**. Owner: pick any day; totals by method (Cash, GCash, Maya), by type (new members, renewals, walk-ins) and by staff member, and every payment. Staff: today only, their own payments only.
+- **Count the cash** (owner or staff): enter the cash in the drawer; FitTap shows expected vs counted and the difference, and saves the day's closing with who and when. A recount replaces it. Staff close today only; the owner may close an earlier day. Every count is in the activity log (amounts only).
+- Payments added after the day was closed are marked **Changed after closing**. (Payments can never be edited, so "changed" always means "added later".)
+- Not in the report: card sales and "other" income. Nothing records them yet (decided 2026-12-23).
+- Staff see the expected cash of the whole drawer (they count all of it). They can already read today's payments of everyone in the database; "only their own" is the screen, not a security rule.
+- Totals are worked out in the database (`cash_day_report()`), not in the browser. Footer: "FitTap records are not official receipts."
+- Files: `supabase/migrations/20261223030000_cash_closing.sql`, `src/pages/CashClosingPage.tsx`, `src/lib/cash.ts`, `src/mock/cashClosings.ts`.
+- Tests: rules check on a local copy 0 of 180 failed (18 new); browser checks with sample data (staff own totals, closing, "Changed after closing", owner per-staff and yesterday's sample closing, 50 pesos short).
+- Phone test: as Staff, More > Cash closing > type the cash > Close the day. Record a cash walk-in: the closing shows "Cash came in after closing" and the walk-in is marked. As Owner: pick yesterday.
+
 ### D3. LATER
 
 | Item | Notes |

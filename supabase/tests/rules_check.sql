@@ -1421,6 +1421,154 @@ begin
     not exists (select 1 from public.storage_cleanup where path = 'platform/fittap-test-gcash.png'), null);
 end $$;
 
+-- ---------- Daily cash closing (#41, migration 20261223030000) ----------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb;
+begin
+  perform public.record_walk_in('Cash Guest', 5000, 'cash', null);
+  perform public.record_walk_in(null, 7000, 'gcash', 'REF-CASH-TEST');
+  v_r := public.cash_day_report(public.manila_today());
+  insert into fittap_test.results values ('Cash report: staff see only what they recorded, today',
+    not (v_r ->> 'full_view')::boolean
+      and jsonb_array_length(v_r -> 'items') >= 2
+      and not exists (select 1 from jsonb_array_elements(v_r -> 'items') i where i ->> 'recorded_by' <> 'Staff A'),
+    (v_r -> 'by_staff')::text);
+end $$;
+do $$
+begin
+  perform public.cash_day_report(public.manila_today() - 1);
+  insert into fittap_test.results values ('Cash report: staff cannot open an earlier day', false, 'it opened');
+exception when others then
+  insert into fittap_test.results values ('Cash report: staff cannot open an earlier day', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+declare
+  v_c public.cash_closing;
+begin
+  v_c := public.close_cash_day(public.manila_today(), 123400, 'Short by a bit');
+  insert into fittap_test.results values ('Cash closing: staff save the count; expected cash is worked out by the database',
+    v_c.counted_cash_centavos = 123400 and v_c.closed_by = 'b0000000-0000-4000-8000-000000000002'
+      and v_c.expected_cash_centavos = (
+        select sum(a) from (
+          select amount_centavos a from public.payment where gym_id = 'a0000000-0000-4000-8000-000000000001'
+            and method = 'cash' and (paid_at at time zone 'Asia/Manila')::date = public.manila_today()
+          union all
+          select amount_centavos from public.walk_in where gym_id = 'a0000000-0000-4000-8000-000000000001'
+            and method = 'cash' and (visited_at at time zone 'Asia/Manila')::date = public.manila_today()) t),
+    'expected ' || v_c.expected_cash_centavos);
+end $$;
+do $$
+begin
+  perform public.close_cash_day(public.manila_today() - 1, 0, '');
+  insert into fittap_test.results values ('Cash closing: staff cannot close an earlier day', false, 'it closed');
+exception when others then
+  insert into fittap_test.results values ('Cash closing: staff cannot close an earlier day', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.close_cash_day(public.manila_today(), -5, '');
+  insert into fittap_test.results values ('Cash closing: a negative count is refused', false, 'it closed');
+exception when others then
+  insert into fittap_test.results values ('Cash closing: a negative count is refused', sqlerrm = 'bad_amount', sqlerrm);
+end $$;
+do $$
+begin
+  insert into public.cash_closing (gym_id, day, expected_cash_centavos, counted_cash_centavos)
+  values ('a0000000-0000-4000-8000-000000000001', current_date - 3, 0, 0);
+  insert into fittap_test.results values ('Cash closing: the browser cannot write closings directly', false, 'the row was added');
+exception when others then
+  insert into fittap_test.results values ('Cash closing: the browser cannot write closings directly', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
+-- A walk-in saved after the day was closed.
+insert into public.walk_in (gym_id, guest_name, amount_centavos, method, visited_at, recorded_by)
+values ('a0000000-0000-4000-8000-000000000001', 'Late Guest', 3000, 'cash', now() + interval '1 second',
+        'b0000000-0000-4000-8000-000000000002');
+-- An earlier closing, to check who may read it.
+insert into public.cash_closing (gym_id, day, expected_cash_centavos, counted_cash_centavos, closed_by)
+values ('a0000000-0000-4000-8000-000000000001', public.manila_today() - 1, 1000, 1000, 'b0000000-0000-4000-8000-000000000001');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  v_r     jsonb := public.cash_day_report(public.manila_today());
+  v_items jsonb := v_r -> 'items';
+  v_sum   bigint;
+begin
+  select sum(x.value::bigint) into v_sum from jsonb_each_text(v_r -> 'by_method') x;
+  insert into fittap_test.results values ('Cash report: the owner sees everyone''s payments, with totals that add up',
+    (v_r ->> 'full_view')::boolean
+      and exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'recorded_by' = 'Owner A')
+      and exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'recorded_by' = 'Staff A')
+      and v_sum = (v_r ->> 'total_centavos')::bigint
+      and (select sum((s ->> 'total')::bigint) from jsonb_array_elements(v_r -> 'by_staff') s) = v_sum,
+    'total ' || (v_r ->> 'total_centavos') || ' ' || (v_r -> 'by_method')::text);
+  insert into fittap_test.results values ('Cash report: types are new member, renewal and walk-in',
+    exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'kind' = 'new' and i ->> 'name' = 'Daily Tester')
+      and exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'kind' = 'walk_in')
+      and not exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'kind' not in ('new', 'renewal', 'walk_in')),
+    (v_r -> 'by_kind')::text);
+  insert into fittap_test.results values ('Cash report: a payment added after closing is marked',
+    exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'name' = 'Late Guest' and (i ->> 'after_closing')::boolean)
+      and not exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'name' = 'Cash Guest' and (i ->> 'after_closing')::boolean),
+    null);
+  insert into fittap_test.results values ('Cash report: shows the closing with the difference and who closed',
+    (v_r -> 'closing' ->> 'counted_cash_centavos')::int = 123400 and v_r -> 'closing' ->> 'closed_by' = 'Staff A'
+      and (v_r -> 'closing' ->> 'difference_centavos')::int
+          = 123400 - (v_r -> 'closing' ->> 'expected_cash_centavos')::int,
+    (v_r -> 'closing')::text);
+  insert into fittap_test.results values ('Cash report: the owner can open an earlier day',
+    (public.cash_day_report(public.manila_today() - 1) ->> 'day')::date = public.manila_today() - 1, null);
+end $$;
+do $$
+declare
+  v_c public.cash_closing;
+begin
+  v_c := public.close_cash_day(public.manila_today(), 130400, 'Recounted');
+  insert into fittap_test.results values ('Cash closing: a recount replaces the day''s closing (one per day)',
+    (select count(*) from public.cash_closing where gym_id = 'a0000000-0000-4000-8000-000000000001' and day = public.manila_today()) = 1
+      and v_c.closed_by = 'b0000000-0000-4000-8000-000000000001' and v_c.counted_cash_centavos = 130400, null);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: the owner reads earlier closings', count(*) = 2, count(*) || ' visible' from public.cash_closing;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: staff read only today''s closing', count(*) = 1 and bool_and(day = public.manila_today()), count(*) || ' visible'
+from public.cash_closing;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: another gym''s owner sees none of them', count(*) = 0, count(*) || ' visible' from public.cash_closing;
+do $$
+declare
+  v_r jsonb := public.cash_day_report(public.manila_today());
+begin
+  insert into fittap_test.results values ('Cash report: another gym''s owner gets only their own gym',
+    not exists (select 1 from jsonb_array_elements(v_r -> 'items') i where i ->> 'name' in ('Cash Guest', 'Late Guest', 'Daily Tester')),
+    null);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.cash_day_report(public.manila_today(), 'a0000000-0000-4000-8000-000000000001');
+begin
+  insert into fittap_test.results values ('Cash report: the admin can open a gym''s report (View as gym)',
+    (v_r ->> 'full_view')::boolean and jsonb_array_length(v_r -> 'items') >= 3, null);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: each count is in the gym log, without names', count(*) = 2
+       and bool_and(detail like '%expected PHP%counted PHP%difference PHP%' and detail not like '%Guest%'),
+       string_agg(detail, ' | ')
+from public.gym_audit_log where action = 'cash_closed';
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

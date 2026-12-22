@@ -28,6 +28,9 @@ const MESSAGES: Record<string, string> = {
   already_allowed: 'This member was already let in for this tap.',
   bad_repeat_mode: 'Choose Off, Flag only or Block.',
   bad_repeat_minutes: 'Choose a time from 5 to 120 minutes.',
+  // Daily cash closing (#41)
+  bad_day: 'Choose today or an earlier day.',
+  bad_amount: 'Enter the cash you counted, for example 1250 or 1250.50.',
   // Text reminders (#14)
   no_text_consent:
     'This member has not agreed to text reminders. Tick it in the member’s details first.',

@@ -48,7 +48,7 @@ import { summarizeCheckins, type CheckinSummary } from './checkins'
 import { LINK_SECONDS, RECENT_TAPS_HOURS } from './constants'
 import { addDays, daysLeft, todayInManila } from './format'
 import { buildMemberRecord, canEnter, type MemberRecord } from './members'
-import { friendly } from './errors'
+import { friendly, messageFor } from './errors'
 import {
   call,
   loadAll,
@@ -65,6 +65,7 @@ import { endDateFor, latestRunning, memberAccess, renewalStartFor } from './memb
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
 import { missingPlaceholders, TEXT_TEMPLATE_MAX } from './reminders'
+import { sampleCashReport, type CashClosing, type CashDayReport } from './cash'
 import { inRange, type Range } from './reports'
 import { sampleChatEmail, sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
 import { isScannerOnline } from './scanners'
@@ -138,6 +139,7 @@ function scoped(all: Db) {
     staffInvites: mine(all.staffInvites),
     renewalReminders: mine(all.renewalReminders),
     accessNotices: mine(all.accessNotices),
+    cashClosings: mine(all.cashClosings),
     wifiNetworks: mine(all.wifiNetworks),
     tickets: mine(all.tickets),
     ticketEvents: mine(all.ticketEvents),
@@ -625,6 +627,107 @@ export function simulateRepeatTap() {
     override_of: null,
   }
   update({ checkins: [tap, ...db.checkins] })
+}
+
+// ---------- Daily cash closing (#41) ----------
+
+// One Manila day's payments and totals. LIVE: worked out by the database
+// (cash_day_report), reloaded after every save. The owner (or the admin
+// viewing the gym) may pick any day; staff get today and their own payments.
+export function useCashDay(day: string): {
+  data: CashDayReport | null
+  isLoading: boolean
+  error: string | null
+} {
+  const all = useAll()
+  const data = useDb()
+  const isOwner = useIsOwner()
+  const viewing = useViewingGym()
+  const [fetched, setFetched] = useState<{ key: string; report: CashDayReport | null; error: string | null } | null>(null)
+  const key = `${day}|${viewing?.gym_id ?? ''}`
+
+  useEffect(() => {
+    if (!LIVE) return
+    let active = true
+    call<CashDayReport>('cash_day_report', { p_day: day, p_gym_id: viewing?.gym_id ?? null })
+      .then((report) => active && setFetched({ key, report, error: null }))
+      .catch((problem) => active && setFetched({ key, report: null, error: messageFor(problem) }))
+    return () => {
+      active = false
+    }
+    // all.payments / all.walkIns change after every save (the store reloads).
+  }, [key, day, viewing?.gym_id, all.payments, all.walkIns, all.cashClosings])
+
+  const sample = useMemo(() => {
+    if (LIVE) return null
+    const full = isOwner
+    if (!full && day !== todayInManila()) return null
+    return sampleCashReport({
+      day,
+      full,
+      userId: all.currentUserId,
+      payments: data.payments,
+      memberships: data.memberships,
+      members: data.members,
+      walkIns: data.walkIns,
+      closing: data.cashClosings.find((c) => c.day === day) ?? null,
+      nameOf: (id) => data.appUsers.find((u) => u.user_id === id)?.display_name ?? 'Someone',
+    })
+  }, [data, day, isOwner, all.currentUserId])
+
+  if (!LIVE) return { data: sample, isLoading: false, error: sample ? null : messageFor(friendly('not_allowed')) }
+  const mineNow = fetched?.key === key ? fetched : null
+  return { data: mineNow?.report ?? null, isLoading: !mineNow, error: mineNow?.error ?? null }
+}
+
+// "Count the cash": saves the day's closing (a recount replaces it). The
+// expected cash is worked out by the database, not sent from here.
+export async function closeCashDay(day: string, countedCentavos: number, note: string) {
+  if (LIVE) {
+    await save('close_cash_day', { p_day: day, p_counted_centavos: countedCentavos, p_note: note.trim() })
+    return
+  }
+  const user = db.appUsers.find((u) => u.user_id === db.currentUserId)
+  if (!user || db.viewGymId || (user.role !== 'owner' && user.role !== 'staff')) throw friendly('not_allowed')
+  if (day > todayInManila()) throw friendly('bad_day')
+  if (user.role === 'staff' && day !== todayInManila()) throw friendly('not_allowed')
+  if (!Number.isInteger(countedCentavos) || countedCentavos < 0 || countedCentavos > 100_000_000) {
+    throw friendly('bad_amount')
+  }
+  const view = scoped(db)
+  const expected = sampleCashReport({
+    day,
+    full: true,
+    userId: user.user_id,
+    payments: view.payments,
+    memberships: view.memberships,
+    members: view.members,
+    walkIns: view.walkIns,
+    closing: null,
+    nameOf: () => '',
+  }).expected_cash_centavos
+  const gymId = activeGymId(db)
+  const closing: CashClosing = {
+    closing_id: newId(),
+    gym_id: gymId,
+    day,
+    expected_cash_centavos: expected,
+    counted_cash_centavos: countedCentavos,
+    note: note.trim().slice(0, 300),
+    closed_by: user.user_id,
+    closed_at: new Date().toISOString(),
+  }
+  const peso = (c: number) => `PHP ${(c / 100).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
+  update({
+    cashClosings: [
+      closing,
+      ...db.cashClosings.filter((c) => !(c.gym_id === gymId && c.day === day)),
+    ],
+    gymAuditLog: gymLog(
+      'cash_closed',
+      `${day}: expected ${peso(expected)}, counted ${peso(countedCentavos)}, difference ${peso(countedCentavos - expected)}`,
+    ),
+  })
 }
 
 // ---------- Members ----------

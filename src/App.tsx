@@ -47,6 +47,7 @@ const ScannersPage = lazy(() => import('./pages/ScannersPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const StaffPage = lazy(() => import('./pages/StaffPage'))
 const WalkInPage = lazy(() => import('./pages/WalkInPage'))
+const CashClosingPage = lazy(() => import('./pages/CashClosingPage'))
 const WifiSetupPage = lazy(() => import('./pages/WifiSetupPage'))
 
 export default function App() {
@@ -96,6 +97,8 @@ export default function App() {
                 <Route path="members/:id/link-card" element={<LinkCardPage />} />
                 <Route path="renew" element={<RenewPage />} />
                 <Route path="walk-in" element={<WalkInPage />} />
+                {/* Owner and staff: staff see today and their own payments (#41). */}
+                <Route path="closing" element={<CashClosingPage />} />
 
                 <Route path="plans" element={<PlansPage />} />
                 <Route path="scanners" element={<ScannersPage />} />

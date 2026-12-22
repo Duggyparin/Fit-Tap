@@ -1,5 +1,6 @@
 import {
   ChartColumn,
+  Coins,
   DoorOpen,
   Ellipsis,
   LayoutDashboard,
@@ -28,6 +29,7 @@ const checkins: NavItem = { label: 'Check-ins', to: '/checkins', icon: Nfc }
 const members: NavItem = { label: 'Members', to: '/members', icon: Users }
 const renew: NavItem = { label: 'Renew', to: '/renew', icon: RefreshCw }
 const walkIn: NavItem = { label: 'Walk-in', to: '/walk-in', icon: DoorOpen }
+const closing: NavItem = { label: 'Cash closing', to: '/closing', icon: Coins }
 const reports: NavItem = { label: 'Reports', to: '/reports', icon: ChartColumn }
 const plans: NavItem = { label: 'Plans', to: '/plans', icon: Tags }
 const scanners: NavItem = { label: 'Scanners', to: '/scanners', icon: ScanLine }
@@ -46,6 +48,7 @@ export const SIDEBAR_ITEMS: NavItem[] = [
   members,
   renew,
   walkIn,
+  closing,
   reports,
   plans,
   scanners,
@@ -68,7 +71,7 @@ export function gymActiveTab(pathname: string): string | undefined {
 }
 
 // The pages listed on the phone's More screen.
-export const MORE_ITEMS: NavItem[] = [reports, plans, scanners, cardOrders, staff, settings]
+export const MORE_ITEMS: NavItem[] = [closing, reports, plans, scanners, cardOrders, staff, settings]
 
 // Pages only the gym owner sees (money, settings, staff accounts).
 export const OWNER_ONLY_PATHS = [reports.to, settings.to, staff.to]

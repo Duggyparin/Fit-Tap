@@ -110,6 +110,7 @@ export type GymAuditAction =
   | 'text_consent_on'
   | 'text_consent_off'
   | 'text_template_changed'
+  | 'cash_closed'
 
 // ---------- Tables ----------
 

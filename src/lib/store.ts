@@ -7,6 +7,7 @@
 
 import { useSyncExternalStore } from 'react'
 import * as mock from '../mock'
+import type { CashClosing } from './cash'
 import type {
   GymAccessNotice,
   AccessRequest,
@@ -125,6 +126,8 @@ const sampleDb = {
   renewalReminders: [] as RenewalReminder[],
   // "Access ending soon" notices from the platform admin.
   accessNotices: [] as GymAccessNotice[],
+  // Daily cash closings (#41). Sample: yesterday was closed 50 pesos short.
+  cashClosings: mock.cashClosings as CashClosing[],
   cardBatchEvents: [] as CardBatchEvent[],
   // Scanner Wi-Fi networks of the gym(s) the user may see (#35).
   wifiNetworks: mock.wifiNetworks as GymWifiNetwork[],
@@ -193,6 +196,7 @@ export const EMPTY_DB: Db = {
   notifications: [],
   renewalReminders: [],
   accessNotices: [],
+  cashClosings: [],
   cardBatchEvents: [],
   wifiNetworks: [],
   tickets: [],
