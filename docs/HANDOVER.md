@@ -533,6 +533,17 @@ Done when all three pass. They have **never been run**.
 - Tests: rules check on a local copy 0 of 194 failed (14 new); browser checks with sample data 21 of 21.
 - Phone test: Admin > More > Income; check the cards. Open a gym > Mark gym as lost > the Income page changes > Back as a customer.
 
+**S20. CSV export with a date range and a members file (#23): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+- Reports > **Export CSV** (owner): From / To dates (up to one year, not in the future) and three files: **Payments**, **Check-ins**, **Members (all)**. A confirm step lists what is in the file and warns that it holds personal details (keep it private, delete it when done).
+- Admin: open the gym in the admin area > **Export CSV** (same files). "View as gym" is read-only, so its Reports page points there.
+- The database builds every file (`export_gym_data()`) and logs it: owners in the gym's activity log, the admin in the admin audit log (file, dates, row count; no names).
+- Never in a file: photos, chip UIDs (only the printed card number), removed (anonymized) members. Files start with a byte order mark so Excel shows ñ correctly; cells starting with = + - @ are made safe.
+- Changed: the old check-ins export had a "Card UID" column; it now has "Card number".
+- Not possible yet: the owner of a **suspended** gym cannot export (the whole screen is read-only while suspended). Decide later whether to allow it.
+- Files: `supabase/migrations/20261223050000_csv_export.sql`, `src/lib/exportCsv.ts`, `src/components/ExportPanel.tsx`.
+- Tests: rules check on a local copy 0 of 205 failed (11 new); browser checks with sample data 21 of 21 (the files were read back: BOM, columns, no UID, no photo links).
+- Phone test: Reports > Export CSV > Members (all) > Download CSV; open it in Google Sheets or Excel. Check the activity log entry.
+
 ### D3. LATER
 
 | Item | Notes |

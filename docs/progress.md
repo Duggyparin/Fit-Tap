@@ -9,6 +9,7 @@ Build history. For the current status and what to do next, read
 - [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (**not pushed live**), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
 - [x] #14 Text member with consent (S16): migration `20261223010000_text_reminders.sql` (**not pushed live**), consent checkbox, owner template, privacy notice draft4.
 - [x] Backup `2026-12-22_1200`; restore test 67 of 67; rules check on the local copy 0 of 153 failed; browser 30 of 30 (sample data, 390 px).
+- [x] S20 / #23 CSV export: free date range, members file, confirm step, database-built files with logging (migration `20261223050000_csv_export.sql`, not pushed live). Rules check 0 of 205, browser 21 of 21.
 - [x] S19 / #42 admin income dashboard + "Mark gym as lost" (migration `20261223040000_admin_income.sql`, not pushed live): totals in `admin_income_summary()`, admin-only `gym_loss`. Rules check 0 of 194, browser 21 of 21.
 - [x] S18 / #41 daily cash closing (migration `20261223030000_cash_closing.sql`, not pushed live): report by method, type and staff worked out in the database, cash count with difference, "changed after closing". Rules check 0 of 180.
 - [x] S17: scanner badge on Check-ins, Pay now + Contact support on the access banner, FitTap's own QR codes in Admin > Settings (migration `20261223020000_platform_qr.sql`, not pushed live). Rules check 0 of 162; browser 13 of 13.

@@ -10,6 +10,7 @@ import ButtonLink from '../../components/ButtonLink'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import EmptyState from '../../components/EmptyState'
 import ErrorNote from '../../components/ErrorNote'
+import ExportPanel from '../../components/ExportPanel'
 import Icon from '../../components/Icon'
 import PageHeader from '../../components/PageHeader'
 import Panel from '../../components/Panel'
@@ -199,6 +200,8 @@ export default function AdminGymPage() {
           )}
         </Panel>
       </div>
+
+      <ExportPanel gymId={gym.gym_id} />
 
       {(dialog === 'pay' || dialog === 'setup') && (
         <GymPaymentDialog

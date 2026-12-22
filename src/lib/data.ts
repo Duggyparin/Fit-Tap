@@ -9,6 +9,7 @@ import { randomCheckin } from '../mock/simulate'
 import type {
   GymAccessNotice,
   AppUser,
+  AuditEntry,
   Checkin,
   Gym,
   GymAuditAction,
@@ -46,7 +47,7 @@ import { anonymizeMembers, memberNumber } from './anonymize'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts } from './batches'
 import { summarizeCheckins, type CheckinSummary } from './checkins'
 import { LINK_SECONDS, RECENT_TAPS_HOURS } from './constants'
-import { addDays, daysLeft, todayInManila } from './format'
+import { addDays, daysLeft, formatDate, todayInManila } from './format'
 import { buildMemberRecord, canEnter, type MemberRecord } from './members'
 import { friendly, messageFor } from './errors'
 import {
@@ -66,7 +67,15 @@ import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
 import { missingPlaceholders, TEXT_TEMPLATE_MAX } from './reminders'
 import { sampleCashReport, type CashClosing, type CashDayReport } from './cash'
-import { inRange, type Range } from './reports'
+import {
+  MAX_EXPORT_DAYS,
+  type CheckinExportRow,
+  type ExportKind,
+  type ExportResult,
+  type MemberExportRow,
+  type PaymentExportRow,
+} from './exportCsv'
+import { dayOf, inRange, type Range } from './reports'
 import { sampleChatEmail, sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
 import { isScannerOnline } from './scanners'
 import {
@@ -728,6 +737,133 @@ export async function closeCashDay(day: string, countedCentavos: number, note: s
       `${day}: expected ${peso(expected)}, counted ${peso(countedCentavos)}, difference ${peso(countedCentavos - expected)}`,
     ),
   })
+}
+
+// ---------- CSV export (#23) ----------
+
+// The rows of one export file. The owner (Reports), or the admin from the
+// gym's admin page (gymId). The database checks the range and logs the
+// export (gym log for owners, admin audit log for the admin); sample mode
+// does the same in memory.
+export async function exportGymData(
+  kind: ExportKind,
+  from: string,
+  to: string,
+  gymId: string | null = null,
+): Promise<ExportResult> {
+  if (LIVE) {
+    return call<ExportResult>('export_gym_data', {
+      p_kind: kind,
+      p_from: kind === 'members' ? null : from,
+      p_to: kind === 'members' ? null : to,
+      p_gym_id: gymId,
+    })
+  }
+  const user = db.appUsers.find((u) => u.user_id === db.currentUserId)
+  const admin = user?.role === 'platform_admin' && gymId !== null
+  if (!admin && user?.role !== 'owner') throw friendly('not_allowed')
+  if (kind !== 'members') {
+    if (!from || !to || from > to || to > todayInManila()) throw friendly('bad_range')
+    if (daysLeft(to, from) >= MAX_EXPORT_DAYS) throw friendly('range_too_long')
+  }
+  const view = scoped(admin ? { ...db, viewGymId: gymId } : db)
+  const within = (at: string) => inRange(at, { from, to })
+  const nameOf = (id: string | null) => db.appUsers.find((u) => u.user_id === id)?.display_name ?? null
+  const memberOf = (id: string | null) => view.members.find((m) => m.member_id === id) ?? null
+  let rows: ExportResult['rows']
+  if (kind === 'payments') {
+    const paid: PaymentExportRow[] = view.payments.filter((p) => within(p.paid_at)).map((p) => {
+      const ms = view.memberships.find((m) => m.membership_id === p.membership_id)!
+      const member = memberOf(ms.member_id)
+      return {
+        at: p.paid_at,
+        type: 'membership',
+        name: member?.full_name ?? '',
+        member_number: member ? memberNumber(member.member_id) : null,
+        plan: planName(view, ms.plan_id),
+        amount_centavos: p.amount_centavos,
+        method: p.method,
+        reference: p.reference_no,
+        recorded_by: nameOf(p.recorded_by),
+      }
+    })
+    const visits: PaymentExportRow[] = view.walkIns.filter((w) => within(w.visited_at)).map((w) => ({
+      at: w.visited_at,
+      type: 'walk_in',
+      name: w.guest_name ?? '',
+      member_number: null,
+      plan: 'Walk-in',
+      amount_centavos: w.amount_centavos,
+      method: w.method,
+      reference: w.reference_no,
+      recorded_by: nameOf(w.recorded_by),
+    }))
+    rows = [...paid, ...visits].sort((a, b) => a.at.localeCompare(b.at))
+  } else if (kind === 'checkins') {
+    rows = view.checkins
+      .filter((c) => within(c.scanned_at))
+      .sort((a, b) => a.scanned_at.localeCompare(b.scanned_at))
+      .map((c): CheckinExportRow => {
+        const member = memberOf(c.member_id)
+        return {
+          at: c.scanned_at,
+          name: member?.full_name ?? '',
+          member_number: member ? memberNumber(member.member_id) : null,
+          result: c.result,
+          source: c.source,
+          scanner: view.scanners.find((s) => s.scanner_id === c.scanner_id)?.scanner_name ?? '',
+          card_number: view.cards.find((k) => k.card_uid === c.card_uid && k.gym_id === c.gym_id)?.card_number ?? '',
+        }
+      })
+  } else {
+    rows = view.members
+      .filter((m) => m.anonymized_at === null)
+      .map((m): MemberExportRow => {
+        const record = buildMemberRecord(m, view.memberships, view.plans, view.cards)
+        const last = view.memberships
+          .filter((ms) => ms.member_id === m.member_id && ms.status !== 'cancelled')
+          .sort((a, b) => b.end_date.localeCompare(a.end_date))[0]
+        return {
+          member_number: memberNumber(m.member_id),
+          name: m.full_name,
+          phone: m.phone ?? '',
+          email: m.email ?? '',
+          status: m.status,
+          access: record.status === 'frozen' ? 'frozen' : canEnter(record.status) ? 'allowed' : 'expired',
+          plan: last ? planName(view, last.plan_id) : '',
+          start_date: last?.start_date ?? null,
+          end_date: last?.end_date ?? null,
+          card_number: view.cards
+            .filter((k) => k.member_id === m.member_id && k.status === 'active' && k.card_number)
+            .map((k) => k.card_number)
+            .sort()
+            .join(' '),
+          registered: dayOf(m.created_at),
+          text_ok: !!m.text_consent_at,
+        }
+      })
+      .sort((a, b) => a.member_number - b.member_number)
+  }
+  const count = rows.length
+  const label = { payments: 'Payments', checkins: 'Checkins', members: 'Members' }[kind]
+  const detail =
+    kind === 'members'
+      ? `${label} CSV: ${count} ${count === 1 ? 'member' : 'members'}`
+      : `${label} CSV: ${formatDate(from)} to ${formatDate(to)}, ${count} ${count === 1 ? 'row' : 'rows'}`
+  if (admin) {
+    const entry: AuditEntry = {
+      audit_id: newId(),
+      actor_user_id: currentUserId(),
+      action: 'data_exported',
+      gym_id: gymId,
+      detail,
+      created_at: new Date().toISOString(),
+    }
+    update({ auditLog: [entry, ...db.auditLog] })
+  } else {
+    update({ gymAuditLog: gymLog('data_exported', detail) })
+  }
+  return { kind, rows }
 }
 
 // ---------- Members ----------

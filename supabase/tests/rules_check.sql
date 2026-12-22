@@ -1692,6 +1692,91 @@ select 'Lost gym: marking and undo are in the admin audit log', count(*) = 2
        string_agg(action || ': ' || detail, ' | ')
 from public.audit_log where gym_id = 'a0000000-0000-4000-8000-000000000003' and action in ('gym_marked_lost', 'gym_lost_undone');
 
+-- ---------- CSV export (#23, migration 20261223050000) ----------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  v_p jsonb := public.export_gym_data('payments', public.manila_today() - 30, public.manila_today()) -> 'rows';
+  v_c jsonb := public.export_gym_data('checkins', public.manila_today() - 30, public.manila_today()) -> 'rows';
+  v_m jsonb := public.export_gym_data('members') -> 'rows';
+begin
+  insert into fittap_test.results values ('Export: the owner gets payments with memberships and walk-ins',
+    exists (select 1 from jsonb_array_elements(v_p) r where r ->> 'type' = 'membership')
+      and exists (select 1 from jsonb_array_elements(v_p) r where r ->> 'type' = 'walk_in')
+      and not exists (select 1 from jsonb_array_elements(v_p) r where r ->> 'name' = 'Dino Other'),
+    jsonb_array_length(v_p) || ' rows');
+  insert into fittap_test.results values ('Export: check-ins show the printed card number, never the chip UID',
+    jsonb_array_length(v_c) > 0
+      and exists (select 1 from jsonb_array_elements(v_c) r where r ->> 'card_number' like 'T-%')
+      and v_c::text not like '%04FA17AB0000B2%' and v_c::text not like '%04CCCCCCCCCCCC%'
+      and not exists (select 1 from jsonb_array_elements(v_c) r where r ? 'card_uid'),
+    jsonb_array_length(v_c) || ' rows');
+  insert into fittap_test.results values ('Export: members file has no photos and no anonymized members',
+    exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Alma Test' and r ->> 'phone' = '0917 000 0001')
+      and not exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Former member' or r ? 'photo_url')
+      and v_m::text not like '%.jpg%'
+      and not exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Dino Other'),
+    jsonb_array_length(v_m) || ' members');
+end $$;
+do $$
+begin
+  perform public.export_gym_data('payments', public.manila_today(), public.manila_today() + 1);
+  insert into fittap_test.results values ('Export: a range ending in the future is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: a range ending in the future is refused', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.export_gym_data('checkins', public.manila_today() - 400, public.manila_today());
+  insert into fittap_test.results values ('Export: more than a year at once is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: more than a year at once is refused', sqlerrm = 'range_too_long', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.export_gym_data('photos');
+  insert into fittap_test.results values ('Export: unknown file kinds are refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: unknown file kinds are refused', sqlerrm = 'bad_export_kind', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.export_gym_data('members');
+  insert into fittap_test.results values ('Export: staff cannot export', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: staff cannot export', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+begin
+  perform public.export_gym_data('members');
+  insert into fittap_test.results values ('Export: the admin must name the gym (View as gym)', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: the admin must name the gym (View as gym)', sqlerrm = 'gym_not_found', sqlerrm);
+end $$;
+do $$
+declare
+  v_m jsonb := public.export_gym_data('members', null, null, 'a0000000-0000-4000-8000-000000000002') -> 'rows';
+begin
+  insert into fittap_test.results values ('Export: the admin gets only the gym they view',
+    exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Dino Other')
+      and not exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Alma Test'),
+    jsonb_array_length(v_m) || ' members');
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Export: owner exports are in the gym log, without names', count(*) = 3
+       and bool_and(detail like '%CSV:%' and detail not like '%Alma%'), string_agg(detail, ' | ')
+from public.gym_audit_log where action = 'data_exported' and gym_id = 'a0000000-0000-4000-8000-000000000001';
+insert into fittap_test.results (name, passed, detail)
+select 'Export: admin exports are in the admin audit log', count(*) = 1 and bool_and(detail like 'Members CSV: % member%'),
+       string_agg(detail, ' | ')
+from public.audit_log where action = 'data_exported' and gym_id = 'a0000000-0000-4000-8000-000000000002';
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

@@ -39,8 +39,9 @@ Part C must be done before a real gym pays you.
 - [ ] **Upload FitTap's GCash/Maya QR** in Admin > Settings after the push (S17).
 - [ ] **Test card sharing protection and the Text button on your phones**
       (S15, S16): the checklists are in HANDOVER.md.
-- [ ] **Test cash closing and the admin Income page on your phones** (S18,
-      S19): the steps are in HANDOVER.md.
+- [ ] **Test cash closing, the admin Income page and CSV export on your
+      phones** (S18-S20): the steps are in HANDOVER.md.
+- [ ] **Decide**: may the owner of a suspended gym export their data (S20)?
 - [ ] **Ask the privacy reviewer about text reminders** too (M16).
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your

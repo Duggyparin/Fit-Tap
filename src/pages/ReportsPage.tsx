@@ -1,26 +1,21 @@
-import { Download } from 'lucide-react'
 import { useState } from 'react'
 import BarChart from '../components/BarChart'
-import Button from '../components/Button'
 import ExpiringList from '../components/ExpiringList'
+import ExportPanel from '../components/ExportPanel'
 import FilterChips from '../components/FilterChips'
 import KpiCard from '../components/KpiCard'
 import Panel from '../components/Panel'
 import RepeatTapReport from '../components/RepeatTapReport'
 import { EXPIRING_DAYS } from '../lib/constants'
-import { useIsOwner, useReport } from '../lib/data'
-import { formatDate, formatPeso, formatRange, formatTime } from '../lib/format'
-import { METHOD_LABEL } from '../lib/payments'
+import { useIsOwner, useReport, useViewingGym } from '../lib/data'
+import { formatDate, formatPeso, formatRange } from '../lib/format'
 import {
   checkinsByHour,
-  dayOf,
-  downloadCsv,
   hourLabel,
   membersPerDay,
   rangeFor,
   type RangePreset,
 } from '../lib/reports'
-import { CHECKIN_STATUS, SOURCE_LABEL } from '../lib/status'
 
 const PRESETS: { value: RangePreset; label: string }[] = [
   { value: 'today', label: 'Today' },
@@ -36,41 +31,10 @@ export default function ReportsPage() {
   const range = rangeFor(preset)
   const report = useReport(range).data
   const isOwner = useIsOwner()
+  const viewing = useViewingGym()
   const { totals } = report
   const days = membersPerDay(report.checkins, range)
   const allowed = report.checkins.filter((c) => c.result === 'allowed').length
-  const fileDates = `${range.from}_to_${range.to}`
-
-  function exportPayments() {
-    downloadCsv(`fittap-payments-${fileDates}.csv`, [
-      ['Date', 'Time', 'Type', 'Name', 'Plan', 'Amount (PHP)', 'Method', 'Reference'],
-      ...report.income.map((row) => [
-        dayOf(row.at),
-        formatTime(row.at),
-        row.kind === 'membership' ? 'Membership' : 'Walk-in',
-        row.name,
-        row.plan,
-        (row.amountCentavos / 100).toFixed(2),
-        METHOD_LABEL[row.method],
-        row.reference ?? '',
-      ]),
-    ])
-  }
-
-  function exportCheckins() {
-    downloadCsv(`fittap-checkins-${fileDates}.csv`, [
-      ['Date', 'Time', 'Member', 'Result', 'Source', 'Scanner', 'Card UID'],
-      ...report.checkins.map((c) => [
-        dayOf(c.scanned_at),
-        formatTime(c.scanned_at),
-        c.memberName,
-        CHECKIN_STATUS[c.result].label,
-        SOURCE_LABEL[c.source],
-        c.scannerName,
-        c.card_uid ?? '',
-      ]),
-    ])
-  }
 
   const share = (part: number) => (totals.total ? (part / totals.total) * 100 : 0)
 
@@ -157,28 +121,13 @@ export default function ReportsPage() {
 
       <RepeatTapReport />
 
-      <Panel title="Export CSV">
-        <div className="flex flex-wrap gap-2 p-4">
-          {isOwner && (
-            <Button
-              variant="secondary"
-              icon={Download}
-              onClick={exportPayments}
-              disabled={report.income.length === 0}
-            >
-              Payments ({report.income.length})
-            </Button>
-          )}
-          <Button
-            variant="secondary"
-            icon={Download}
-            onClick={exportCheckins}
-            disabled={report.checkins.length === 0}
-          >
-            Check-ins ({report.checkins.length})
-          </Button>
-        </div>
-      </Panel>
+      {viewing ? (
+        <p className="text-sm text-ink-muted">
+          To export this gym's data, use Export CSV on the gym's page in the admin area.
+        </p>
+      ) : (
+        isOwner && <ExportPanel />
+      )}
     </div>
   )
 }

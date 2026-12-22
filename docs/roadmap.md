@@ -44,7 +44,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 |---|---|---|---|---|
 | 15 | Freeze membership (injury, travel) | Members | See "Freeze membership" below | done: server side (schema applied, tested); website Freeze/Unfreeze on the member profile (2026-12-10, tested on sample data) |
 | 14 | Renewal reminders by SMS | Members | See "Renewal reminders" below | phase 1 done (written, not yet applied): Send reminder on the dashboard's Expiring list and the member profile, recorded so it is not sent twice. Update 2026-12-23 (branch `redesign-and-notices`, not live): renamed **Text**, only with the member's consent, owner-editable template |
-| 23 | Full data export per member and per gym, and per-gym deletion | Privacy | Data Privacy Act. "Anonymize member" is done in Wave 1 | |
+| 23 | Full data export per member and per gym, and per-gym deletion | Privacy | Data Privacy Act. "Anonymize member" is done in Wave 1 | part done 2026-12-23 (branch `redesign-and-notices`): gym CSV export of payments, check-ins and members with a date range, confirm step and logging. Per-member export and per-gym deletion still open |
 | 21 | Monthly summary for the owner (income, check-ins, expiring) | Reports |  |  |
 | 12 | Scanner shows "Tap card to link" while a link request waits | Scanner | Uses the #28 heartbeat reply, which says whether a link request is pending | server side done; firmware 1.4.0 shows "Link card / Tap card for <name>" (best effort, up to 2 minutes), not yet tested on hardware |
 | 6 | Read-only "View as gym" for support | Support | Admin area | done (mock) |

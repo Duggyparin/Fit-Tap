@@ -30,6 +30,9 @@ const MESSAGES: Record<string, string> = {
   bad_repeat_minutes: 'Choose a time from 5 to 120 minutes.',
   // Daily cash closing (#41)
   bad_day: 'Choose today or an earlier day.',
+  bad_range: 'Choose a start date on or before the end date, and no later than today.',
+  range_too_long: 'Export at most one year at a time.',
+  bad_export_kind: 'This export is not available. Reload the page.',
   reason_too_long: 'Keep the reason to 300 characters or less.',
   not_lost: 'This gym is not marked as lost. Reload the page.',
   bad_amount: 'Enter the cash you counted, for example 1250 or 1250.50.',

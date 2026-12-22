@@ -64,6 +64,7 @@ export type AuditAction =
   | 'gym_suspended'
   | 'gym_reactivated'
   | 'gym_marked_lost'
+  | 'data_exported'
   | 'gym_lost_undone'
   | 'view_as_started'
   | 'scanner_registered'
@@ -113,6 +114,7 @@ export type GymAuditAction =
   | 'text_consent_off'
   | 'text_template_changed'
   | 'cash_closed'
+  | 'data_exported'
 
 // ---------- Tables ----------
 
