@@ -231,7 +231,7 @@ Counts (2026-12-22): **41 addresses** in `src/App.tsx` (40 open a page, `/contac
 | `/admin/gyms/:id` | `src/pages/admin/AdminGymPage.tsx` | platform admin | exportGymData, useViewingGym, markGymLost (admin), reactivateGym (admin), recordGymPayment (admin), sendAccessNotice (admin), setBilling (admin), setGymTest (admin), startViewAs (admin), suspendGym (admin), unmarkGymLost (admin), useAdminGym (admin) |
 | `/admin/owners` | `src/pages/admin/AdminOwnersPage.tsx` | platform admin | emailTaken (admin), inviteOwner (admin), resendInvite (admin), useAdminGyms (admin), useOwners (admin) |
 | `/admin/access` | `src/pages/admin/AdminAccessPage.tsx` | platform admin | approveAccess (admin), approveOwnerWithNewGym (admin), rejectAccess (admin), useAccessRequests (admin), useAdminGyms (admin) |
-| `/admin/scanners` | `src/pages/admin/AdminScannersPage.tsx` | platform admin | registerScanner (admin), revokeScanner (admin), rotateToken (admin), setGymDefaultScanner (admin), useAdminGyms (admin), useAdminScanners (admin) |
+| `/admin/scanners` | `src/pages/admin/AdminScannersPage.tsx` | platform admin | moveScanner (admin), registerScanner (admin), revokeScanner (admin), rotateToken (admin), setGymDefaultScanner (admin), useAdminGyms (admin), useAdminScanners (admin) |
 | `/admin/card-orders` | `src/pages/admin/AdminCardOrdersPage.tsx` | platform admin | useBatchCards, useBatchEvents, quoteCardOrder (admin), registerBatch (admin), setBatchStatus (admin), useAdminBatches (admin), useAdminGyms (admin), useUsedCards (admin) |
 | `/admin/audit` | `src/pages/admin/AdminAuditPage.tsx` | platform admin | useAdminGyms (admin), useAuditLog (admin) |
 | `/admin/support` | `src/pages/admin/AdminSupportPage.tsx` | platform admin | useSupportRefresh, useAdminGyms (admin), useConversations (admin) |
@@ -303,7 +303,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 - **Grants pattern.** At the end of a migration with a new table: `alter table ... enable row level security;` then `revoke all on public.<table> from anon, authenticated;` then `grant select on public.<table> to authenticated;` if the website reads it. `public.scanner` has column grants only, so `token_hash` stays hidden.
 - **Dates** are compared in Asia/Manila (`public.manila_today()`).
 - **Vault** holds the timer secret, the project address and the gym Wi-Fi passwords.
-- **The rules check** `supabase/tests/rules_check.sql` (232 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 232 failed`. Run it on a local copy and on live after every migration (section 13.6).
+- **The rules check** `supabase/tests/rules_check.sql` (256 checks; 232 on live until Move goes live) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 256 failed`. Run it on a local copy and on live after every migration (section 13.6).
 
 ### 6.0.1 How to add a column safely (step by step)
 
@@ -528,7 +528,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 
 ### 6.2 Database functions
 
-144 functions in `public` (125 are `security definer` with `search_path = ''`; 88 may be called by signed-in users, the others only by the server). "Who" comes from the role check inside the function (`require_admin()`, `require_gym_writer(...)`, `require_gym_reader(...)`) and from the EXECUTE grants. Owner/staff writes are refused while the gym is suspended unless it says "also when suspended". "What" is the comment above the function in its newest migration.
+145 functions in `public` (126 are `security definer` with `search_path = ''`; 89 may be called by signed-in users, the others only by the server). "Who" comes from the role check inside the function (`require_admin()`, `require_gym_writer(...)`, `require_gym_reader(...)`) and from the EXECUTE grants. Owner/staff writes are refused while the gym is suspended unless it says "also when suspended". "What" is the comment above the function in its newest migration.
 
 | Function (inputs) | Who may call it | What it does | Newest migration |
 |---|---|---|---|
@@ -544,12 +544,13 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 | `admin_mark_gym_lost(gym_id uuid, left_on date, reason text)` | admin | Marks a gym as lost (date + reason, admin-only table gym_loss). Audit log. | 20261223 040000 |
 | `admin_mark_spare_sent(ticket_id uuid, note text)` | admin | Records that a spare scanner was sent for a ticket. | 20261214 020000 |
 | `admin_mark_support_read(gym_id uuid)` | admin | Marks a gym's chat as read by the admin. | 20261214 040000 |
+| `admin_move_scanner(scanner_id uuid, gym_id uuid, hardware_status text)` | admin | Returns {"gym_id", "hardware_status", "is_default"} after the move. | 20261224 000000 |
 | `admin_note_invite_resent(user_id uuid)` | admin | Records that an invite was sent again (platform admin only). | 20261210 000000 |
 | `admin_quote_card_order(batch_id uuid, price_centavos integer, note text)` | admin | Sets the price quote of a card order. | 20261210 050000 |
 | `admin_reactivate_gym(gym_id uuid)` | admin | Lifts a suspension: the gym is active again. Audit log. | 20261126 000000 |
 | `admin_record_gym_payment(gym_id uuid, kind text, amount_centavos integer, method text, reference_no text)` | admin | A subscription payment moves the due date one billing cycle on; a trial gym's first one starts its subscription today. The setup fee changes neither. Paying never lifts a suspension. | 20261126 000000 |
 | `admin_register_batch(gym_id uuid, batch_id uuid, cards jsonb)` | admin | Saves cards as stock for a gym, into an existing order (p_batch_id) or a new one. p_cards: [{"uid": "04A1B2C3D4E5F6", "number": "IR-0101"}, ...]. All or nothing: one bad or duplicate card stops the whole batch. | 20261126 000000 |
-| `admin_register_scanner(gym_id uuid, name text)` | admin | Returns {"scanner_id", "token"}. The token is shown once and never stored. | 20261126 000000 |
+| `admin_register_scanner(gym_id uuid, name text)` | admin | Returns {"scanner_id", "token"}. The token is shown once and never stored. | 20261224 000000 |
 | `admin_reject_access(user_id uuid)` | admin | Declines a request. The person keeps seeing "not approved". | 20261210 010000 |
 | `admin_revoke_scanner(scanner_id uuid)` | admin | Disables a scanner and drops its token. If it was the default, another working scanner of the gym takes over. | 20261126 000000 |
 | `admin_rotate_token(scanner_id uuid)` | admin | The old token stops working at once. Returns the new token, shown once. | 20261126 000000 |
@@ -672,7 +673,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 | `skip_read_chat_digests()` | internal only (other functions, timers, Edge Functions) | Replaces the empty version of 20261214030000: a digest whose messages the admin already read on the website is not emailed. | 20261214 040000 |
 | `start_link_request(member_id uuid, scanner_id uuid)` | owner, staff | Starts link mode on a scanner for 60 seconds. Only one pending request per scanner: the same member's earlier one is replaced; someone else's means busy. | 20261126 000000 |
 | `support_retention()` | internal only (other functions, timers, Edge Functions) | Daily: retention (decided 2026-12-14). Photos 1 year after closing go on the #30 cleanup list; tickets 2 years after closing are deleted. | 20261214 040000 |
-| `support_ticket_jobs()` | internal only (other functions, timers, Edge Functions) | Every 10 minutes: automatic tickets for scanners offline > 30 minutes (6 AM to 10 PM Manila, one per outage), "back online" events, and closing tickets resolved 7 days ago. | 20261214 020000 |
+| `support_ticket_jobs()` | internal only (other functions, timers, Edge Functions) | Every 10 minutes: automatic tickets for scanners offline > 30 minutes (6 AM to 10 PM Manila, one per outage), "back online" events, and closing tickets resolved 7 days ago. | 20261224 000000 |
 | `ticket_severity_label(severity text)` | internal only (other functions, timers, Edge Functions) | Internal: the display word of a severity. | 20261214 020000 |
 | `unfreeze_membership(membership_id uuid)` | owner, staff | Unfreezing moves the end date forward by the days frozen, and moves any renewals queued after it by the same number of days. | 20261126 000000 |
 | `use_staff_invite(user_id uuid, email text)` | internal only (other functions, timers, Edge Functions) | Turns an open staff invite into an account. Used when the person signs in. | 20261210 020000 |
@@ -754,6 +755,7 @@ A migration name starts with a number in the form YYYYMMDDHHMMSS; the numbers on
 | 26 | `20261223080000_light_loading.sql` | Light loading (performance fix 1, docs/perf-report.md): the website no longer downloads every row of the gym at sign-in. It loads only what the screens need; older history comes from these functions when a screen asks for it. Dates are Manila days, compared as time ranges on the raw columns so the indexes are used. |
 | 27 | `20261223090000_checkin_realtime.sql` | Check-ins live (performance fix 2, docs/perf-report.md): new check-in rows are pushed to the website by Supabase Realtime instead of waiting for the 15-second refresh. (shortened; full text in the migration) |
 | 28 | `20261223100000_payment_index_time_ranges.sql` | Performance fix 3 (docs/perf-report.md): 1. An index on payment(membership_id): used by loaded_payments(), the member history and the cash report ("new" or "renewal"). 2. (shortened; full text in the migration) |
+| 29 | `20261224000000_move_scanner.sql` | FitTap: move a scanner between stock, a gym and repair (HANDOVER S4, FitTap-Complete.md 12.3 C8; built 2026-12-23). |
 
 ## 7. Edge Functions
 
@@ -983,7 +985,8 @@ Do steps 1 to 16 at the gym in that order. Steps 4 to 6 need the laptop at the g
 - **At home, before the visit:** step 2 (add the gym), step 4 (register the scanner for that gym), steps 5 and 6 (token and upload). Bench test on your own Wi-Fi: steps 7 to 11 with your home network, check "Ready" and Online on Admin > Scanners, tap a blank card (expected: red, "Denied / Unknown card"). The scanner keeps one network "set on the scanner"; at the gym your home network is not found, so after 2 minutes it opens setup mode by itself (step 7), and the owner's network replaces yours in step 10. **Unverified** on a real board.
 - **Visit 1 (owner says yes, no laptop):** step 1 (owner signs in), step 3 (approve), step 12 (first plan), and training on the website with Manual check-in.
 - **Visit 2 (with the scanner, no laptop):** steps 7 to 11 (Wi-Fi with the owner's phone), 13 to 16.
-- Today the scanner must be registered **for that gym** before its token is loaded (step 4 asks for a gym). That is why the laptop work cannot start before the gym exists. S4 (move a scanner, 12.3 C8) would let you prepare scanners at home without a gym.
+- **With Move (C8, built 2026-12-23, not live yet):** at home, Admin > Scanners > Register scanner > Gym **"No gym yet (in stock)"**, then the token and the upload (steps 5 and 6). An in-stock scanner shows "Scanner revoked"; to bench test at home, **Move** it to TEST - FitTap. At the gym (no laptop): **Move** > At a gym > the gym, then the Wi-Fi steps the website shows (hold the button 5 s, join FitTap-Setup-XXXX with the 8-digit code, choose the gym's Wi-Fi, wait for "Ready"). The token stays the same.
+- Until Move has worked once on a real scanner, Version A (laptop at the gym) stays the main way. Without Move, the scanner must be registered **for that gym** before its token is loaded (step 4).
 
 ## 10. Honest status table
 
@@ -995,6 +998,7 @@ Do steps 1 to 16 at the gym in that order. Steps 4 to 6 need the laptop at the g
 | Edge Functions `checkin`, `invite-owner`, `send-email`, `storage-cleanup` | Yes | | `deno` checks never run |
 | `send-push` and phone notifications (#31) | | Written | Never deployed or tested |
 | Emails to the admin (tickets, chat) | Yes (arrived 2026-12-15) | | |
+| Move a scanner (C8): migration `20261224000000`, Admin > Scanners Move button, rules check 0 of 256 on a local copy | | Yes (`move-scanner`) | Phone test pending; never on a real scanner |
 | Emails to gym owners | | | Not built (needs a domain) |
 | Picture uploads on real iPhones and Android phones (S13) | Old version | New version | Never on a real phone |
 | Sentry error reports (S22) | | Yes | The alert email rule is not made |
@@ -1257,6 +1261,7 @@ One line per decision, grouped by part.
 - Release order for `redesign-and-notices`: the database goes live first (the 12 migrations `20261222000000` to `20261223100000`, backup and dry run first, plus a rehearsal on a local copy of that backup), then the rules check on live, then a check that the live website (`main`) still works, then the phone test on the Vercel preview against the live database, and only then the merge. Reason: the branch website calls `loaded_memberships()` and `loaded_payments()` with no fallback, so an owner login on the preview fails until the migrations are live. Accepted until the merge: "Send reminder" on the old website shows an error, because the new database requires the member's text consent (#14) and only the new website can record it; the SMS app still opens (2026-12-22).
 - Test gyms on live (2026-12-22): the owner's empty "Gym" became "TEST - FitTap" (same owner account) and "TEST - FitTap 2" was added with no owner; both are marked as test gyms, so they count nowhere. All test names start with TEST, phone numbers are 0900 000 00NN, emails end in @example.com, and the photos are drawn (initials), never real people. The test scanner record has a random token that was never stored or shown, so no device can use it, and no firmware version, so it raises no offline alerts or tickets. The data was added as one database block with checks that undo everything if Iron Public Town changes. Reason: the phone test needs every member state on the live database without touching a real gym.
 - Move a scanner (S4) moved from "after one gym" to "before the first paying gym" (2026-12-22): without it, a scanner must be registered for a gym before its token is loaded, so every new gym needs the laptop at the gym. Plan: register without a gym, load the token at home, pick the gym later on the phone; watch the per-gym `wifi_version` and `forget_local` traps (FitTap-Complete.md 12.3 C8).
+- Move a scanner built (C8/S4, 2026-12-23, migration `20261224000000`): until Move has worked once on a real scanner, the laptop at the gym (9.7 Version A) stays the main way to install; after that, Move (Version B) is.
 
 ### 11.2 Roadmap items (docs/roadmap.md)
 
@@ -1366,18 +1371,15 @@ Codes: M = must before the first gym, S = should, # = roadmap item (details in `
 | C5 | Buy a domain and move to a host that allows business use (M9) | Login, an email link and a phone notification work on the new address |
 | C6 | Setup visit, 1-hour training (#2), support promise (#5) (M20) | Both are written down |
 | C7 | Owner guide with short videos in Filipino or Bisaya (#4, S1) | An owner can do the main tasks alone |
-| C8 | **Move a scanner (S4)**, moved here from Part D on 2026-12-22: without it, every new gym needs the laptop at the gym (9.7) | The admin registers a scanner **without a gym** (in stock), loads its token at home, and later picks the gym on the phone (Admin > Scanners); the scanner then gets the new gym's Wi-Fi list and keeps a network just set at the new gym; rules checks cover it |
+| C8 | **Move a scanner (S4)**, moved here from Part D on 2026-12-22. **Built 2026-12-23** (branch `move-scanner`, not live yet) | The admin registers a scanner **without a gym** (in stock), loads its token at home, and later picks the gym on the phone (Admin > Scanners); the scanner then gets the new gym's Wi-Fi list and keeps a network just set at the new gym; rules checks cover it |
 
-**Plan for C8 (not built; a new migration plus Admin > Scanners):**
-1. `admin_register_scanner` accepts no gym: the scanner is `in_stock` with `gym_id` null. Its token can be put into `secrets.h` at home.
-2. A new admin function moves a scanner: stock to gym, gym to gym, gym or stock to repair, and back. Audit log. It clears `is_default` at the old gym (another working scanner takes over) and sets it at the new gym if that gym has none.
-3. Admin > Scanners gets a **Move** button with a gym picker that works on a phone.
-4. A scanner without a gym gets a clear answer on a tap (for example "Not at a gym"), not "Unknown card". The firmware's reaction to that answer must be tested.
-5. Rules checks: only the admin may move; a moved scanner's taps count for the new gym only.
-
-**Two traps (write the code so they cannot happen):**
-- **`wifi_version` counts per gym.** The scanner fetches a new Wi-Fi list only when the reply's `wifi_version` differs from the one it has (firmware: `version != store.version`). If the old and the new gym have the same number (for example both 2), the scanner keeps the **old gym's Wi-Fi list**. Fix idea: the move raises the new gym's `wifi_version` (or the reply makes the version unique per gym), and clears `wifi_version_applied`.
-- **`forget_local` must not delete the Wi-Fi that was just set at the new gym.** If the move sets `forget_local` to remove the old gym's "set on the scanner" network, and the owner sets the new gym's Wi-Fi in setup mode before the next heartbeat, the scanner would forget the **new** network (1.5.0 forgets as soon as it is connected through another network). Fix idea: forget only when the scanner's reported `local_ssid` is still the old gym's network (store which one to forget), or let the move not touch the local network at all.
+**C8 as built (migration `20261224000000_move_scanner.sql`, Admin > Scanners):**
+- `admin_register_scanner` takes no gym: the scanner is `in_stock`, not a default. New `admin_move_scanner(scanner, gym, hardware status)`: admin only, working scanners only, one transaction, audit log for both gyms. In stock and in repair mean no gym. The token and the scanner ID never change; no firmware change.
+- Default: the old gym's next working scanner takes over; at the new gym it is the default only if the gym has none.
+- Wi-Fi traps solved: the new gym's `wifi_version` goes above its own number and the scanner's, so the scanner always fetches the new list; `wifi_ssid`, `wifi_rssi`, `local_ssid` are cleared and `forget_local` is set to false (an old "Forget" cannot delete the new Wi-Fi).
+- `last_seen_at` is cleared (no false "offline" notice or ticket for the new gym); a waiting card link on the scanner is cancelled; the back-online job only closes a ticket while the scanner is still at the ticket's gym. Old check-ins and tickets stay with the old gym.
+- A scanner without a gym answers "unauthorized" (screen: "Scanner revoked"); the website says so on in-stock and in-repair scanners.
+- Tested: rules check 0 of 256 on a local copy (24 Move checks, including no false offline notice or ticket after a move), sample data in the browser at 390 px. Not yet: the phone test, live, a real scanner.
 
 ### 12.4 Part D: after one gym uses it, and Part E: later
 

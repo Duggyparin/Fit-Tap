@@ -145,10 +145,10 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **Setup visit checklist and 1-hour training (#2)** (M20; draft in `docs/drafts/`).
 - [ ] **Support promise (#5)**: your reply time (M20).
 - [ ] **Owner guide (#4)**: short videos in Filipino or Bisaya (S1).
-- [ ] **Move scanners** between stock, gym and repair on the website (S4).
-      Moved here from Part D (2026-12-22): without it, every new gym needs the
-      laptop at the gym. Plan and two traps (`wifi_version` per gym,
-      `forget_local`): FitTap-Complete.md, 12.3 C8. Install steps: 9.7.
+- [x] **Move scanners** between stock, gym and repair on the website (S4).
+      Built 2026-12-23 on branch `move-scanner` (migration `20261224000000`,
+      rules check 0 of 256). Still to do: phone test, release, then one move on
+      a real scanner (FitTap-Complete.md 12.3 C8, install steps 9.7).
 
 ## Part D: after one gym is using it
 
