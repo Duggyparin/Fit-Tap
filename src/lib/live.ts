@@ -179,6 +179,11 @@ const signedCache = new Map<string, { url: string; until: number }>()
 // Storage paths, kept so old files can be removed when replaced.
 const photoPaths = new Map<string, string>() // member_id -> path
 const qrPaths = new Map<string, Record<QrMethod, string | null>>() // gym_id -> paths
+const platformQrPaths: Record<QrMethod, string | null> = { gcash: null, maya: null }
+
+export function platformQrPathOf(method: QrMethod): string | null {
+  return platformQrPaths[method]
+}
 
 async function signLinks(bucket: string, paths: (string | null)[]) {
   const wanted = [...new Set(paths.filter((p): p is string => !!p))].filter((path) => {
@@ -306,9 +311,19 @@ export async function loadAll(): Promise<void> {
     loadEmailLog(),
   ])
 
+  // FitTap's own QR paths (columns from 20261223020000; missing before it is live).
+  const platformRow = (platformSettings[0] ?? {}) as {
+    qr_gcash_path?: string | null
+    qr_maya_path?: string | null
+  }
+  platformQrPaths.gcash = platformRow.qr_gcash_path ?? null
+  platformQrPaths.maya = platformRow.qr_maya_path ?? null
+
   await Promise.all([
     signLinks(PHOTOS, memberRows.map((m) => m.photo_url)),
     signLinks(QR, gymRows.flatMap((g) => [g.qr_gcash_path, g.qr_maya_path])),
+    // FitTap's own codes: owners and the admin only (staff get no link).
+    signLinks(QR, [platformRow.qr_gcash_path ?? null, platformRow.qr_maya_path ?? null]),
     signLinks(DESIGNS, cardBatches.map((b) => b.logo_path)),
     signLinks(PROOFS, cardBatches.map((b) => b.payment_proof_path)),
   ])
@@ -345,7 +360,12 @@ export async function loadAll(): Promise<void> {
     })),
     cardBatchEvents,
     // Columns added by a later migration may be missing until it is pushed.
-    platformSettings: { ...NO_PLATFORM_SETTINGS, ...platformSettings[0] },
+    platformSettings: {
+      ...NO_PLATFORM_SETTINGS,
+      ...platformSettings[0],
+      qr_gcash_url: linkFor(QR, platformRow.qr_gcash_path ?? null),
+      qr_maya_url: linkFor(QR, platformRow.qr_maya_path ?? null),
+    },
     wifiNetworks,
     ...support,
     notifySetting: notifySettings[0] ?? { notify_email: '', notify_paused: false },

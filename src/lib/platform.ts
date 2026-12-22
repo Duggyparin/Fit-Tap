@@ -30,6 +30,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   billing_changed: 'Billing changed',
   access_approved: 'Access approved',
   access_rejected: 'Access declined',
+  platform_qr_changed: 'FitTap QR code changed',
   payment_details_changed: 'Payment details changed',
   contact_details_changed: 'Contact details changed',
   ticket_status_changed: 'Ticket status changed',

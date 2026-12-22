@@ -9,6 +9,7 @@ Build history. For the current status and what to do next, read
 - [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (**not pushed live**), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
 - [x] #14 Text member with consent (S16): migration `20261223010000_text_reminders.sql` (**not pushed live**), consent checkbox, owner template, privacy notice draft4.
 - [x] Backup `2026-12-22_1200`; restore test 67 of 67; rules check on the local copy 0 of 153 failed; browser 30 of 30 (sample data, 390 px).
+- [x] S17: scanner badge on Check-ins, Pay now + Contact support on the access banner, FitTap's own QR codes in Admin > Settings (migration `20261223020000_platform_qr.sql`, not pushed live). Rules check 0 of 162; browser 13 of 13.
 
 ## Photos, parts list, access notice (2026-12-22)
 

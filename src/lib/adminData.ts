@@ -50,12 +50,21 @@ import {
   subscriptionState,
   type SubscriptionState,
 } from './platform'
-import { call, callInviteFunction, loadAll, loadSupport, save, uploadPicture } from './live'
+import {
+  call,
+  callInviteFunction,
+  loadAll,
+  loadSupport,
+  platformQrPathOf,
+  removePicture,
+  save,
+  uploadPicture,
+} from './live'
 import { sampleTestEmail } from './sampleEmail'
 import { isOpenStatus, MAX_PHOTOS, MAX_TEXT, SEVERITY_ORDER, targetAt } from './support'
 import { dayOf } from './reports'
 import { isScannerOnline } from './scanners'
-import { currentUserId, db, newId, rememberUser, update, useAll, type Db } from './store'
+import { currentUserId, db, newId, rememberUser, update, useAll, type Db, type QrMethod } from './store'
 import { LIVE } from './supabase'
 import { useNow } from './useNow'
 
@@ -456,6 +465,39 @@ export async function setBilling(gymId: string, cycle: BillingCycle, discountPer
       'billing_changed',
       gymId,
       cycle === 'annual' ? `Annual prepay, ${discountPercent}% discount` : 'Monthly billing',
+    ),
+  )
+}
+
+// FitTap's own GCash/Maya QR code (Admin > Settings). Same flow as a gym's
+// code: a new file in payment-qr/platform/, then the database, then the old
+// file is removed. image null = remove.
+export async function setPlatformQr(method: QrMethod, image: string | null) {
+  if (LIVE) {
+    const oldPath = platformQrPathOf(method)
+    if (image) {
+      const path = await uploadPicture('payment-qr', 'platform', image)
+      try {
+        await save('admin_set_platform_qr', { p_method: method, p_path: path })
+      } catch (problem) {
+        await removePicture('payment-qr', path)
+        throw problem
+      }
+    } else {
+      await save('admin_set_platform_qr', { p_method: method, p_path: null })
+    }
+    await removePicture('payment-qr', oldPath)
+    return
+  }
+  const key = method === 'gcash' ? 'qr_gcash_url' : 'qr_maya_url'
+  const before = db.platformSettings[key] ?? null
+  if (before === image) return
+  commit(
+    { platformSettings: { ...db.platformSettings, [key]: image } },
+    entry(
+      'platform_qr_changed',
+      null,
+      `${METHOD_LABEL[method]} QR code ${!image ? 'removed' : before ? 'replaced' : 'added'}`,
     ),
   )
 }

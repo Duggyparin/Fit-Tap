@@ -504,6 +504,14 @@ Done when all three pass. They have **never been run**.
 - Tests 2026-12-23: backup `2026-12-22_1200`; restore test 67 of 67 tables; rules check on the local copy **0 of 153 failed** (35 new checks for S15 and S16); browser 30 of 30 with sample data at 390 px.
 - To put S14, S15 and S16 live, in this order: backup, `npx supabase db push --remote` (pushes the 3 new migrations), the rules check (expect `0 of 153 failed`), **then** merge the branch so the website updates. The website before the merge keeps working with the new database.
 
+**S17. Scanner badge, Pay now, FitTap QR: built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+- Check-ins shows "Scanner online", "Scanner offline" or "1 of 2 scanners online" next to the date (rechecked every 10 seconds).
+- The "access ending soon" banner (owners only) has **Pay now** (FitTap's GCash/Maya name, number and QR, the amount, and "send the reference number in Support > Chat") and **Contact support** (opens Support).
+- Admin > Settings: upload FitTap's own GCash and Maya QR codes, with the same uploader and confirm step as a gym's QR. Files go to `payment-qr/platform/`: only you upload or delete there; owners and you can open them, staff cannot. Each change is in the audit log. The daily cleanup keeps them.
+- Files: `supabase/migrations/20261223020000_platform_qr.sql`, `src/components/PayFitTapDialog.tsx`, `AccessBanner.tsx`, `QrSettings.tsx` (now reusable), `src/pages/admin/AdminSettingsPage.tsx`.
+- Tests: backup `2026-12-22_1229`; rules check on a local copy 0 of 162 failed (9 new, the first storage-rule checks); browser 13 of 13.
+- Phone test: Admin > Settings > upload your real GCash QR. Then as the owner of a test gym, after an access notice: Pay now shows it; "Send the reference number" opens Support > Chat.
+
 ### D3. LATER
 
 | Item | Notes |

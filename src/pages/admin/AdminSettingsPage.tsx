@@ -4,7 +4,8 @@ import ErrorNote from '../../components/ErrorNote'
 import Field from '../../components/Field'
 import PageHeader from '../../components/PageHeader'
 import EmailSettings from '../../components/admin/EmailSettings'
-import { setContactDetails, setPaymentDetails } from '../../lib/adminData'
+import QrSettings from '../../components/QrSettings'
+import { setContactDetails, setPaymentDetails, setPlatformQr } from '../../lib/adminData'
 import { emailError, linkError, SOCIALS, type SocialKey } from '../../lib/contact'
 import { usePlatformContact, usePlatformPayment } from '../../lib/data'
 import { formatPhoneInput, isValidPhone } from '../../lib/members'
@@ -116,6 +117,14 @@ export default function AdminSettingsPage() {
           {action.busy ? 'Saving…' : 'Save payment details'}
         </Button>
       </form>
+      {/* FitTap's own QR codes, shown to owners on "Pay now". Same uploader and checks as a gym's. */}
+      <QrSettings
+        disabled={!online}
+        codes={{ gcash: saved.qr_gcash_url ?? null, maya: saved.qr_maya_url ?? null }}
+        save={setPlatformQr}
+        intro="FitTap’s own codes. Gym owners see them on “Pay now” when their access is ending. Every change is recorded in the audit log."
+        payer="Gym owners"
+      />
       <ContactForm />
       <EmailSettings />
     </div>

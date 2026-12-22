@@ -11,9 +11,23 @@ import Panel from './Panel'
 import PictureNote from './PictureNote'
 
 // Upload, replace or remove the payment QR pictures. Each change is confirmed,
-// because a wrong QR code sends members' money to someone else.
-export default function QrSettings({ disabled }: { disabled: boolean }) {
-  const qrCodes = useSettings().data.qrCodes
+// because a wrong QR code sends money to someone else. The gym's codes by
+// default; the platform admin passes FitTap's own codes (Admin > Settings).
+export default function QrSettings({
+  disabled,
+  codes,
+  save = setQrCode,
+  intro = 'Shown to members who pay with GCash or Maya. Every change is recorded in the activity log.',
+  payer = 'Members',
+}: {
+  disabled: boolean
+  codes?: Record<QrMethod, string | null>
+  save?: (method: QrMethod, image: string | null) => Promise<void>
+  intro?: string
+  payer?: string // who pays to this code, for the confirm message
+}) {
+  const gymCodes = useSettings().data.qrCodes
+  const qrCodes = codes ?? gymCodes
   // A change waiting for confirmation; image null = remove.
   const [pending, setPending] = useState<{ method: QrMethod; image: string | null } | null>(null)
   const [error, setError] = useState<PictureProblemText | null>(null)
@@ -36,7 +50,7 @@ export default function QrSettings({ disabled }: { disabled: boolean }) {
     <Panel title="Payment QR codes">
       <div className="flex flex-col gap-4 p-4">
         <p className="text-sm text-ink-muted">
-          Shown to members who pay with GCash or Maya. Every change is recorded in the activity log.
+          {intro}
         </p>
         <PictureNote problem={error} />
         {note && <p className="text-xs text-ink-muted">{note}</p>}
@@ -100,14 +114,14 @@ export default function QrSettings({ disabled }: { disabled: boolean }) {
           title={pending.image ? 'Use this QR code?' : 'Remove QR code?'}
           message={
             pending.image
-              ? `Members paying with ${METHOD_LABEL[pending.method]} will send money to this code. Check that it is your own account.`
+              ? `${payer} paying with ${METHOD_LABEL[pending.method]} will send money to this code. Check that it is your own account.`
               : `The ${METHOD_LABEL[pending.method]} QR code will no longer be shown at payment.`
           }
           preview={pending.image}
           confirmText={pending.image ? 'Yes, use this code' : 'Remove code'}
           onClose={() => setPending(null)}
           onConfirm={async () => {
-            await setQrCode(pending.method, pending.image)
+            await save(pending.method, pending.image)
             setPending(null)
           }}
         />

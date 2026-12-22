@@ -74,6 +74,7 @@ export type AuditAction =
   | 'access_approved'
   | 'access_rejected'
   | 'payment_details_changed'
+  | 'platform_qr_changed'
   | 'contact_details_changed'
   | 'ticket_status_changed'
   | 'spare_scanner_sent'
@@ -456,7 +457,14 @@ export interface PlatformContact {
   tiktok_url: string
 }
 
-export type PlatformSettings = PlatformPaymentDetails & PlatformContact
+// FitTap's own GCash/Maya QR pictures (signed links; null = not added).
+// Only owners and the admin can open them.
+export interface PlatformQrCodes {
+  qr_gcash_url?: string | null
+  qr_maya_url?: string | null
+}
+
+export type PlatformSettings = PlatformPaymentDetails & PlatformContact & PlatformQrCodes
 
 // One step in a card order's timeline.
 export interface CardBatchEvent {

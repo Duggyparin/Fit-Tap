@@ -31,11 +31,12 @@ Part C must be done before a real gym pays you.
 
 - [ ] **Test photo uploads on your phones** (S13): iPhone Safari, iPhone
       Chrome and Android Chrome. The checklist is in HANDOVER.md, S13.
-- [ ] **Push the 3 new migrations** when you are ready (S14 access notice,
-      S15 card sharing, S16 text consent): backup first, then
-      `npx supabase db push --remote`, then the rules check (expect
-      `0 of 153 failed`), then merge branch `redesign-and-notices`. Not live
-      yet. On a local copy it passed.
+- [ ] **Push the new migrations** when you are ready (all files after
+      `20261214050000`; the list and the expected rules-check result are in
+      HANDOVER.md, newest S item): backup first, then
+      `npx supabase db push --remote`, then the rules check, then merge branch
+      `redesign-and-notices`. Not live yet. On a local copy they passed.
+- [ ] **Upload FitTap's GCash/Maya QR** in Admin > Settings after the push (S17).
 - [ ] **Test card sharing protection and the Text button on your phones**
       (S15, S16): the checklists are in HANDOVER.md.
 - [ ] **Ask the privacy reviewer about text reminders** too (M16).

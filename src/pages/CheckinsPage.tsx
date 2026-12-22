@@ -15,8 +15,11 @@ import {
   simulateRepeatTap,
   simulateTap,
   useCheckinSummary,
+  useScanners,
   useTodayCheckins,
 } from '../lib/data'
+import { scannerLook } from '../lib/status'
+import StatusBadge from '../components/StatusBadge'
 import { LIVE } from '../lib/supabase'
 import { formatDate, todayInManila } from '../lib/format'
 
@@ -26,6 +29,20 @@ const FILTERS: { value: CheckinFilter; label: string; empty: string }[] = [
   { value: 'denied', label: 'Denied', empty: 'No denied check-ins today' },
   { value: 'unknown', label: 'Unknown', empty: 'No unknown cards today' },
 ]
+
+// "Scanner online" / "Scanner offline" next to the date (rechecks every 10 s).
+// With several scanners: "2 of 3 scanners online". Nothing without a scanner.
+function ScannerBadge() {
+  const scanners = useScanners().data
+  if (scanners.length === 0) return null
+  const online = scanners.filter((s) => s.online).length
+  const look = scannerLook(online > 0)
+  const label =
+    scanners.length === 1
+      ? `Scanner ${online ? 'online' : 'offline'}`
+      : `${online} of ${scanners.length} scanners online`
+  return <StatusBadge {...look} tone={online === scanners.length ? 'success' : online ? 'warning' : 'danger'} label={label} />
+}
 
 export default function CheckinsPage() {
   const [filter, setFilter] = useState<CheckinFilter>('all')
@@ -42,7 +59,10 @@ export default function CheckinsPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-navy">Check-ins</h1>
-          <p className="text-sm text-ink-muted">{formatDate(todayInManila())}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-ink-muted">{formatDate(todayInManila())}</p>
+            <ScannerBadge />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {/* Test buttons: sample data only, never in the production build. */}

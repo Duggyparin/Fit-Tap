@@ -1361,6 +1361,66 @@ insert into fittap_test.results (name, passed, detail)
 select 'Texts: anonymizing a member removes the consent', text_consent_at is null, coalesce(text_consent_at::text, 'removed')
 from public.member where member_id = (select v from fittap_test.vars where k = 'texty_yes')::uuid;
 
+-- ---------- FitTap's own QR codes (migration 20261223020000) ----------
+reset role;
+insert into storage.objects (bucket_id, name) values
+  ('payment-qr', 'platform/fittap-test-gcash.png'),
+  ('payment-qr', 'a0000000-0000-4000-8000-000000000002/fittap-test-gym-b.png');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: an owner can open FitTap''s QR codes (for Pay now)', count(*) = 1, count(*) || ' visible'
+from storage.objects where bucket_id = 'payment-qr' and name = 'platform/fittap-test-gcash.png';
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: an owner still cannot open another gym''s QR', count(*) = 0, count(*) || ' visible'
+from storage.objects where bucket_id = 'payment-qr' and name like 'a0000000-0000-4000-8000-000000000002/%';
+do $$
+begin
+  insert into storage.objects (bucket_id, name) values ('payment-qr', 'platform/fake.png');
+  insert into fittap_test.results values ('FitTap QR: an owner cannot upload into FitTap''s folder', false, 'the upload was accepted');
+exception when others then
+  insert into fittap_test.results values ('FitTap QR: an owner cannot upload into FitTap''s folder', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_set_platform_qr('gcash', 'platform/fittap-test-gcash.png');
+  insert into fittap_test.results values ('FitTap QR: an owner cannot set FitTap''s QR', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('FitTap QR: an owner cannot set FitTap''s QR', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: staff cannot open FitTap''s QR codes (paying is the owner''s job)', count(*) = 0, count(*) || ' visible'
+from storage.objects where bucket_id = 'payment-qr' and name like 'platform/%';
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_set_platform_qr('gcash', 'a0000000-0000-4000-8000-000000000001/x.png');
+  insert into fittap_test.results values ('FitTap QR: a path outside platform/ is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('FitTap QR: a path outside platform/ is refused', sqlerrm = 'bad_path', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_set_platform_qr('gcash', 'platform/fittap-test-gcash.png');
+  insert into fittap_test.results values ('FitTap QR: the admin sets the GCash QR',
+    (select qr_gcash_path = 'platform/fittap-test-gcash.png' from public.platform_setting), null);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: the change is in the audit log', count(*) = 1, string_agg(detail, ' | ')
+from public.audit_log where action = 'platform_qr_changed';
+update storage.objects set created_at = now() - interval '2 days' where name like 'platform/fittap-test-%';
+do $$
+begin
+  perform public.queue_orphan_files();
+  insert into fittap_test.results values ('FitTap QR: the cleanup sweep keeps FitTap''s QR in use',
+    not exists (select 1 from public.storage_cleanup where path = 'platform/fittap-test-gcash.png'), null);
+end $$;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

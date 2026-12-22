@@ -24,6 +24,7 @@ import type {
   GymWifiNetwork,
   PlatformContact,
   PlatformPaymentDetails,
+  PlatformQrCodes,
   AppNotification,
   CardBatch,
   CardBatchEvent,
@@ -2141,7 +2142,7 @@ export async function cancelCardOrder(batchId: string) {
 }
 
 // Where gyms pay FitTap, set by the platform admin.
-export function usePlatformPayment(): PlatformPaymentDetails {
+export function usePlatformPayment(): PlatformPaymentDetails & PlatformQrCodes {
   return useAll().platformSettings
 }
 
