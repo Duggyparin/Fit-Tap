@@ -8,12 +8,21 @@ import { RequireAdmin, RequireGym } from './components/RequireRole'
 import LoginPage from './pages/LoginPage'
 import LogoutPage from './pages/LogoutPage'
 import NotFoundPage from './pages/NotFoundPage'
+import { hasSavedLogin, LIVE } from './lib/supabase'
 
 // Each screen's code downloads the first time it is opened, so phones only
 // load what they use. Only the login stays in the first download (perf fix
 // 5); the gym frame, the home screen and the whole admin area are separate.
-const AppShell = lazy(() => import('./layouts/AppShell'))
-const HomePage = lazy(() => import('./pages/HomePage'))
+const loadAppShell = () => import('./layouts/AppShell')
+const loadHomePage = () => import('./pages/HomePage')
+const AppShell = lazy(loadAppShell)
+const HomePage = lazy(loadHomePage)
+// Signed in (or sample data): start the gym frame and the home screen now,
+// side by side with the start-up, not one after the other.
+if (!LIVE || hasSavedLogin()) {
+  void loadAppShell()
+  if (window.location.pathname === '/') void loadHomePage()
+}
 const AdminShell = lazy(() => import('./layouts/AdminShell'))
 const AdminAccessPage = lazy(() => import('./pages/admin/AdminAccessPage'))
 const AdminAuditPage = lazy(() => import('./pages/admin/AdminAuditPage'))
