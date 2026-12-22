@@ -29,31 +29,52 @@ Part C must be done before a real gym pays you.
 
 ## Part A: this week, no hardware
 
-- [ ] **Test photo uploads on your phones** (S13): iPhone Safari, iPhone
-      Chrome and Android Chrome. The checklist is in HANDOVER.md, S13.
-- [ ] **Push the new migrations** when you are ready (all files after
-      `20261214050000`; the list and the expected rules-check result are in
-      HANDOVER.md, newest S item): backup first, then
-      `npx supabase db push --remote`, then the rules check, then merge branch
-      `redesign-and-notices`. Not live yet. On a local copy they passed.
-- [ ] **Upload FitTap's GCash/Maya QR** in Admin > Settings after the push (S17).
-- [ ] **Test card sharing protection and the Text button on your phones**
-      (S15, S16): the checklists are in HANDOVER.md.
-- [ ] **Test cash closing, the admin Income page, CSV export and peak hours
-      on your phones** (S18-S21): the steps are in HANDOVER.md.
+### Release of branch `redesign-and-notices`, in this order
+
+Database first, website last. Reason: the branch website calls
+`loaded_memberships()` and `loaded_payments()` with no fallback, so an owner
+login on the preview fails until the migrations are live. The live website
+(`main`) keeps working with the new database (step 3 checks it).
+
+- [x] **1. Push the 12 database migrations**
+      (`20261222000000_access_notice` to
+      `20261223100000_payment_index_time_ranges`); the website stays as it
+      is. Backup 2026-12-22 18:05 (1,561 KB). Dry run: exactly these 12.
+      Rehearsal on a local copy of that backup: all 12 applied, rules check
+      `0 of 232 failed`. **Pushed 2026-12-22 18:18**, all 12 applied without
+      errors; live is up to date (28 migrations).
+- [ ] **2. Rules check on live**: `supabase/tests/rules_check.sql` in the
+      Supabase SQL Editor, expect `0 of 232 failed`.
+- [ ] **3. The old website still works**: sign in on fit-tap.vercel.app.
+      Known until the merge: "Send reminder" on the old website shows
+      "Something went wrong" (the new database needs the member's text
+      consent, which only the new website can set); the SMS app still opens.
+- [ ] **4. Two test gyms on live**, both marked as test: "TEST - FitTap"
+      (about 10 fake members) and "TEST - FitTap 2" (2 members).
+- [ ] **5. Phone test on the Vercel preview** of `redesign-and-notices`
+      (live database), with `docs/FitTap-Phone-Test.pdf`: photo uploads
+      (S13), card sharing protection and the Text button (S15, S16),
+      FitTap's GCash/Maya QR (S17), cash closing, admin Income, CSV export
+      and peak hours (S18-S21), Sentry alerts (S22) and the performance
+      fixes. No scanner yet: Manual check-in on the PC instead of a tap.
+- [ ] **6. Merge** `redesign-and-notices` into `main` (you push).
+- [ ] **7. After the merge: live perf tests 1-3** with the test gym and a
+      test scanner (the token goes straight into an environment variable,
+      never printed).
+
+### Other Part A items
+
 - [x] **Performance fixes 0-5** (docs/perf-report.md "After the fixes"),
       on branch `redesign-and-notices`, not live yet.
 - [ ] **Decide the heartbeat interval before 10 gyms** (decisions.md; over
       the free quota at 17 scanners).
 - [ ] **Maybe later: Renew at phone speed** (1.26 s, target 1 s): draw only
       the first 50 members in its picker, like Members.
-- [ ] **Phone test, perf fixes 1-5**: sign out and open the site (the sign-in page shows quickly), sign in, then: Check-ins, Members (all filters, search), a member page (history, payments), Renew an expired member, Text button on an expired member ("ended on"), Walk-in, Cash closing, Reports (numbers, Repeat taps, Peak hours), Settings > Activity log (Show more), Dashboard; admin: Overview numbers, Gyms list, View as gym then another gym, Audit log (Show more).
-- [ ] **After the merge: test gym + live perf tests 1-3**: push the migrations, then Claude creates "TEST - FitTap" (fake members, a test scanner; the token goes straight into an environment variable, never printed) and runs tests 1-3.
 - [ ] **Later, after the merge**: build multiple branches (#25) on a new
       branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`
       (it ends with 3 questions for you).
 - [ ] **Ask the privacy reviewer about text reminders** too (M16).
-- [ ] **Sentry error alerts (S22)**: make the email alert rule in Sentry (steps in HANDOVER.md S22), then press Admin > Settings > For testing > Send test error on the Vercel preview and check the email. Ask the privacy reviewer about Sentry (USA) too (M16).
+- [ ] **Sentry error alerts (S22)**: make the email alert rule in Sentry (steps in HANDOVER.md S22); the test itself is in the phone test (step 5). Ask the privacy reviewer about Sentry (USA) too (M16).
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).
