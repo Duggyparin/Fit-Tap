@@ -13,6 +13,17 @@
   --color-line: #E5E7EB;
   --color-ink: #111827;
   --color-ink-muted: #6B7280;
+  /* Redesign 2026-12-22 (docs/design-spec.md): soft tints and their text. */
+  --color-navy-text: #CBD5E1;
+  --color-primary-soft: #DBEAFE;
+  --color-success-soft: #DCFCE7;
+  --color-success-text: #166534;
+  --color-danger-soft: #FEE2E2;
+  --color-danger-text: #991B1B;
+  --color-warning-soft: #FEF3C7;
+  --color-warning-text: #92400E;
+  --color-neutral-soft: #F1F5F9;
+  --color-neutral-text: #334155;
 }
 
 @layer base {

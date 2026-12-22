@@ -91,8 +91,12 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] Scanner offline alerts (written, not applied): every 10 minutes, scanners on firmware 1.4.0+ silent for 30 minutes notify the owner and admins, once per outage.
 - [x] Phone push notifications (written, not applied): service worker `public/sw.js`, app manifest and icons, the switch in the bell panel, `push_subscription` table, `send-push` Edge Function called by a database webhook. Setup: go-live.md step 8. Not yet tested on a phone.
 - [ ] Optional emails for the same events: only if an email service is set up (go-live.md step 6).
+- [x] "Access ending soon" notice (2026-12-22, migration `20261222000000_access_notice.sql`, **not pushed live**): table `gym_access_notice` (RLS: admin all, owners their own gym; no direct writes), `admin_send_access_notice()` (admin only, one per gym per Manila day, refuses trial gyms, writes `audit_log`), bell for owners only, home-screen banner. Email to owners waits for a domain (M9).
+- [ ] Suggested, not decided: automatic access reminders 7, 3 and 1 days before the end date, by extending `daily_notifications()`.
 
 ## Open: website
+
+- [x] Picture uploads (2026-12-22): one reader for all 5 places (standard method, then a fallback), HEIC accepted where the phone can open it, "Choose from photos" for the member photo, plain error + "Reason:" line. Not tested on a real phone yet (HANDOVER S13).
 
 - [ ] **Test everything on the real project** (go-live.md step 7).
 - [x] Staff screens: Reports, Settings and Staff are owner only (hidden from the menus; opening them shows "owner only"). On a member profile, staff see only the latest payment (`member_latest_payment`). The dashboard's monthly income was already owner only; the Walk-in page keeps today's total for the cash drawer.

@@ -8,6 +8,7 @@
 import { useSyncExternalStore } from 'react'
 import * as mock from '../mock'
 import type {
+  GymAccessNotice,
   AccessRequest,
   AppNotification,
   CardBatchEvent,
@@ -122,6 +123,8 @@ const sampleDb = {
   // The signed-in person's own notifications, newest first.
   notifications: sampleNotifications(),
   renewalReminders: [] as RenewalReminder[],
+  // "Access ending soon" notices from the platform admin.
+  accessNotices: [] as GymAccessNotice[],
   cardBatchEvents: [] as CardBatchEvent[],
   // Scanner Wi-Fi networks of the gym(s) the user may see (#35).
   wifiNetworks: mock.wifiNetworks as GymWifiNetwork[],
@@ -189,6 +192,7 @@ export const EMPTY_DB: Db = {
   staffInvites: [],
   notifications: [],
   renewalReminders: [],
+  accessNotices: [],
   cardBatchEvents: [],
   wifiNetworks: [],
   tickets: [],

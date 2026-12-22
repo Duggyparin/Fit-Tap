@@ -74,6 +74,7 @@ export type AuditAction =
   | 'ticket_status_changed'
   | 'spare_scanner_sent'
   | 'notify_email_changed'
+  | 'access_notice_sent'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
@@ -185,6 +186,20 @@ export interface RenewalReminder {
   gym_id: Uuid
   member_id: Uuid
   membership_end: DateString | null
+  sent_by: Uuid | null
+  sent_at: Timestamp
+}
+
+// "Access ending soon": sent by the platform admin to a gym's owners, at most
+// once per gym per Manila day. The owner's dashboard banner reads it.
+export interface GymAccessNotice {
+  notice_id: Uuid
+  gym_id: Uuid
+  end_date: DateString // the gym's next_due_date when it was sent
+  days_left: number // on the day it was sent (negative: already ended)
+  title: string
+  body: string
+  sent_day: DateString
   sent_by: Uuid | null
   sent_at: Timestamp
 }

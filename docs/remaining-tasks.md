@@ -29,6 +29,12 @@ Part C must be done before a real gym pays you.
 
 ## Part A: this week, no hardware
 
+- [ ] **Test photo uploads on your phones** (S13): iPhone Safari, iPhone
+      Chrome and Android Chrome. The checklist is in HANDOVER.md, S13.
+- [ ] **Push the access-notice migration** when you are ready (S14):
+      backup first, then `npx supabase db push --remote`, then the rules check
+      (expect `0 of 118 failed`). It is not live yet. On a local copy it passed.
+
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).
 - [x] **Check that a ticket email arrives** in your inbox (M7). Done 2026-12-15.
@@ -48,7 +54,9 @@ Learn first with [iot-learning-guide.md](iot-learning-guide.md). The shopping
 list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 [hardware-test-guide.md](hardware-test-guide.md).
 
-- [ ] **Order the parts** for one scanner and one spare (M15).
+- [ ] **Order the parts** for one scanner and one spare (M15). Use
+      [FitTap-Parts-Where-To-Buy.pdf](FitTap-Parts-Where-To-Buy.pdf): what to
+      order on Shopee, what to try locally, and the exact names to search.
 - [ ] **Learn the basics**: Stages 0 to 3 of the learning guide.
 - [ ] **Install Arduino IDE** and press Verify on 1.4.0 and 1.5.0. Both already
       compile with arduino-cli (M11).
@@ -104,7 +112,10 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **#33** Gyms pay their subscription in the website.
 - [ ] **#14 phase 2**: automatic renewal SMS.
 - [ ] **#20 Online payments** (blocked: needs business registration).
-- [ ] **Emails to gym owners**, once there is a domain.
+- [ ] **Emails to gym owners**, once there is a domain. First one: the
+      "access ending soon" notice (S14).
+- [ ] **Automatic access reminders** 7, 3 and 1 days before the end date (S14,
+      suggested, not decided).
 
 ## Ideas, not decided
 

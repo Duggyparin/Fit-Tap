@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import * as mock from '../mock'
 import { randomCheckin } from '../mock/simulate'
 import type {
+  GymAccessNotice,
   AppUser,
   Checkin,
   Gym,
@@ -73,6 +74,7 @@ import {
   MAX_TICKETS_PER_HOUR,
   MAX_TITLE,
 } from './support'
+import { showAccessBanner } from './accessBanner'
 import { LIVE } from './supabase'
 import {
   activeGymId,
@@ -130,6 +132,7 @@ function scoped(all: Db) {
     gymAuditLog: mine(all.gymAuditLog),
     staffInvites: mine(all.staffInvites),
     renewalReminders: mine(all.renewalReminders),
+    accessNotices: mine(all.accessNotices),
     wifiNetworks: mine(all.wifiNetworks),
     tickets: mine(all.tickets),
     ticketEvents: mine(all.ticketEvents),
@@ -307,6 +310,45 @@ export async function recordReminder(memberId: string) {
       },
     ],
   })
+}
+
+// ---------- "Access ending soon" banner (owners) ----------
+
+// The newest notice from FitTap for this gym's current end date. It hides
+// once the gym has paid (the end date moves on). When the owner closes it,
+// it stays closed that day; while 7 or fewer days are left
+// it comes back the next day (src/lib/accessBanner.ts). Closing is remembered on this phone only.
+export function useAccessBanner(): { notice: GymAccessNotice; daysLeft: number } | null {
+  const data = useDb()
+  const owner = useIsOwner()
+  if (!owner || !data.gym?.next_due_date) return null
+  const notice = data.accessNotices
+    .filter((n) => n.gym_id === data.gym.gym_id && n.end_date === data.gym.next_due_date)
+    .sort((a, b) => b.sent_at.localeCompare(a.sent_at))[0]
+  if (!notice) return null
+  const today = todayInManila()
+  const left = daysLeft(notice.end_date, today)
+  if (!showAccessBanner(left, readClosed(notice.notice_id), today)) return null
+  return { notice, daysLeft: left }
+}
+
+const BANNER_KEY = 'fittap-access-banner-closed-'
+
+function readClosed(noticeId: string): string | null {
+  try {
+    return localStorage.getItem(BANNER_KEY + noticeId)
+  } catch {
+    return null
+  }
+}
+
+export function closeAccessBanner(noticeId: string) {
+  try {
+    localStorage.setItem(BANNER_KEY + noticeId, todayInManila())
+  } catch {
+    // Private browsing without storage: it simply shows again next time.
+  }
+  update({}) // redraw
 }
 
 // ---------- Notifications (the bell) ----------

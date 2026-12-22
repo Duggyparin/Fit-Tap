@@ -1,6 +1,7 @@
 import { ArrowLeft, Ban, Circle, CircleCheck, CreditCard, Eye, RotateCcw, Store } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import AccessNoticeButton from '../../components/admin/AccessNoticeButton'
 import BillingDialog from '../../components/admin/BillingDialog'
 import GymPaymentDialog from '../../components/admin/GymPaymentDialog'
 import Button from '../../components/Button'
@@ -162,6 +163,10 @@ export default function AdminGymPage() {
                 )}
               </>
             )}
+          </div>
+          <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Access notice to the owner</h3>
+          <div className="px-4 pt-2 pb-4">
+            <AccessNoticeButton summary={detail} />
           </div>
           <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Payment history</h3>
           {payments.length === 0 ? (

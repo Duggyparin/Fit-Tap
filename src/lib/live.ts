@@ -15,6 +15,7 @@
 
 import type { AuthChangeEvent } from '@supabase/supabase-js'
 import type {
+  GymAccessNotice,
   AccessRequest,
   AccessStatus,
   AppNotification,
@@ -45,7 +46,7 @@ import type {
   TicketEvent,
   WalkIn,
 } from '../types'
-import { friendly } from './errors'
+import { friendly, uploadProblem } from './errors'
 import {
   DEFAULT_SETTINGS,
   EMPTY_DB,
@@ -79,6 +80,7 @@ const OPTIONAL_TABLES = new Set([
   'support_message',
   'notify_setting',
   'email_outbox',
+  'gym_access_notice',
 ])
 
 // Missing (migration not pushed yet) or not readable (42501: a grant is
@@ -221,10 +223,16 @@ export async function uploadPicture(
   const blob = await (await fetch(dataUrl)).blob()
   const ext = blob.type === 'image/png' ? 'png' : 'jpg'
   const path = `${gymId}/${crypto.randomUUID()}.${ext}`
-  const { error } = await client()
-    .storage.from(bucket)
-    .upload(path, blob, { contentType: blob.type, upsert: false })
-  if (error) throw error
+  let error: { message: string } | null
+  try {
+    ;({ error } = await client()
+      .storage.from(bucket)
+      .upload(path, blob, { contentType: blob.type, upsert: false }))
+  } catch (problem) {
+    error = { message: String((problem as Error)?.message ?? problem) }
+  }
+  // Plain words plus the reason, so a failed upload can be understood on a phone.
+  if (error) throw uploadProblem(error.message, `${bucket}, ${blob.type}, ${Math.round(blob.size / 1024)} KB`)
   return path
 }
 
@@ -262,6 +270,7 @@ export async function loadAll(): Promise<void> {
     staffInvites,
     notifications,
     renewalReminders,
+    accessNotices,
     cardBatchEvents,
     platformSettings,
     wifiNetworks,
@@ -288,6 +297,7 @@ export async function loadAll(): Promise<void> {
     fetchAll<StaffInvite>('staff_invite', 'created_at'),
     loadNotifications(),
     fetchAll<RenewalReminder>('renewal_reminder', 'sent_at'),
+    fetchAll<GymAccessNotice>('gym_access_notice', 'sent_at'),
     fetchAll<CardBatchEvent>('card_batch_event', 'created_at'),
     fetchAll<PlatformSettings>('platform_setting', 'updated_at'),
     fetchAll<GymWifiNetwork>('gym_wifi_network', 'position'),
@@ -353,6 +363,7 @@ export async function loadAll(): Promise<void> {
     staffInvites,
     notifications,
     renewalReminders,
+    accessNotices,
   })
 }
 

@@ -3,6 +3,13 @@
 Build history. For the current status and what to do next, read
 [HANDOVER.md](HANDOVER.md) first.
 
+## Photos, parts list, access notice (2026-12-22)
+
+- [x] S13: picture uploads fixed for iPhone in all 5 places (one reader with a fallback, HEIC where the phone can open it, "Choose from photos", plain error + "Reason:"). Sample data: 18 of 18 browser checks. Not tested on a real phone yet.
+- [x] `docs/FitTap-Parts-Where-To-Buy.md` + PDF, and the phone-size `docs/FitTap-Hardware-Phone.md` + PDF (`d46605c`).
+- [x] S14: "Access ending soon" notice: migration `20261222000000_access_notice.sql` (**not pushed live**), admin button on the gym list and gym page, bell + home-screen banner for owners. Backup `2026-12-22_1124`; restore test 67 of 67; rules check on the local copy 0 of 118 failed; banner rule 8 of 8; browser 15 of 15. Owner email waits for a domain (M9).
+- [x] `docs/design-spec.md` for the redesign.
+
 ## Handover (2026-12-15)
 
 - [x] `docs/HANDOVER.md` (+ PDF) and `.github/copilot-instructions.md`, so the project can continue with GitHub Copilot. No app code, migration or firmware changed.

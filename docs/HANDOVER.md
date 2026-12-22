@@ -316,6 +316,7 @@ Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 | Vercel Pro | US$20 for one developer | Nothing to move. Includes US$20 of usage |
 
 - **Buy a custom domain before the first gym, so moving hosts later doesn't change the address owners use.** It costs money every year: compare prices first. It also lets FitTap email owners (Resend needs a domain).
+- After the domain is verified in Resend: add email to the "access ending soon" notice (S14). The queue must then also send to owners, not only to you.
 - Moving needs: the two public keys, the rule that sends every address to `index.html`, the new address in Supabase and Google sign-in, and `SITE_URL` for emails. Without your own domain, your website address also changes.
 
 **What to change when you move to your own domain**
@@ -443,6 +444,31 @@ Done when all three pass. They have **never been run**.
 
 **S12. Warn about a repeated GCash/Maya reference number.** An idea, **not decided**. Decide first.
 
+**S13. Photo uploads on iPhone: fixed 2026-12-22, test on your phones.**
+- All 5 upload places (member photo, GCash/Maya QR, ticket photos, card logo, payment receipt) now use one reader in `src/lib/photo.ts`. It tries the standard method first, then a fallback that also works on older iPhones. Every picture becomes a small JPEG (a PNG stays PNG where that matters) before upload. The storage limits did not change.
+- HEIC: iPhones open it themselves. Android Chrome cannot: it shows a clear message instead (no extra library, decided 2026-12-22).
+- Member photo: "Choose from photos" was added next to the camera.
+- Every problem shows a plain sentence plus a small **"Reason:"** line, also when the fallback method was used, so you can test without a computer.
+- Tested with sample data in desktop Chrome at phone width. **Not tested on a real iPhone or Android yet.**
+- Phone checklist, in each of iPhone Safari, iPhone Chrome and Android Chrome:
+  1. Register member: Open camera > Take photo. Then "Choose from photos" with a normal photo.
+  2. Settings > Payment QR codes > Upload: a screenshot of a QR code.
+  3. Support > New ticket > Photo: pick 2 photos at once.
+  4. Card orders > Order cards > Your logo: a big photo (over 2 MB), then a PNG.
+  5. Card orders > Pay > Picture of the receipt: a screenshot.
+  6. On the iPhone, also try a photo taken in HEIC (Settings > Camera > Formats > High Efficiency).
+  7. Save each one. If something fails, write down the whole message and the "Reason:" line.
+
+**S14. "Access ending soon" notice: built 2026-12-22, migration not pushed live.**
+- Admin > Gyms, and a gym's page: the end date (the next due date), days left, **Send access notice**, and when the last one was sent. You confirm first. One per gym per day. Trial gyms have no end date, so the button is off.
+- The owner (not staff) gets it in the bell, and as a banner on the home screen. Closing the banner hides it for that day. With 7 days or fewer left, it comes back the next day. Closing is remembered on that phone only. The banner goes away when the gym pays, because the end date moves on.
+- Phone notification: automatic once M6 is set up.
+- **Email: not built.** Resend's test sender only delivers to your own address, and the email queue only sends to you. Add owner emails after the domain is verified in Resend (M9).
+- Files: `supabase/migrations/20261222000000_access_notice.sql`, `src/components/admin/AccessNoticeButton.tsx`, `src/components/AccessBanner.tsx`, `src/lib/accessBanner.ts`.
+- Tested 2026-12-22 on a local copy (fresh backup `2026-12-22_1124`, restore test 67 of 67 tables): rules check **0 of 118 failed** (14 new checks). With sample data in the browser: 15 of 15.
+- To put it live: backup, `npx supabase db push --remote`, then the rules check (M3). It should then say `0 of 118 failed`. The website already works without it: the new table is optional while loading.
+- Suggested, **not built or decided**: automatic reminders 7, 3 and 1 days before the end date. The 8 AM job `daily_notifications()` already sends owners "payment due soon" 3 days before. Extending it to 7, 3 and 1 days is one small change to that function, with no new timer.
+
 ### D3. LATER
 
 | Item | Notes |
@@ -470,6 +496,9 @@ The ring replacing the LEDs is your decision from 2026-12-15. No code for it
 exists yet.
 
 #### Shopping list
+
+Where to buy each part, with price estimates and search names:
+[FitTap-Parts-Where-To-Buy.pdf](FitTap-Parts-Where-To-Buy.pdf).
 
 "Each" is for one scanner. "Buy" is for one scanner, one spare and a few extras.
 

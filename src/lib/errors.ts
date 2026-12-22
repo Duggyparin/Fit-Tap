@@ -37,6 +37,9 @@ const MESSAGES: Record<string, string> = {
   gym_not_found: 'This gym was not found. Reload the page and try again.',
   not_overdue: 'A gym can only be suspended after its 7-day grace period.',
   not_suspended: 'This gym is not suspended.',
+  no_end_date: 'This gym has no end date yet (it is on trial). Record a payment first.',
+  notice_sent_today: 'A notice was already sent to this gym today. You can send the next one tomorrow.',
+  no_owner: 'This gym has no active owner to send the notice to.',
   email_invalid: 'Check the email address.',
   email_taken: 'An account already uses this email.',
   invite_not_pending: 'This owner has already accepted the invite.',
@@ -92,6 +95,17 @@ const FALLBACK = 'Something went wrong. Please try again.'
 
 // An error whose message is already a friendly sentence.
 export class FriendlyError extends Error {}
+
+// A picture upload that storage refused or that never arrived: a plain
+// sentence plus "Reason:" with storage's own words (never personal data).
+export function uploadProblem(storageText: string, what: string): FriendlyError {
+  let plain = 'The picture could not be uploaded. Please try again.'
+  if (/mime type|invalid_mime/i.test(storageText)) plain = 'The picture could not be uploaded: this kind of picture is not accepted.'
+  else if (/maximum allowed size|payload too large|entity too large|413/i.test(storageText)) plain = 'The picture could not be uploaded: it is too large.'
+  else if (/row-level security|unauthorized|403|jwt/i.test(storageText)) plain = 'The picture could not be uploaded: you are not allowed to save it here. Log out and in again.'
+  else if (/failed to fetch|networkerror|load failed|network request failed/i.test(storageText)) plain = 'The picture could not be uploaded: no internet connection. Try again.'
+  return new FriendlyError(`${plain} Reason: ${storageText.slice(0, 160)} (${what}).`)
+}
 
 export function friendly(word: string): FriendlyError {
   return new FriendlyError(MESSAGES[word] ?? FALLBACK)

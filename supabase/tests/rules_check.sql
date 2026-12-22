@@ -921,6 +921,105 @@ exception when others then
 end $$;
 reset role;
 
+-- ---------- "Access ending soon" notice (migration 20261222000000) ----------
+reset role;
+update public.gym set next_due_date = public.manila_today() + 5, billing_cycle = 'monthly', monthly_fee_centavos = 150000
+where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set next_due_date = null where gym_id = 'a0000000-0000-4000-8000-000000000002';
+insert into public.platform_setting (id) values (true) on conflict (id) do nothing;
+update public.platform_setting
+set gcash_number = '09171112222', gcash_name = 'FitTap Test', maya_number = '',
+    contact_phone = '09170000000', contact_email = 'help@example.com'
+where id;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Access notice: an owner cannot send one', false, 'it was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: an owner cannot send one', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Access notice: staff cannot send one', false, 'it was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: staff cannot send one', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v public.gym_access_notice;
+begin
+  v := public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values
+    ('Access notice: the admin sends one with the end date and days left',
+     v.end_date = public.manila_today() + 5 and v.days_left = 5 and v.body like '%(5 days left)%',
+     v.body),
+    ('Access notice: the message says the gym, the price, how to pay and the contact',
+     v.body like 'Test Gym A: FitTap access ends on %' and v.body like '%PHP 1,500.00%'
+       and v.body like '%GCash 0917 111 2222 (FitTap Test)%' and v.body like '%Support > Chat%'
+       and v.body like '%0917 000 0000 or help@example.com%',
+     v.body),
+    ('Access notice: no member data in the message',
+     v.body not like '%Alma%' and v.body not like '%Ben %' and v.body not like '%0917 000 0001%',
+     null);
+end $$;
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Access notice: only one per gym per day', false, 'a second one was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: only one per gym per day', sqlerrm = 'notice_sent_today', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000002');
+  insert into fittap_test.results values ('Access notice: a gym without an end date (trial) is refused', false, 'it was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: a gym without an end date (trial) is refused', sqlerrm = 'no_end_date', sqlerrm);
+end $$;
+do $$
+begin
+  insert into public.gym_access_notice (gym_id, end_date, days_left, title, body)
+  values ('a0000000-0000-4000-8000-000000000002', current_date, 0, 'x', 'x');
+  insert into fittap_test.results values ('Access notice: the website cannot write notices directly', false, 'the row was added');
+exception when others then
+  insert into fittap_test.results values ('Access notice: the website cannot write notices directly', sqlstate = '42501', sqlerrm);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: the admin can read the notices', count(*) = 1, count(*) || ' visible'
+from public.gym_access_notice where gym_id = 'a0000000-0000-4000-8000-000000000001';
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: the owner can read their gym''s notice (for the banner)', count(*) = 1, count(*) || ' visible'
+from public.gym_access_notice;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: staff cannot read notices (billing is owner-only)', count(*) = 0, count(*) || ' visible'
+from public.gym_access_notice;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: another gym''s owner cannot read it', count(*) = 0, count(*) || ' visible'
+from public.gym_access_notice;
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: only the gym''s owner gets it in the bell (not staff, not other gyms)',
+       count(*) filter (where user_id = 'b0000000-0000-4000-8000-000000000001') = 1 and count(*) = 1,
+       count(*) || ' notifications'
+from public.notification where kind = 'access_ending';
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: it is written to the audit log by the admin',
+       count(*) = 1 and bool_and(actor_user_id = 'b0000000-0000-4000-8000-000000000005'),
+       string_agg(detail, ' | ')
+from public.audit_log where action = 'access_notice_sent' and gym_id = 'a0000000-0000-4000-8000-000000000001';
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

@@ -1,12 +1,24 @@
-import { Camera, RefreshCw, SwitchCamera, TriangleAlert } from 'lucide-react'
+import { Camera, Images, RefreshCw, SwitchCamera, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { photoFromFile, toMemberPhoto } from '../lib/photo'
+import {
+  IMAGE_ACCEPT,
+  photoFromFile,
+  pictureProblem,
+  toMemberPhoto,
+  type PictureProblemText,
+  type ReadMethod,
+} from '../lib/photo'
 import Button from './Button'
 import Icon from './Icon'
+import PictureNote from './PictureNote'
 
-// Takes the member photo on the spot. Uses a live camera preview when the
-// browser allows it (HTTPS or localhost); otherwise it opens the phone's
-// camera app through a file input.
+// Takes the member photo. Uses a live camera preview when the browser allows
+// it (HTTPS or localhost). "Choose from photos" picks one from the photo
+// library (on iPhone it also offers Take Photo). When the live camera is not
+// available, "Use camera app" opens the phone's own camera.
+const PICK_BUTTON =
+  'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-card px-4 text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-primary'
+
 export default function PhotoCapture({
   value,
   onChange,
@@ -20,7 +32,9 @@ export default function PhotoCapture({
   const [live, setLive] = useState(false)
   const [ready, setReady] = useState(false)
   const [facing, setFacing] = useState<'environment' | 'user'>('environment')
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null) // the live camera
+  const [picked, setPicked] = useState<PictureProblemText | null>(null) // reading a picture
+  const [method, setMethod] = useState<ReadMethod | null>(null)
   const video = useRef<HTMLVideoElement>(null)
 
   // Run the camera only while the preview is showing, and always stop it.
@@ -48,6 +62,8 @@ export default function PhotoCapture({
 
   function open() {
     setProblem(null)
+    setPicked(null)
+    setMethod(null)
     setReady(false)
     onChange(null)
     setLive(true)
@@ -55,18 +71,42 @@ export default function PhotoCapture({
 
   function take() {
     const v = video.current!
-    onChange(toMemberPhoto(v, v.videoWidth, v.videoHeight))
-    setLive(false)
+    try {
+      onChange(toMemberPhoto(v, v.videoWidth, v.videoHeight))
+      setPicked(null)
+      setMethod(null)
+      setLive(false)
+    } catch (e) {
+      setPicked(pictureProblem(e))
+    }
   }
 
   async function fromFile(file: File | undefined) {
     if (!file) return
     try {
-      onChange(await photoFromFile(file))
-      setProblem(null)
-    } catch {
-      setProblem('That photo could not be read. Please take it again.')
+      const photo = await photoFromFile(file)
+      onChange(photo.url)
+      setMethod(photo.method)
+      setPicked(null)
+    } catch (e) {
+      setPicked(pictureProblem(e))
+      setMethod(null)
     }
+  }
+
+  function fileInput(withCamera: boolean) {
+    return (
+      <input
+        type="file"
+        accept={IMAGE_ACCEPT}
+        {...(withCamera ? { capture: 'environment' as const } : {})}
+        className="sr-only"
+        onChange={(e) => {
+          void fromFile(e.target.files?.[0])
+          e.target.value = '' // allow picking again
+        }}
+      />
+    )
   }
 
   const useFileInput = !supported || problem !== null
@@ -103,6 +143,7 @@ export default function PhotoCapture({
         </p>
       )}
       {problem && <p className="text-center text-sm">{problem}</p>}
+      <PictureNote problem={picked} method={method} />
 
       <div className="flex flex-wrap justify-center gap-2">
         {live ? (
@@ -137,19 +178,17 @@ export default function PhotoCapture({
           )
         )}
         {useFileInput && !live && (
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-card px-4 text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-primary">
+          <label className={PICK_BUTTON}>
             <Icon icon={Camera} size={18} />
             {value ? 'Retake with camera app' : 'Use camera app'}
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              onChange={(e) => {
-                void fromFile(e.target.files?.[0])
-                e.target.value = '' // allow picking again
-              }}
-            />
+            {fileInput(true)}
+          </label>
+        )}
+        {!live && (
+          <label className={PICK_BUTTON}>
+            <Icon icon={Images} size={18} />
+            Choose from photos
+            {fileInput(false)}
           </label>
         )}
       </div>

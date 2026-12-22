@@ -35,6 +35,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   ticket_status_changed: 'Ticket status changed',
   spare_scanner_sent: 'Spare scanner sent',
   notify_email_changed: 'Email notifications changed',
+  access_notice_sent: 'Access notice sent',
 }
 
 export type SubscriptionState = 'trial' | 'paid' | 'grace' | 'overdue' | 'suspended'
@@ -55,6 +56,16 @@ export function subscriptionState(
   const late = daysOverdue(gym, today)
   if (late === 0) return 'paid'
   return late <= GRACE_DAYS ? 'grace' : 'overdue'
+}
+
+// "8 days left", "1 day left", "ends today", "ended 3 days ago"
+// (the same words as days_left_text() in the database).
+export function daysLeftText(days: number): string {
+  if (days > 1) return `${days} days left`
+  if (days === 1) return '1 day left'
+  if (days === 0) return 'ends today'
+  if (days === -1) return 'ended 1 day ago'
+  return `ended ${-days} days ago`
 }
 
 // Months later, kept inside the month: Jan 31 + 1 -> Feb 28.

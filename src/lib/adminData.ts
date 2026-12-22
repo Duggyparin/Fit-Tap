@@ -14,6 +14,7 @@ import type {
   CardBatch,
   CardBatchStatus,
   Gym,
+  GymAccessNotice,
   GymPayment,
   GymPaymentKind,
   PlatformContact,
@@ -28,13 +29,15 @@ import type {
 import { emailError, linkError, normalizeLink, SOCIALS } from './contact'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts, type NewCard } from './batches'
 import { addSampleMessage, chatView, markChatReadHere, setDefaultScanner, type Query } from './data'
-import { formatAgo, formatDate, formatPeso, todayInManila } from './format'
+import { daysLeft, formatAgo, formatDate, formatPeso, todayInManila } from './format'
 import { friendly, FriendlyError, messageFor } from './errors'
-import { buildMemberRecord, canEnter } from './members'
+import { buildMemberRecord, canEnter, formatPhoneInput } from './members'
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import {
   addMonth,
+  cyclePrice,
   cycleMonths,
+  daysLeftText,
   daysOverdue,
   DEFAULT_ANNUAL_DISCOUNT,
   DEFAULT_MONTHLY_FEE_CENTAVOS,
@@ -76,6 +79,9 @@ export interface GymSummary {
   subscription: SubscriptionState
   steps: OnboardingStep[]
   stuck: boolean // trial that has not finished onboarding
+  daysLeft: number | null // until next_due_date; null while on trial
+  lastNotice: GymAccessNotice | null // newest "access ending soon" notice
+  noticeSentToday: boolean
 }
 
 function summarize(data: Db, gym: Gym): GymSummary {
@@ -97,6 +103,7 @@ function summarize(data: Db, gym: Gym): GymSummary {
     checkin: checkins.length > 0,
   })
   const age = (Date.now() - Date.parse(gym.created_at)) / 86_400_000
+  const lastNotice = mine(data.accessNotices).sort((a, b) => b.sent_at.localeCompare(a.sent_at))[0] ?? null
   return {
     gym,
     owner: owners[0] ?? null,
@@ -111,6 +118,9 @@ function summarize(data: Db, gym: Gym): GymSummary {
     subscription: subscriptionState(gym),
     steps,
     stuck: gym.status === 'trial' && age >= ONBOARDING_STUCK_DAYS && steps.some((s) => !s.done),
+    daysLeft: gym.next_due_date ? daysLeft(gym.next_due_date, today) : null,
+    lastNotice,
+    noticeSentToday: lastNotice?.sent_day === today,
   }
 }
 
@@ -611,6 +621,72 @@ export async function setContactDetails(details: PlatformContact) {
   commit(
     { platformSettings: { ...db.platformSettings, ...clean } },
     entry('contact_details_changed', null, 'Contact details for gyms'),
+  )
+}
+
+// "Access ending soon" (decided 2026-12-22): the gym's owners get a bell
+// notice and a dashboard banner. At most one per gym per Manila day. Email to
+// owners waits for a verified domain (M9); phone notifications follow the
+// bell once send-push is set up (M6).
+export async function sendAccessNotice(gymId: string) {
+  if (LIVE) {
+    await save('admin_send_access_notice', { p_gym_id: gymId })
+    return
+  }
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym) throw friendly('gym_not_found')
+  if (!gym.next_due_date) throw friendly('no_end_date')
+  const owners = db.appUsers.filter((u) => u.gym_id === gymId && u.role === 'owner' && u.is_active)
+  if (owners.length === 0) throw friendly('no_owner')
+  const today = todayInManila()
+  if (db.accessNotices.some((n) => n.gym_id === gymId && n.sent_day === today)) throw friendly('notice_sent_today')
+
+  const days = daysLeft(gym.next_due_date, today)
+  const end = formatDate(gym.next_due_date)
+  const s = db.platformSettings
+  const pay = [
+    s.gcash_number && `GCash ${formatPhoneInput(s.gcash_number)}${s.gcash_name ? ` (${s.gcash_name})` : ''}`,
+    s.maya_number && `Maya ${formatPhoneInput(s.maya_number)}${s.maya_name ? ` (${s.maya_name})` : ''}`,
+  ].filter(Boolean).join(' or ')
+  const contact = [s.contact_phone && formatPhoneInput(s.contact_phone), s.contact_email].filter(Boolean).join(' or ')
+  const price = cyclePrice(gym)
+  const title =
+    days < 0 ? 'Your FitTap access has ended' : days === 0 ? 'Your FitTap access ends today' : 'Your FitTap access ends soon'
+  const body =
+    `${gym.gym_name}: FitTap access ${days < 0 ? 'ended on' : 'ends on'} ${end} (${daysLeftText(days)}). ` +
+    `To keep using FitTap, pay${price > 0 ? ` ${formatPeso(price)}` : ''}${pay ? ` by ${pay}` : ' FitTap'}, ` +
+    `then send the reference number in Support > Chat.${contact ? ` Questions: ${contact}.` : ''}`
+  const sentAt = new Date().toISOString()
+  const notice: GymAccessNotice = {
+    notice_id: newId(),
+    gym_id: gymId,
+    end_date: gym.next_due_date,
+    days_left: days,
+    title,
+    body,
+    sent_day: today,
+    sent_by: currentUserId(),
+    sent_at: sentAt,
+  }
+  commit(
+    {
+      accessNotices: [notice, ...db.accessNotices],
+      // Sample mode has one bell for every role: the owners' notice is added to it.
+      notifications: [
+        ...owners.map((o) => ({
+          notification_id: newId(),
+          user_id: o.user_id,
+          kind: 'access_ending',
+          title,
+          body,
+          link: '/',
+          created_at: sentAt,
+          read_at: null,
+        })),
+        ...db.notifications,
+      ],
+    },
+    entry('access_notice_sent', gymId, `Access ends ${end} (${daysLeftText(days)})`),
   )
 }
 

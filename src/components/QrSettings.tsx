@@ -2,12 +2,13 @@ import { QrCode, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { setQrCode, useSettings } from '../lib/data'
 import { METHOD_LABEL } from '../lib/payments'
-import { qrFromFile } from '../lib/photo'
+import { IMAGE_ACCEPT, methodNote, pictureProblem, qrFromFile, type PictureProblemText } from '../lib/photo'
 import type { QrMethod } from '../lib/store'
 import Button from './Button'
 import ConfirmDialog from './ConfirmDialog'
 import Icon from './Icon'
 import Panel from './Panel'
+import PictureNote from './PictureNote'
 
 // Upload, replace or remove the payment QR pictures. Each change is confirmed,
 // because a wrong QR code sends members' money to someone else.
@@ -15,15 +16,19 @@ export default function QrSettings({ disabled }: { disabled: boolean }) {
   const qrCodes = useSettings().data.qrCodes
   // A change waiting for confirmation; image null = remove.
   const [pending, setPending] = useState<{ method: QrMethod; image: string | null } | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<PictureProblemText | null>(null)
+  const [note, setNote] = useState<string | null>(null) // how the last picture was read
 
   async function pick(method: QrMethod, file: File | undefined) {
     if (!file) return
     try {
-      setPending({ method, image: await qrFromFile(file) })
+      const picture = await qrFromFile(file)
+      setPending({ method, image: picture.url })
+      setNote(methodNote(picture.method))
       setError(null)
-    } catch {
-      setError('That file is not a picture that can be read.')
+    } catch (e) {
+      setError(pictureProblem(e))
+      setNote(null)
     }
   }
 
@@ -33,7 +38,8 @@ export default function QrSettings({ disabled }: { disabled: boolean }) {
         <p className="text-sm text-ink-muted">
           Shown to members who pay with GCash or Maya. Every change is recorded in the activity log.
         </p>
-        {error && <p role="alert" className="text-sm font-medium">{error}</p>}
+        <PictureNote problem={error} />
+        {note && <p className="text-xs text-ink-muted">{note}</p>}
         {(['gcash', 'maya'] as const).map((method) => {
           const image = qrCodes[method]
           const name = METHOD_LABEL[method]
@@ -63,7 +69,7 @@ export default function QrSettings({ disabled }: { disabled: boolean }) {
                     {image ? 'Replace' : 'Upload'}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept={IMAGE_ACCEPT}
                       aria-label={`${image ? 'Replace' : 'Upload'} ${name} QR code`}
                       className="sr-only"
                       disabled={disabled}

@@ -27,12 +27,19 @@ import {
 import { formatPeso } from '../lib/format'
 import { formatPhoneInput } from '../lib/members'
 import { NEW_PAYMENT } from '../lib/payments'
-import { receiptFromFile } from '../lib/photo'
+import {
+  IMAGE_ACCEPT,
+  logoFromFile,
+  pictureProblem,
+  receiptFromFile,
+  type PictureProblemText,
+  type ReadMethod,
+} from '../lib/photo'
+import PictureNote from '../components/PictureNote'
 import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 import type { CardBatch } from '../types'
 
-const MAX_LOGO_BYTES = 2 * 1024 * 1024
 
 // The gym's NFC cards: what is in stock, and ordering more from FitTap.
 export default function CardOrdersPage() {
@@ -200,22 +207,26 @@ function OrderDialog({ onClose }: { onClose: () => void }) {
   const [quantity, setQuantity] = useState('50')
   const [kind, setKind] = useState<'branded' | 'plain'>('branded')
   const [logo, setLogo] = useState<string | null>(null)
-  const [logoError, setLogoError] = useState<string | null>(null)
+  const [logoError, setLogoError] = useState<PictureProblemText | null>(null)
+  const [logoMethod, setLogoMethod] = useState<ReadMethod | null>(null)
   const [notes, setNotes] = useState('')
   const [tried, setTried] = useState(false)
 
   const count = /^\d+$/.test(quantity.trim()) ? Number(quantity) : 0
   const quantityError = count < 10 || count > 5000 ? 'Order between 10 and 5,000 cards.' : null
 
-  function pickLogo(file: File | undefined) {
+  async function pickLogo(file: File | undefined) {
     setLogoError(null)
-    if (!file) return setLogo(null)
-    if (!['image/png', 'image/jpeg'].includes(file.type)) return setLogoError('Use a PNG or JPEG picture.')
-    if (file.size > MAX_LOGO_BYTES) return setLogoError('The picture is larger than 2 MB.')
-    const reader = new FileReader()
-    reader.onload = () => setLogo(String(reader.result))
-    reader.onerror = () => setLogoError('That picture could not be read.')
-    reader.readAsDataURL(file)
+    setLogoMethod(null)
+    setLogo(null)
+    if (!file) return
+    try {
+      const picture = await logoFromFile(file)
+      setLogo(picture.url)
+      setLogoMethod(picture.method)
+    } catch (e) {
+      setLogoError(pictureProblem(e))
+    }
   }
 
   function submit(event: FormEvent) {
@@ -252,17 +263,17 @@ function OrderDialog({ onClose }: { onClose: () => void }) {
         {kind === 'branded' && (
           <div className="flex flex-col gap-1.5">
             <label className="text-sm font-semibold" htmlFor="card-logo">
-              Your logo <span className="font-normal text-ink-muted">(optional, PNG or JPEG, up to 2 MB)</span>
+              Your logo <span className="font-normal text-ink-muted">(optional, a photo or picture; it is made smaller for you)</span>
             </label>
             <input
               id="card-logo"
               type="file"
-              accept="image/png,image/jpeg"
-              onChange={(e) => pickLogo(e.target.files?.[0])}
-              className="text-sm"
+              accept={IMAGE_ACCEPT}
+              onChange={(e) => void pickLogo(e.target.files?.[0])}
+              className="min-h-11 text-sm"
             />
             {logo && <img src={logo} alt="Logo preview" className="max-h-24 self-start rounded border border-line" />}
-            {logoError && <p className="text-sm font-medium">⚠ {logoError}</p>}
+            <PictureNote problem={logoError} method={logoMethod} />
           </div>
         )}
         <Field
@@ -300,20 +311,23 @@ function PayDialog({ batch, onClose }: { batch: CardBatch; onClose: () => void }
   const [method, setMethod] = useState<'gcash' | 'maya' | null>(wallets[0]?.method ?? null)
   const [reference, setReference] = useState('')
   const [proof, setProof] = useState<string | null>(null)
-  const [proofError, setProofError] = useState<string | null>(null)
+  const [proofError, setProofError] = useState<PictureProblemText | null>(null)
+  const [proofMethod, setProofMethod] = useState<ReadMethod | null>(null)
   const [tried, setTried] = useState(false)
   const wallet = wallets.find((w) => w.method === method) ?? null
   const referenceMissing = !reference.trim()
 
   async function pickProof(file: File | undefined) {
     setProofError(null)
+    setProofMethod(null)
     setProof(null)
     if (!file) return
-    if (!file.type.startsWith('image/')) return setProofError('Use a picture (a screenshot or photo).')
     try {
-      setProof(await receiptFromFile(file))
-    } catch {
-      setProofError('That picture could not be read. Try a screenshot.')
+      const picture = await receiptFromFile(file)
+      setProof(picture.url)
+      setProofMethod(picture.method)
+    } catch (e) {
+      setProofError(pictureProblem(e))
     }
   }
 
@@ -381,9 +395,9 @@ function PayDialog({ batch, onClose }: { batch: CardBatch; onClose: () => void }
               <input
                 id="payment-proof"
                 type="file"
-                accept="image/*"
+                accept={IMAGE_ACCEPT}
                 onChange={(e) => void pickProof(e.target.files?.[0])}
-                className="text-sm"
+                className="min-h-11 text-sm"
               />
               <p className="text-sm text-ink-muted">
                 A screenshot of the {wallet?.label ?? 'GCash'} receipt showing the amount and reference number.
@@ -391,8 +405,9 @@ function PayDialog({ batch, onClose }: { batch: CardBatch; onClose: () => void }
               {proof && (
                 <img src={proof} alt="Receipt preview" className="max-h-64 self-start rounded-lg border border-line" />
               )}
-              {(proofError || (tried && !proof)) && (
-                <p className="text-sm font-medium">⚠ {proofError ?? 'Add a picture of the receipt.'}</p>
+              <PictureNote problem={proofError} method={proofMethod} />
+              {!proofError && tried && !proof && (
+                <p className="text-sm font-medium">⚠ Add a picture of the receipt.</p>
               )}
             </div>
           </>
