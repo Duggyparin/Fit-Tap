@@ -94,6 +94,9 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] "Access ending soon" notice (2026-12-22, migration `20261222000000_access_notice.sql`, **not pushed live**): table `gym_access_notice` (RLS: admin all, owners their own gym; no direct writes), `admin_send_access_notice()` (admin only, one per gym per Manila day, refuses trial gyms, writes `audit_log`), bell for owners only, home-screen banner. Email to owners waits for a domain (M9).
 - [ ] Suggested, not decided: automatic access reminders 7, 3 and 1 days before the end date, by extending `daily_notifications()`.
 
+- [x] Card sharing protection #40 (2026-12-23, migration `20261223000000_repeat_taps.sql`, **not pushed live**): `gym.repeat_tap_mode` / `repeat_tap_minutes`, `checkin.repeat_minutes` / `allowed_by` / `override_of`, result `repeat`, `scanner_tap` replaced, `allow_repeat_tap()`, `save_repeat_tap_settings()`.
+- [x] Text reminders consent #14 (2026-12-23, migration `20261223010000_text_reminders.sql`, **not pushed live**): `member.text_consent_at` (cleared when anonymized), `gym.text_template`, `register_member(..., p_text_consent)`, `set_text_consent()`, `save_text_template()`, `record_reminder` refuses without consent.
+
 ## Open: website
 
 - [x] Picture uploads (2026-12-22): one reader for all 5 places (standard method, then a fallback), HEIC accepted where the phone can open it, "Choose from photos" for the member photo, plain error + "Reason:" line. Not tested on a real phone yet (HANDOVER S13).

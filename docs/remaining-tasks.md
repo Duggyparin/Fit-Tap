@@ -31,9 +31,14 @@ Part C must be done before a real gym pays you.
 
 - [ ] **Test photo uploads on your phones** (S13): iPhone Safari, iPhone
       Chrome and Android Chrome. The checklist is in HANDOVER.md, S13.
-- [ ] **Push the access-notice migration** when you are ready (S14):
-      backup first, then `npx supabase db push --remote`, then the rules check
-      (expect `0 of 118 failed`). It is not live yet. On a local copy it passed.
+- [ ] **Push the 3 new migrations** when you are ready (S14 access notice,
+      S15 card sharing, S16 text consent): backup first, then
+      `npx supabase db push --remote`, then the rules check (expect
+      `0 of 153 failed`), then merge branch `redesign-and-notices`. Not live
+      yet. On a local copy it passed.
+- [ ] **Test card sharing protection and the Text button on your phones**
+      (S15, S16): the checklists are in HANDOVER.md.
+- [ ] **Ask the privacy reviewer about text reminders** too (M16).
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).

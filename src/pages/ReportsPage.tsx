@@ -6,6 +6,7 @@ import ExpiringList from '../components/ExpiringList'
 import FilterChips from '../components/FilterChips'
 import KpiCard from '../components/KpiCard'
 import Panel from '../components/Panel'
+import RepeatTapReport from '../components/RepeatTapReport'
 import { EXPIRING_DAYS } from '../lib/constants'
 import { useIsOwner, useReport } from '../lib/data'
 import { formatDate, formatPeso, formatRange, formatTime } from '../lib/format'
@@ -153,6 +154,8 @@ export default function ReportsPage() {
           <ExpiringList />
         </Panel>
       </div>
+
+      <RepeatTapReport />
 
       <Panel title="Export CSV">
         <div className="flex flex-wrap gap-2 p-4">

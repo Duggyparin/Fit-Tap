@@ -34,13 +34,14 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 | 35 | Add, reorder, remove the scanner's Wi-Fi networks from the website (while online) | Scanner | Build step (c): up to 3 networks, picked up through the heartbeat; passwords write-only, in Vault. See "Scanner Wi-Fi setup" below | built without hardware (2026-12-14): migration (52/52 rules checks, local copy), check-in function (curl-tested locally), Settings > Scanner Wi-Fi, firmware 1.5.0 written. Migration applied, function deployed and website pushed 2026-12-14; firmware compiles (2026-12-15), not hardware-tested |
 | 34 | Scanner Wi-Fi setup over Bluetooth from the website | Scanner | Build step (d): Web Bluetooth (Chrome on Android and computers), phone's own pairing prompt with the OLED code. See "Scanner Wi-Fi setup" below | built without hardware (2026-12-14): website Bluetooth flow (simulated scanner on sample data) + firmware NimBLE code written; firmware compiles (2026-12-15), not hardware-tested |
 | 23 (minimal) | Anonymize member | Privacy | Owner only, with confirmation. Removes name, phone, email and photo; the name becomes "Former member #123". Payments, memberships and check-ins are kept | done (mock) |
+| 40 | Card sharing protection | Scanner | See "Card sharing protection" below. Server only, no firmware change | built 2026-12-23 on branch `redesign-and-notices` (0 of 153 rules checks failed on a local copy, browser 30/30); migration not pushed live |
 
 ## Wave 2: once one gym is using it
 
 | # | Improvement | Area | Notes | Status |
 |---|---|---|---|---|
 | 15 | Freeze membership (injury, travel) | Members | See "Freeze membership" below | done: server side (schema applied, tested); website Freeze/Unfreeze on the member profile (2026-12-10, tested on sample data) |
-| 14 | Renewal reminders by SMS | Members | See "Renewal reminders" below | phase 1 done (written, not yet applied): Send reminder on the dashboard's Expiring list and the member profile, recorded so it is not sent twice |
+| 14 | Renewal reminders by SMS | Members | See "Renewal reminders" below | phase 1 done (written, not yet applied): Send reminder on the dashboard's Expiring list and the member profile, recorded so it is not sent twice. Update 2026-12-23 (branch `redesign-and-notices`, not live): renamed **Text**, only with the member's consent, owner-editable template |
 | 23 | Full data export per member and per gym, and per-gym deletion | Privacy | Data Privacy Act. "Anonymize member" is done in Wave 1 | |
 | 21 | Monthly summary for the owner (income, check-ins, expiring) | Reports |  |  |
 | 12 | Scanner shows "Tap card to link" while a link request waits | Scanner | Uses the #28 heartbeat reply, which says whether a link request is pending | server side done; firmware 1.4.0 shows "Link card / Tap card for <name>" (best effort, up to 2 minutes), not yet tested on hardware |
@@ -111,6 +112,16 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 - Record that a reminder was sent (date and who), so staff don't send it twice.
 - "Send reminder" appears on the Members "Expiring" filter, the member profile and the Dashboard, not only Reports.
 - Phase 2 (later): automatic SMS through a provider, once registered; the cost goes into the subscription price.
+- Update (decided 2026-12-23): the button is called **Text**. It shows only for members who ticked "May we text you reminders?" (registration and member profile, unticked by default) and have a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX); otherwise it says why. The owner edits the message in Settings (must keep `<first name>`, `<gym name>`, `<date>`); FitTap writes "ends on" or "ended on". Each tap is logged (who, when, member), never the text. Automatic SMS (for example Semaphore) only after DTI registration, because PH networks require a registered sender name.
+
+### Card sharing protection (#40): DECIDED 2026-12-23
+- Goal: stop members lending their card without ever locking out a real member because of a scanner glitch.
+- Same card within 10 seconds = the same tap (ignored, no flag). Failed taps are not saved, so a retry is a normal first tap.
+- Under 2 minutes after a successful check-in: "already checked in", green, no flag.
+- 2 minutes up to the owner's window (default 30, 5 to 120): Off / **Flag only (default)** / Block. Flag: allowed, amber "Second tap in X min – check the face" with a large photo on Check-ins. Block: red on the scanner; staff get "Allow anyway", which checks the member in and logs who allowed it.
+- Never block because of a scanner error or timeout. Every Check-ins row shows a bigger photo.
+- Report "Repeat taps" per card, last 30 days: owner and admin only; staff see the flag on Check-ins but not the report.
+- No firmware change: the scanner shows reason `repeat` as "Denied / See front desk".
 
 ### Scanner Wi-Fi setup (#34, #35, #36): DECIDED PLAN, not built (2026-12-14)
 

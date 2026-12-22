@@ -22,6 +22,17 @@ const MESSAGES: Record<string, string> = {
   cannot_freeze: 'This membership cannot be frozen.',
   not_frozen: 'This membership is not frozen.',
   reason_required: 'Enter a reason.',
+  // Card sharing protection (#40)
+  checkin_not_found: 'This tap was not found or was not refused. Reload the page.',
+  tap_too_old: 'Only today’s refused taps can be allowed. Use Manual check-in instead.',
+  already_allowed: 'This member was already let in for this tap.',
+  bad_repeat_mode: 'Choose Off, Flag only or Block.',
+  bad_repeat_minutes: 'Choose a time from 5 to 120 minutes.',
+  // Text reminders (#14)
+  no_text_consent:
+    'This member has not agreed to text reminders. Tick it in the member’s details first.',
+  template_placeholders: 'Keep <first name>, <gym name> and <date> in the message.',
+  template_too_long: 'Keep the message to 300 characters or less.',
   // Cards and scanners
   member_has_card: 'This member already has a working card. Mark it as lost first.',
   card_required: 'Enter the card number.',

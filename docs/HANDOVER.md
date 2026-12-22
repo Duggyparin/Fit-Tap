@@ -389,6 +389,7 @@ Already done: timers, the Vault address (`fittap_project_url`), `storage-cleanup
 **M16. Privacy notice review (#22)**
 - Missing: a review by someone who knows the Data Privacy Act (RA 10173). Also ask if you or the gyms must register with the National Privacy Commission. **Unverified.**
 - Files: `src/lib/privacy.ts`. Remove "DRAFT" and raise `PRIVACY_VERSION`.
+- **Also review the new "Text reminders" part** (added 2026-12-23, version `2026-12-draft4`, S16): consent to be texted, from the gym's own phone, how to stop. The public `/privacy` page got one matching sentence. Ask whether ticking a box on the member's behalf (staff ask, then tick) is enough consent.
 - Done when: the reviewed text is live.
 
 **M17. Check your prices (#1)**
@@ -469,6 +470,40 @@ Done when all three pass. They have **never been run**.
 - To put it live: backup, `npx supabase db push --remote`, then the rules check (M3). It should then say `0 of 118 failed`. The website already works without it: the new table is optional while loading.
 - Suggested, **not built or decided**: automatic reminders 7, 3 and 1 days before the end date. The 8 AM job `daily_notifications()` already sends owners "payment due soon" 3 days before. Extending it to 7, 3 and 1 days is one small change to that function, with no new timer.
 
+**S15. Card sharing protection (#40): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+- A second tap soon after a check-in, counted from the member's last successful check-in:
+  - same card within 10 seconds: the same tap (the last answer again, nothing saved);
+  - under 2 minutes: "already checked in", green, nothing saved, no flag;
+  - 2 minutes to the owner's window (default 30, 5 to 120): **Off** = normal, **Flag only** (default) = let in and flagged, **Block** = red on the scanner, staff get **Allow anyway** (who allowed it is saved and logged).
+- Taps that never reach the server (no internet, timeout, error) are not saved, so a retry is a normal first tap. One limit in Block mode: if the server let someone in but the scanner lost the reply, a retry after more than 2 minutes shows red; staff use Allow anyway. That is why Flag only is the default.
+- **No firmware change.** 1.4.0 and 1.5.0 show the new reason `repeat` as "Denied / See front desk" (red). "Already checked in" looks like a normal green "Hi Juan / 23 days left".
+- Website: bigger photos on every Check-ins row, amber "Second tap in 12 min – check the face" with a large photo, red "Refused" with Allow anyway. Settings > Card sharing protection (owner). Reports > Repeat taps, last 30 days, per card (owner; admin through View as gym; staff see the flag on Check-ins but not the report).
+- Files: `supabase/migrations/20261223000000_repeat_taps.sql` (changes `scanner_tap`; the Edge Function is unchanged, no deploy), `src/components/RepeatTapNote.tsx`, `RepeatTapSettingsPanel.tsx`, `RepeatTapReport.tsx`.
+- Sample data: Kristine (flagged) and Bea (refused) on Check-ins. In `npm run dev` with sample data, **Simulate second tap** makes one with the current setting.
+- Phone test (iPhone Safari and Android Chrome, sample data or after going live):
+  1. Check-ins: the photos are bigger; Kristine's row is amber with a big photo; Bea's row is red.
+  2. As Staff: tap **Allow anyway** on Bea. It says "Allowed anyway by <name>".
+  3. As Owner: Settings > Card sharing protection > Block > Save. Check-ins > Simulate second tap: the newest tap is red. Switch back to Flag only.
+  4. Reports > Repeat taps lists Kristine and Bea. As Staff, Reports says owner only.
+  5. With a real scanner (after go-live): tap your card twice quickly (green both times, one row), again after 3 minutes (amber), and in Block mode (red "See front desk").
+
+**S16. "Text member" with consent (#14 phase 1 update): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+- **Text** (was "Send reminder") on the Expiring soon list and the member profile opens the phone's Messages app with the number and a ready message (`sms:<number>?&body=<text>`, works on iPhone and Android). FitTap sends nothing. Each tap is saved (who, when, which member), never the text.
+- Shown only for members who agreed to text reminders and have a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX). Otherwise it says why ("Not agreed…", "No valid mobile number", "No membership yet").
+- "May we text you reminders?" on Register member and on the member profile, **unticked by default**. Existing members have not agreed, so the button is hidden for them until staff tick it. Changes are logged with the member number only.
+- Settings > Reminder text (owner): edit the message, with a preview. It must keep `<first name>`, `<gym name>` and `<date>`, up to 300 characters. FitTap writes "ends on" for today or later and "ended on" for a past date.
+- Privacy notice: new "Text reminders" part, `PRIVACY_VERSION` is now `2026-12-draft4` (members keep the version they accepted). **Lawyer review: see M16.**
+- Files: `supabase/migrations/20261223010000_text_reminders.sql`, `src/lib/reminders.ts`, `src/components/ReminderButton.tsx`, `TextConsentToggle.tsx`, `TextTemplateSettings.tsx`.
+- **Automatic SMS (for example Semaphore) is for later**, after DTI registration: Philippine networks require a registered sender name. It costs money per text (D3).
+- Phone test, on **both iPhone (Safari) and Android (Chrome)**:
+  1. Member profile of Juan (sample data): tap **Text**. The Messages app opens with his number and "Hi Juan, your … membership ends on …". Do not send. Back in FitTap: "Texted just now by …".
+  2. Angela: the button is hidden and says why. Tick "May we text you reminders?": the Text button appears.
+  3. Settings > Reminder text: remove `<date>`: it says what is missing. Write your own text, save, and try Text again.
+  4. A member whose membership has ended: the text says "ended on".
+  5. Register member: the text checkbox is there and unticked.
+- Tests 2026-12-23: backup `2026-12-22_1200`; restore test 67 of 67 tables; rules check on the local copy **0 of 153 failed** (35 new checks for S15 and S16); browser 30 of 30 with sample data at 390 px.
+- To put S14, S15 and S16 live, in this order: backup, `npx supabase db push --remote` (pushes the 3 new migrations), the rules check (expect `0 of 153 failed`), **then** merge the branch so the website updates. The website before the merge keeps working with the new database.
+
 ### D3. LATER
 
 | Item | Notes |
@@ -478,7 +513,7 @@ Done when all three pass. They have **never been run**.
 | Token outside the code | Today each scanner is built with its own `secrets.h` |
 | Report scanner lost (#29) | Also remind the owner to change the Wi-Fi password |
 | Gyms pay in the website (#33) | Like card orders, with a receipt picture |
-| Automatic SMS (#14, phase 2) | Costs money per text |
+| Automatic SMS (#14, phase 2) | Costs money per text. Only after DTI registration: PH networks require a registered sender name (for example with Semaphore) |
 | Online payments (#20) | Needs a registered business |
 | **Supabase Pro**, US$25 a month | Move **before about 19 scanners**. Adds daily backups. Check the price first |
 

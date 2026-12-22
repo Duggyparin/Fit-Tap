@@ -29,6 +29,7 @@ import type {
   CardBatchEvent,
   CardBatchStatus,
   RenewalReminder,
+  RepeatTapMode,
   Scanner,
   ScannerSnapshot,
   StaffInvite,
@@ -62,6 +63,7 @@ import {
 import { endDateFor, latestRunning, memberAccess, renewalStartFor } from './membership'
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
+import { missingPlaceholders, TEXT_TEMPLATE_MAX } from './reminders'
 import { inRange, type Range } from './reports'
 import { sampleChatEmail, sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
 import { isScannerOnline } from './scanners'
@@ -102,6 +104,8 @@ export interface CheckinView {
   checkin: Checkin
   member: Member | null // null = unknown card
   scannerName: string | null // null = manual check-in
+  allowedBy?: string | null // "Allow anyway" check-in: who let the member in (#40)
+  overriddenBy?: string | null // refused repeat tap that was allowed anyway: by whom
 }
 
 // ---------- The gym whose screens are open ----------
@@ -293,6 +297,9 @@ export async function recordReminder(memberId: string) {
     await save('record_reminder', { p_member_id: memberId })
     return
   }
+  const member = db.members.find((m) => m.member_id === memberId)
+  if (!member || member.anonymized_at) throw friendly('member_not_found')
+  if (!member.text_consent_at) throw friendly('no_text_consent')
   const own = db.memberships.filter(
     (m) => m.member_id === memberId && (m.status === 'active' || m.status === 'frozen'),
   )
@@ -309,6 +316,40 @@ export async function recordReminder(memberId: string) {
         sent_at: new Date().toISOString(),
       },
     ],
+  })
+}
+
+// "May we text you reminders?" ticked or unticked later (owner or staff).
+export async function setTextConsent(memberId: string, agree: boolean) {
+  if (LIVE) {
+    await save('set_text_consent', { p_member_id: memberId, p_agree: agree })
+    return
+  }
+  const member = db.members.find((m) => m.member_id === memberId && m.gym_id === activeGymId(db))
+  if (!member || member.status !== 'active' || member.anonymized_at) throw friendly('member_not_found')
+  if (agree === Boolean(member.text_consent_at)) return
+  update({
+    members: db.members.map((m) =>
+      m.member_id === memberId ? { ...m, text_consent_at: agree ? new Date().toISOString() : null } : m,
+    ),
+    gymAuditLog: gymLog(agree ? 'text_consent_on' : 'text_consent_off', `Member #${memberNumber(memberId)}`),
+  })
+}
+
+// The owner's reminder text. Empty = the default text.
+export async function saveTextTemplate(template: string) {
+  const text = template.trim()
+  if (LIVE) {
+    await save('save_text_template', { p_template: text })
+    return
+  }
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (text && text.length > TEXT_TEMPLATE_MAX) throw friendly('template_too_long')
+  if (text && missingPlaceholders(text).length > 0) throw friendly('template_placeholders')
+  const id = activeGymId(db)
+  update({
+    gyms: db.gyms.map((g) => (g.gym_id === id ? { ...g, text_template: text || null } : g)),
+    gymAuditLog: gymLog('text_template_changed', text ? 'New text' : 'Back to the default text'),
   })
 }
 
@@ -390,12 +431,22 @@ export function useTodayCheckins(): Query<CheckinView[]> {
       data.checkins
         .filter(isToday)
         .sort(newestFirst)
-        .map((checkin) => ({
-          checkin,
-          member: data.members.find((m) => m.member_id === checkin.member_id) ?? null,
-          scannerName:
-            data.scanners.find((s) => s.scanner_id === checkin.scanner_id)?.scanner_name ?? null,
-        })),
+        .map((checkin) => {
+          const nameOf = (id: string | null | undefined) =>
+            id ? (data.appUsers.find((u) => u.user_id === id)?.display_name ?? 'Someone') : null
+          const override =
+            checkin.result === 'repeat'
+              ? data.checkins.find((c) => c.override_of === checkin.checkin_id)
+              : undefined
+          return {
+            checkin,
+            member: data.members.find((m) => m.member_id === checkin.member_id) ?? null,
+            scannerName:
+              data.scanners.find((s) => s.scanner_id === checkin.scanner_id)?.scanner_name ?? null,
+            allowedBy: nameOf(checkin.allowed_by),
+            overriddenBy: override ? (nameOf(override.allowed_by) ?? 'Someone') : null,
+          }
+        }),
     [data],
   )
   return { data: views, isLoading: false }
@@ -443,6 +494,136 @@ export async function addManualCheckin(memberId: string): Promise<Checkin> {
   }
   update({ checkins: [checkin, ...db.checkins] })
   return checkin
+}
+
+// ---------- Card sharing protection (#40) ----------
+
+export interface RepeatTapSettings {
+  mode: RepeatTapMode
+  minutes: number
+}
+
+// The gym's setting; Flag only, 30 minutes until the owner changes it (or
+// while the migration is not live yet).
+export function repeatTapSettings(gym: Gym): RepeatTapSettings {
+  return { mode: gym.repeat_tap_mode ?? 'flag', minutes: gym.repeat_tap_minutes ?? 30 }
+}
+
+export async function saveRepeatTapSettings(mode: RepeatTapMode, minutes: number) {
+  if (LIVE) {
+    await save('save_repeat_tap_settings', { p_mode: mode, p_minutes: minutes })
+    return
+  }
+  if (!isRealOwner()) throw friendly('not_allowed')
+  if (!['off', 'flag', 'block'].includes(mode)) throw friendly('bad_repeat_mode')
+  if (!Number.isInteger(minutes) || minutes < 5 || minutes > 120) throw friendly('bad_repeat_minutes')
+  const id = activeGymId(db)
+  const label = mode === 'off' ? 'Off' : mode === 'flag' ? 'Flag only' : 'Block'
+  update({
+    gyms: db.gyms.map((g) =>
+      g.gym_id === id ? { ...g, repeat_tap_mode: mode, repeat_tap_minutes: minutes } : g,
+    ),
+    gymAuditLog: gymLog('repeat_tap_settings', `Card sharing: ${label}, ${minutes} min`),
+  })
+}
+
+// "Allow anyway" on a tap refused in Block mode: checks the member in and
+// records who allowed it. The database checks everything again.
+export async function allowRepeatTap(checkinId: string) {
+  if (LIVE) {
+    await save('allow_repeat_tap', { p_checkin_id: checkinId })
+    return
+  }
+  const tap = db.checkins.find((c) => c.checkin_id === checkinId && c.gym_id === activeGymId(db))
+  if (!tap || tap.result !== 'repeat') throw friendly('checkin_not_found')
+  if (!isToday(tap)) throw friendly('tap_too_old')
+  if (db.checkins.some((c) => c.override_of === checkinId)) throw friendly('already_allowed')
+  const member = db.members.find((m) => m.member_id === tap.member_id)
+  if (!member || member.status !== 'active' || member.anonymized_at) throw friendly('member_not_found')
+  const access = memberAccess(db.memberships.filter((m) => m.member_id === member.member_id))
+  if (!canEnter(access)) throw friendly(`membership_${access}`)
+
+  const now = new Date().toISOString()
+  const checkin: Checkin = {
+    checkin_id: newId(),
+    gym_id: activeGymId(db),
+    member_id: member.member_id,
+    scanner_id: null,
+    card_uid: null,
+    result: 'allowed',
+    source: 'manual',
+    scanned_at: now,
+    synced_at: now,
+    allowed_by: currentUserId(),
+    override_of: checkinId,
+  }
+  update({
+    checkins: [checkin, ...db.checkins],
+    gymAuditLog: gymLog(
+      'repeat_tap_allowed',
+      `Member #${memberNumber(member.member_id)}, second tap after ${tap.repeat_minutes ?? 0} min`,
+    ),
+  })
+}
+
+export interface RepeatTapRow {
+  cardUid: string
+  cardNumber: string | null
+  member: Member | null
+  count: number // flagged + refused
+  refused: number
+  last: string // newest repeat tap
+}
+
+// "Repeat taps" report: per card, the last 30 days, most first.
+export function useRepeatTapReport(days = 30): RepeatTapRow[] {
+  const data = useDb()
+  return useMemo(() => {
+    const since = addDays(todayInManila(), -(days - 1)) // Manila days, today included
+    const rows = new Map<string, RepeatTapRow>()
+    for (const c of data.checkins) {
+      if (c.repeat_minutes == null || !c.card_uid) continue
+      if (todayInManila(new Date(c.scanned_at)) < since) continue
+      const row = rows.get(c.card_uid) ?? {
+        cardUid: c.card_uid,
+        cardNumber: data.cards.find((k) => k.card_uid === c.card_uid)?.card_number ?? null,
+        member: data.members.find((m) => m.member_id === c.member_id) ?? null,
+        count: 0,
+        refused: 0,
+        last: c.scanned_at,
+      }
+      row.count += 1
+      if (c.result === 'repeat') row.refused += 1
+      if (c.scanned_at > row.last) row.last = c.scanned_at
+      rows.set(c.card_uid, row)
+    }
+    return [...rows.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
+  }, [data, days])
+}
+
+// SAMPLE MODE ONLY: the newest member who came in by card taps again, as if
+// 3 to 25 minutes had passed, so Flag only and Block can be tried.
+export function simulateRepeatTap() {
+  const gym = scoped(db).gym
+  const { mode, minutes } = repeatTapSettings(gym)
+  const last = db.checkins
+    .filter((c) => c.gym_id === gym.gym_id && c.result === 'allowed' && c.card_uid && c.member_id)
+    .sort(newestFirst)[0]
+  if (!last) return
+  const gap = Math.min(3 + Math.floor(Math.random() * 23), minutes - 1)
+  const now = new Date().toISOString()
+  const tap: Checkin = {
+    ...last,
+    checkin_id: newId(),
+    result: mode === 'block' ? 'repeat' : 'allowed',
+    source: 'online',
+    scanned_at: now,
+    synced_at: now,
+    repeat_minutes: mode === 'off' ? null : gap,
+    allowed_by: null,
+    override_of: null,
+  }
+  update({ checkins: [tap, ...db.checkins] })
 }
 
 // ---------- Members ----------
@@ -563,6 +744,7 @@ export interface NewMember {
   photoUrl: string
   planId: string
   payment: PaymentInput
+  textConsent: boolean // "May we text you reminders?" (#14)
 }
 
 // Saves the member (with consent), their first membership starting today, and
@@ -580,6 +762,8 @@ export async function registerMember(input: NewMember): Promise<string> {
       p_plan_id: input.planId,
       p_method: input.payment.method,
       p_reference_no: savedReference(input.payment),
+      // Sent only when ticked, so this also works before the migration is live.
+      ...(input.textConsent ? { p_text_consent: true } : {}),
     })
   }
 
@@ -595,6 +779,7 @@ export async function registerMember(input: NewMember): Promise<string> {
     consent_at: now,
     consent_version: PRIVACY_VERSION,
     anonymized_at: null,
+    text_consent_at: input.textConsent ? now : null,
     status: 'active',
     created_at: now,
   }

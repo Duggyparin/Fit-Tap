@@ -23,6 +23,9 @@ export const M = {
   ramon: mockId(116), // ended over a year ago: anonymized automatically
 }
 
+// Agreed to text reminders (#14); the others show why the Text button is hidden.
+const TEXT_OK = new Set([M.juan, M.maria, M.paolo, M.miguel, M.kristine, M.jose, M.mark, M.liza])
+
 function member(id: string, full_name: string, phone: string, joinedDaysAgo: number, email: string | null = null): Member {
   const joined = `${daysFromToday(-joinedDaysAgo)}T02:00:00.000Z`
   return {
@@ -35,6 +38,7 @@ function member(id: string, full_name: string, phone: string, joinedDaysAgo: num
     consent_at: joined,
     consent_version: PRIVACY_VERSION,
     anonymized_at: null,
+    text_consent_at: TEXT_OK.has(id) ? joined : null,
     status: 'active',
     created_at: joined,
   }

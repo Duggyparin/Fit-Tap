@@ -28,7 +28,11 @@ export type MembershipStatus = 'active' | 'frozen' | 'cancelled'
 export type PaymentMethod = 'cash' | 'gcash' | 'maya' | 'other'
 
 // What happened on a check-in.
-export type CheckinResult = 'allowed' | 'expired' | 'frozen' | 'unknown' | 'disabled'
+// 'repeat': refused as a repeat tap in Block mode (#40).
+export type CheckinResult = 'allowed' | 'expired' | 'frozen' | 'unknown' | 'disabled' | 'repeat'
+
+// Card sharing protection (#40): what a second tap soon after a check-in does.
+export type RepeatTapMode = 'off' | 'flag' | 'block'
 // online/offline = tapped on a scanner; manual = checked in by staff.
 export type CheckinSource = 'online' | 'offline' | 'manual'
 
@@ -100,6 +104,11 @@ export type GymAuditAction =
   | 'wifi_local_forgotten'
   | 'ticket_created'
   | 'ticket_closed'
+  | 'repeat_tap_allowed'
+  | 'repeat_tap_settings'
+  | 'text_consent_on'
+  | 'text_consent_off'
+  | 'text_template_changed'
 
 // ---------- Tables ----------
 
@@ -121,6 +130,11 @@ export interface Gym {
   setup_fee_centavos: number // one-time
   setup_fee_paid_at: Timestamp | null
   wifi_version?: number // goes up on every change of the scanner Wi-Fi list (#35)
+  // Card sharing protection (#40). Optional: missing until the migration is live.
+  repeat_tap_mode?: RepeatTapMode
+  repeat_tap_minutes?: number
+  // Text reminders (#14): null = the default text.
+  text_template?: string | null
 }
 
 export interface GymPayment {
@@ -372,6 +386,7 @@ export interface Member {
   consent_at: Timestamp
   consent_version: string | null // the privacy notice version they accepted
   anonymized_at: Timestamp | null // personal details removed
+  text_consent_at?: Timestamp | null // agreed to text reminders (#14); null = no
   status: MemberStatus
   created_at: Timestamp
 }
@@ -507,4 +522,8 @@ export interface Checkin {
   source: CheckinSource
   scanned_at: Timestamp // device time (or browser time for manual)
   synced_at: Timestamp | null // server time
+  // Card sharing protection (#40). Optional: missing until the migration is live.
+  repeat_minutes?: number | null // minutes since the last check-in (flagged or refused tap)
+  allowed_by?: Uuid | null // "Allow anyway": who let the member in
+  override_of?: Uuid | null // "Allow anyway": the refused tap
 }

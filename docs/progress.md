@@ -3,6 +3,13 @@
 Build history. For the current status and what to do next, read
 [HANDOVER.md](HANDOVER.md) first.
 
+## Card sharing protection and Text member (2026-12-23, branch `redesign-and-notices`)
+
+- [x] Commits on the branch: `3c4af1b` (M7 docs), `dd1d99b` (S13, S14, parts PDF), `4bbfaa8` (redesign step 1: Check-ins). Pushed to the branch for a Vercel preview, not merged.
+- [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (**not pushed live**), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
+- [x] #14 Text member with consent (S16): migration `20261223010000_text_reminders.sql` (**not pushed live**), consent checkbox, owner template, privacy notice draft4.
+- [x] Backup `2026-12-22_1200`; restore test 67 of 67; rules check on the local copy 0 of 153 failed; browser 30 of 30 (sample data, 390 px).
+
 ## Photos, parts list, access notice (2026-12-22)
 
 - [x] S13: picture uploads fixed for iPhone in all 5 places (one reader with a fallback, HEIC where the phone can open it, "Choose from photos", plain error + "Reason:"). Sample data: 18 of 18 browser checks. Not tested on a real phone yet.

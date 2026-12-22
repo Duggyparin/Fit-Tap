@@ -57,6 +57,7 @@ export const CHECKIN_STATUS: Record<CheckinResult, StatusLook> = {
   frozen: { tone: 'danger', icon: Snowflake, label: 'Frozen' },
   disabled: { tone: 'danger', icon: Ban, label: 'Card disabled' },
   unknown: { tone: 'muted', icon: CircleQuestionMark, label: 'Unknown card' },
+  repeat: { tone: 'danger', icon: CircleX, label: 'Repeat tap' },
 }
 
 export const NO_CARD_STATUS: StatusLook = { tone: 'muted', icon: CreditCard, label: 'No card' }

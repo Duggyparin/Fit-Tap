@@ -41,7 +41,11 @@ export const checkins: Checkin[] = [
   checkin(509, 47, M.rhea, '04BCDEF0123AAB', 'disabled', 'online'), // lost card
   checkin(510, 52, M.rhea, null, 'allowed', 'manual'),
   checkin(511, 55, null, '04FC99AABBCCC3', 'unknown', 'online', BACK_DOOR_ID), // unknown card
+  // Card sharing protection (#40): Kristine tapped again 12 minutes later
+  // (flagged), Bea 18 minutes later (refused, as in Block mode).
+  { ...checkin(515, 58, M.kristine, '04E4F506172834', 'allowed', 'online'), repeat_minutes: 12 },
   checkin(512, 70, M.kristine, '04E4F506172834', 'allowed', 'online'),
   checkin(513, 95, M.jose, '04172839ABCD67', 'expired', 'online'),
+  { ...checkin(516, 112, M.bea, '04ABCDEF01239A', 'repeat', 'online'), repeat_minutes: 18 },
   checkin(514, 130, M.bea, '04ABCDEF01239A', 'allowed', 'online'),
 ]

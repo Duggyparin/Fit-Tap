@@ -1020,6 +1020,347 @@ select 'Access notice: it is written to the audit log by the admin',
        string_agg(detail, ' | ')
 from public.audit_log where action = 'access_notice_sent' and gym_id = 'a0000000-0000-4000-8000-000000000001';
 
+-- ---------- Card sharing protection (#40, migration 20261223000000) ----------
+-- Eva (gym A, valid membership, card 04EEEEEEEEEEEE). Time is moved by
+-- shifting her saved taps back, because now() is fixed inside this test.
+reset role;
+insert into public.member (member_id, gym_id, member_number, full_name, phone, photo_url, consent_at, consent_version) values
+  ('d0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000001', 50, 'Eva Test', '0917 000 0005', 'a0000000-0000-4000-8000-000000000001/50.jpg', now(), 'test');
+insert into public.membership (membership_id, gym_id, member_id, plan_id, start_date, end_date, status) values
+  ('e0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', public.manila_today() - 1, public.manila_today() + 28, 'active');
+insert into public.nfc_card (gym_id, member_id, card_uid, card_number, status) values
+  ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000005', '04EEEEEEEEEEEE', 'T-0050', 'active');
+-- Earlier tests leave a link request waiting on the test scanner; close it.
+update public.link_request set status = 'cancelled' where status = 'pending';
+
+insert into fittap_test.results (name, passed, detail)
+select 'Repeat taps: new gyms start with Flag only and 30 minutes',
+       bool_and(repeat_tap_mode = 'flag' and repeat_tap_minutes = 30), string_agg(repeat_tap_mode || ' ' || repeat_tap_minutes, ', ')
+from public.gym where gym_id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002');
+
+set local role service_role;
+do $$
+declare
+  v_hash  text := (select v from fittap_test.vars where k = 'hash_a');
+  v_reply jsonb;
+  v_rows  integer;
+  v_last  public.checkin;
+begin
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  select count(*) into v_rows from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005';
+  insert into fittap_test.results values ('Repeat taps: a first tap is allowed and saved, without a flag',
+    (v_reply ->> 'allowed')::boolean and v_rows = 1
+      and (select repeat_minutes from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005') is null,
+    v_reply::text || ' rows=' || v_rows);
+
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  select count(*) into v_rows from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005';
+  insert into fittap_test.results values ('Repeat taps: the same card within 10 seconds is the same tap (not saved again)',
+    (v_reply ->> 'allowed')::boolean and v_rows = 1, v_reply::text || ' rows=' || v_rows);
+end $$;
+
+reset role;
+update public.checkin set scanned_at = scanned_at - interval '60 seconds' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_rows  integer := (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005');
+begin
+  insert into fittap_test.results values ('Repeat taps: under 2 minutes is "already checked in": green, not saved, no flag',
+    (v_reply ->> 'allowed')::boolean and v_reply ->> 'reason' = 'ok' and v_rows = 1, v_reply::text || ' rows=' || v_rows);
+end $$;
+
+reset role;
+update public.checkin set scanned_at = scanned_at - interval '11 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_last  public.checkin;
+begin
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Flag only lets a tap after 12 minutes in, flagged "12 min"',
+    (v_reply ->> 'allowed')::boolean and v_last.result = 'allowed' and v_last.repeat_minutes = 12,
+    v_reply::text || ' result=' || v_last.result || ' minutes=' || coalesce(v_last.repeat_minutes::text, 'null'));
+end $$;
+
+-- Off: a normal check-in.
+reset role;
+update public.gym set repeat_tap_mode = 'off' where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.checkin set scanned_at = scanned_at - interval '5 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_last  public.checkin;
+begin
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Off saves a normal check-in without a flag',
+    (v_reply ->> 'allowed')::boolean and v_last.repeat_minutes is null and v_last.scanned_at = now(), v_reply::text);
+end $$;
+
+
+-- Block: refused with reason "repeat"; the same card again within 10 s stays refused.
+reset role;
+update public.gym set repeat_tap_mode = 'block' where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.checkin set scanned_at = scanned_at - interval '20 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_hash  text := (select v from fittap_test.vars where k = 'hash_a');
+  v_reply jsonb;
+  v_last  public.checkin;
+  v_rows  integer;
+begin
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Block refuses a tap after 20 minutes (reason repeat, saved as repeat)',
+    not (v_reply ->> 'allowed')::boolean and v_reply ->> 'reason' = 'repeat' and v_last.result = 'repeat'
+      and v_last.repeat_minutes = 20, v_reply::text);
+  insert into fittap_test.vars values ('repeat_tap', v_last.checkin_id::text);
+
+  select count(*) into v_rows from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005';
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  insert into fittap_test.results values ('Repeat taps: Block: the same card within 10 seconds stays refused, not saved again',
+    v_reply ->> 'reason' = 'repeat'
+      and (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005') = v_rows,
+    v_reply::text);
+end $$;
+
+-- "Allow anyway"
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  perform public.allow_repeat_tap((select v from fittap_test.vars where k = 'repeat_tap')::uuid);
+  insert into fittap_test.results values ('Repeat taps: another gym''s owner cannot "Allow anyway"', false, 'it was allowed');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: another gym''s owner cannot "Allow anyway"', sqlerrm = 'checkin_not_found', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_in public.checkin;
+begin
+  v_in := public.allow_repeat_tap((select v from fittap_test.vars where k = 'repeat_tap')::uuid);
+  insert into fittap_test.results values ('Repeat taps: staff can "Allow anyway": a check-in that records who allowed it',
+    v_in.result = 'allowed' and v_in.source = 'manual'
+      and v_in.allowed_by = 'b0000000-0000-4000-8000-000000000002'
+      and v_in.override_of = (select v from fittap_test.vars where k = 'repeat_tap')::uuid,
+    v_in.result || ' ' || v_in.source);
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: staff can "Allow anyway": a check-in that records who allowed it', false, sqlerrm);
+end $$;
+do $$
+begin
+  perform public.allow_repeat_tap((select v from fittap_test.vars where k = 'repeat_tap')::uuid);
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" works only once per tap', false, 'allowed twice');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" works only once per tap', sqlerrm = 'already_allowed', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.allow_repeat_tap((select checkin_id from public.checkin
+    where member_id = 'd0000000-0000-4000-8000-000000000005' and result = 'allowed' and source = 'online' limit 1));
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" refuses a tap that was not refused', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" refuses a tap that was not refused', sqlerrm = 'checkin_not_found', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_repeat_tap_settings('off', 30);
+  insert into fittap_test.results values ('Repeat taps: staff cannot change the setting (owner only)', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: staff cannot change the setting (owner only)', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  update public.checkin set repeat_minutes = 0 where member_id = 'd0000000-0000-4000-8000-000000000005';
+  insert into fittap_test.results values ('Repeat taps: the browser cannot change check-ins directly', false, 'the update was accepted');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: the browser cannot change check-ins directly', sqlstate = '42501', sqlerrm);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Repeat taps: staff can read the flag for the live Check-ins screen', count(*) >= 2, count(*) || ' visible'
+from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' and repeat_minutes is not null;
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Repeat taps: "Allow anyway" is in the gym log with the member number, not the name',
+       count(*) = 1 and bool_and(detail like 'Member #50,%' and detail not like '%Eva%'), string_agg(detail, ' | ')
+from public.gym_audit_log where action = 'repeat_tap_allowed';
+
+-- Right after "Allow anyway", the card is green ("already checked in", not saved).
+update public.checkin set scanned_at = now() - interval '30 seconds'
+where checkin_id = (select v from fittap_test.vars where k = 'repeat_tap')::uuid;
+set local role service_role;
+do $$
+declare
+  v_rows  integer := (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005');
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+begin
+  insert into fittap_test.results values ('Repeat taps: right after "Allow anyway" the card is green (already checked in)',
+    (v_reply ->> 'allowed')::boolean
+      and (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005') = v_rows,
+    v_reply::text);
+end $$;
+
+-- After the window: normal again.
+reset role;
+update public.checkin set scanned_at = scanned_at - interval '45 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_last  public.checkin;
+begin
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Block lets a tap after the 30-minute window in, without a flag',
+    (v_reply ->> 'allowed')::boolean and v_last.repeat_minutes is null and v_last.scanned_at = now(), v_reply::text);
+end $$;
+
+-- An ended membership gets the normal "expired", never "repeat".
+reset role;
+update public.membership set start_date = public.manila_today() - 30, end_date = public.manila_today() - 1
+where membership_id = 'e0000000-0000-4000-8000-000000000005';
+update public.checkin set scanned_at = scanned_at - interval '15 seconds' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+begin
+  insert into fittap_test.results values ('Repeat taps: an ended membership is "expired", never "repeat"',
+    v_reply ->> 'reason' = 'expired', v_reply::text);
+end $$;
+
+-- Owner settings.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.save_repeat_tap_settings('lock', 30);
+  insert into fittap_test.results values ('Repeat taps: an unknown mode is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: an unknown mode is refused', sqlerrm = 'bad_repeat_mode', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_repeat_tap_settings('flag', 3);
+  insert into fittap_test.results values ('Repeat taps: a window under 5 minutes is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: a window under 5 minutes is refused', sqlerrm = 'bad_repeat_minutes', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_repeat_tap_settings('flag', 45);
+  insert into fittap_test.results values ('Repeat taps: the owner saves Flag only, 45 minutes',
+    (select repeat_tap_mode = 'flag' and repeat_tap_minutes = 45 from public.gym
+     where gym_id = 'a0000000-0000-4000-8000-000000000001'), null);
+end $$;
+reset role;
+
+-- ---------- Text member with consent (#14, migration 20261223010000) ----------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Texts: members start without consent', bool_and(text_consent_at is null), count(*) || ' members'
+from public.member where member_id in ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002');
+do $$
+begin
+  perform public.record_reminder('d0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Texts: a tap is refused for a member who did not agree', false, 'it was recorded');
+exception when others then
+  insert into fittap_test.results values ('Texts: a tap is refused for a member who did not agree', sqlerrm = 'no_text_consent', sqlerrm);
+end $$;
+do $$
+declare
+  v_yes uuid;
+  v_no  uuid;
+begin
+  v_yes := public.register_member('Texty Yes', '0917 000 0011', null,
+    'a0000000-0000-4000-8000-000000000001/y.jpg', 'test', 'c0000000-0000-4000-8000-000000000001', 'cash', null, true);
+  v_no := public.register_member('Texty No', '0917 000 0012', null,
+    'a0000000-0000-4000-8000-000000000001/n.jpg', 'test', 'c0000000-0000-4000-8000-000000000001', 'cash', null);
+  insert into fittap_test.results values ('Texts: registration saves the consent only when ticked',
+    (select text_consent_at is not null from public.member where member_id = v_yes)
+      and (select text_consent_at is null from public.member where member_id = v_no), null);
+  insert into fittap_test.vars values ('texty_yes', v_yes::text);
+end $$;
+do $$
+begin
+  update public.member set text_consent_at = now() where member_id = 'd0000000-0000-4000-8000-000000000001';
+  insert into fittap_test.results values ('Texts: the browser cannot set the consent directly', false, 'the update was accepted');
+exception when others then
+  insert into fittap_test.results values ('Texts: the browser cannot set the consent directly', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_reminder public.renewal_reminder;
+begin
+  perform public.set_text_consent('d0000000-0000-4000-8000-000000000001', true);
+  v_reminder := public.record_reminder('d0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Texts: staff tick the consent, then a tap is recorded (who and which member)',
+    v_reminder.sent_by = 'b0000000-0000-4000-8000-000000000002'
+      and v_reminder.member_id = 'd0000000-0000-4000-8000-000000000001', null);
+end $$;
+do $$
+begin
+  perform public.save_text_template('Hi <first name>, <gym name> ends <date>.');
+  insert into fittap_test.results values ('Texts: staff cannot change the template (owner only)', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Texts: staff cannot change the template (owner only)', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  perform public.set_text_consent('d0000000-0000-4000-8000-000000000001', false);
+  insert into fittap_test.results values ('Texts: another gym''s owner cannot change the consent', false, 'it was changed');
+exception when others then
+  insert into fittap_test.results values ('Texts: another gym''s owner cannot change the consent', sqlerrm = 'member_not_found', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.save_text_template('Hi <first name>, see you at the gym!');
+  insert into fittap_test.results values ('Texts: a template without <gym name> and <date> is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Texts: a template without <gym name> and <date> is refused', sqlerrm = 'template_placeholders', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_text_template('<first name> <gym name> <date> ' || repeat('x', 300));
+  insert into fittap_test.results values ('Texts: a template over 300 characters is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Texts: a template over 300 characters is refused', sqlerrm = 'template_too_long', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_text_template('Hi <first name>, your <gym name> membership ends on <date>. Salamat!');
+  insert into fittap_test.results values ('Texts: the owner saves a template with the 3 placeholders',
+    (select text_template like 'Hi <first name>%' from public.gym where gym_id = 'a0000000-0000-4000-8000-000000000001'), null);
+  perform public.save_text_template('  ');
+  insert into fittap_test.results values ('Texts: an empty template means the default text',
+    (select text_template is null from public.gym where gym_id = 'a0000000-0000-4000-8000-000000000001'), null);
+end $$;
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Texts: consent changes are in the gym log with the member number, not the name',
+       count(*) = 1 and bool_and(detail = 'Member #1'), string_agg(action || ': ' || detail, ' | ')
+from public.gym_audit_log where action in ('text_consent_on', 'text_consent_off');
+
+update public.member set anonymized_at = now(), full_name = 'Former member', phone = null
+where member_id = (select v from fittap_test.vars where k = 'texty_yes')::uuid;
+insert into fittap_test.results (name, passed, detail)
+select 'Texts: anonymizing a member removes the consent', text_consent_at is null, coalesce(text_consent_at::text, 'removed')
+from public.member where member_id = (select v from fittap_test.vars where k = 'texty_yes')::uuid;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

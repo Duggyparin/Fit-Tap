@@ -10,7 +10,13 @@ import KpiCard from '../components/KpiCard'
 import ManualCheckinDialog from '../components/ManualCheckinDialog'
 import { matchesFilter, summaryHint, type CheckinFilter } from '../lib/checkins'
 import { EXPIRING_DAYS } from '../lib/constants'
-import { clearCheckins, simulateTap, useCheckinSummary, useTodayCheckins } from '../lib/data'
+import {
+  clearCheckins,
+  simulateRepeatTap,
+  simulateTap,
+  useCheckinSummary,
+  useTodayCheckins,
+} from '../lib/data'
 import { LIVE } from '../lib/supabase'
 import { formatDate, todayInManila } from '../lib/format'
 
@@ -44,6 +50,9 @@ export default function CheckinsPage() {
             <>
               <Button variant="secondary" onClick={simulateTap}>
                 Simulate tap
+              </Button>
+              <Button variant="secondary" onClick={simulateRepeatTap}>
+                Simulate second tap
               </Button>
               <Button variant="secondary" onClick={clearCheckins}>
                 Clear feed

@@ -23,6 +23,11 @@ const ACTION: Record<GymAuditAction, string> = {
   wifi_local_forgotten: 'Scanner told to forget a network',
   ticket_created: 'Support ticket created',
   ticket_closed: 'Support ticket closed',
+  repeat_tap_allowed: 'Repeat tap allowed anyway',
+  repeat_tap_settings: 'Card sharing setting changed',
+  text_consent_on: 'Member agreed to text reminders',
+  text_consent_off: 'Member stopped text reminders',
+  text_template_changed: 'Reminder text changed',
 }
 
 // What the owner, staff or the system changed in this gym, newest first.
