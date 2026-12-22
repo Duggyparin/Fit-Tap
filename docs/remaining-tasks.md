@@ -41,11 +41,13 @@ Part C must be done before a real gym pays you.
       (S15, S16): the checklists are in HANDOVER.md.
 - [ ] **Test cash closing, the admin Income page, CSV export and peak hours
       on your phones** (S18-S21): the steps are in HANDOVER.md.
-- [ ] **Performance (docs/perf-report.md)**: decide on the suggested fixes:
-      Realtime on Check-ins, loading less history into the browser, the
-      heartbeat interval (over the free quota at 17 scanners). For live
-      tests 1-3: pick or create a test gym + scanner (ask Claude first).
-- [ ] **Phone test, light loading (perf fix 1)**: Check-ins, Members (all filters, search), a member page (history, payments), Renew an expired member, Text button on an expired member ("ended on"), Walk-in, Cash closing, Reports (numbers, Repeat taps, Peak hours), Settings > Activity log (Show more), Dashboard; admin: Overview numbers, Gyms list, View as gym then another gym, Audit log (Show more).
+- [x] **Performance fixes 0-5** (docs/perf-report.md "After the fixes"),
+      on branch `redesign-and-notices`, not live yet.
+- [ ] **Decide the heartbeat interval before 10 gyms** (decisions.md; over
+      the free quota at 17 scanners).
+- [ ] **Maybe later: Renew at phone speed** (1.26 s, target 1 s): draw only
+      the first 50 members in its picker, like Members.
+- [ ] **Phone test, perf fixes 1-5**: sign out and open the site (the sign-in page shows quickly), sign in, then: Check-ins, Members (all filters, search), a member page (history, payments), Renew an expired member, Text button on an expired member ("ended on"), Walk-in, Cash closing, Reports (numbers, Repeat taps, Peak hours), Settings > Activity log (Show more), Dashboard; admin: Overview numbers, Gyms list, View as gym then another gym, Audit log (Show more).
 - [ ] **After the merge: test gym + live perf tests 1-3**: push the migrations, then Claude creates "TEST - FitTap" (fake members, a test scanner; the token goes straight into an environment variable, never printed) and runs tests 1-3.
 - [ ] **Later, after the merge**: build multiple branches (#25) on a new
       branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`

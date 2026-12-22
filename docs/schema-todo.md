@@ -111,7 +111,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [ ] Match the freeze rule in `memberAccess()` (`src/lib/membership.ts`): today it denies when *any* running membership is frozen; the server uses "a frozen membership that has started". (Only matters for a frozen membership that starts in the future, which the website cannot create.)
 - [x] Link card: shows the `blocked` result ("Card is lost or disabled"); link by card number returns `not_found` for another gym's number (numbers are only unique within a gym).
 - [ ] Loading: every row is loaded after login. Fine for the first gyms; with years of check-ins, Reports should ask the database for one date range instead.
-- [ ] Live updates: polling (15 s, link mode 2 s) could become Supabase Realtime later.
+- [x] Live updates: Check-ins use Supabase Realtime (perf fix 2, 2026-12-22; fallback every 10 s). Other screens still poll (15 s, link mode 2 s).
 - [x] The website bundle was about 600 KB: each screen now loads when opened (#32), first download about 495 KB.
 
 ## Firmware 1.4.0 (written, not yet tested on hardware)
