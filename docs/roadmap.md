@@ -60,6 +60,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 | 10 | Offline mode on the scanner (cached list, queued check-ins) | Reliability | Build guide Step 8 |  |
 | 20 | Online payments through a GCash/Maya provider | Payments | Blocked: needs ID and business verification. QR codes (#27) cover payments until then |  |
 | 33 | Gyms pay their FitTap subscription in the website | Payments | Like card orders: your GCash/Maya number (Admin > Settings) plus a required receipt picture; you confirm, and the due date moves. Today the admin records these payments by hand. Later: when FitTap scales up |  |
+| 25 | Multiple branches per owner | Owners | Plan in `docs/multi-branch-plan.md` (2026-12-23): owner↔gyms list and a branch switcher; the current branch stays in `app_user.gym_id`, so the existing security rules keep working. Staff, scanners and members stay in one branch; "All branches" report; billing per branch | plan written; build on a new branch `multi-branch` from `main` after `redesign-and-notices` is merged |
 | 29 | Owner "Report scanner lost or stolen" | Scanner | See "Report scanner lost or stolen" below. Rotating and revoking tokens stays admin only (#13) |  |
 
 ## Reserved numbers (plans to come)
@@ -75,7 +76,6 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 - 17: Bulk card registration from the supplier's list of chip UIDs, by CSV file upload. (Pasting "UID, number" lines in Register batch is **done (mock)**.) Not a card generator: every chip already has a factory UID. Ask the supplier if they can send the list.
 - 18: Photo-printed cards as a premium option.
 - 19: Printable payment receipt (not an official BIR receipt).
-- 25: Multiple branches per owner.
 - 26: Door lock or turnstile control, only after the scanner is proven reliable.
 
 ## Dropped

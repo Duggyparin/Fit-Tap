@@ -42,6 +42,9 @@ Part C must be done before a real gym pays you.
 - [ ] **Test cash closing, the admin Income page, CSV export and peak hours
       on your phones** (S18-S21): the steps are in HANDOVER.md.
 - [ ] **Decide**: may the owner of a suspended gym export their data (S20)?
+- [ ] **Later, after the merge**: build multiple branches (#25) on a new
+      branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`
+      (it ends with 3 questions for you).
 - [ ] **Ask the privacy reviewer about text reminders** too (M16).
 
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your

@@ -552,6 +552,8 @@ Done when all three pass. They have **never been run**.
 - Tests: rules check on a local copy 0 of 212 failed (7 new); browser checks at 375 px 11 of 11.
 - Phone test: Reports > scroll to Peak hours > tap the darkest square; switch to Last 90 days.
 
+**Multi-branch (#25): plan only (2026-12-23).** See `docs/multi-branch-plan.md`. Build it later on a new branch `multi-branch` from `main`, after `redesign-and-notices` is merged.
+
 ### D3. LATER
 
 | Item | Notes |
