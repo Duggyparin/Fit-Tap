@@ -1,5 +1,5 @@
 import { Plus, SearchX } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import Button from '../components/Button'
 import ButtonLink from '../components/ButtonLink'
@@ -27,6 +27,10 @@ const FILTERS: { value: MemberFilter; label: string }[] = [
   { value: 'no-card', label: 'No card' },
 ]
 
+// The list draws this many members at first; "Show more" adds as many again.
+// Drawing all 1,000 rows made the screen slow on phones (perf report, 8b).
+const PAGE = 50
+
 export default function MembersPage() {
   const members = useMembers()
   const readOnly = useViewingGym() !== null
@@ -41,12 +45,21 @@ export default function MembersPage() {
   )
   const [sort, setSort] = useState<MemberSort>({ by: 'name', ascending: true })
 
-  const shown = sortMembers(
-    members.data.filter(
-      (r) => matchesRecord(r, query) && matchesMemberFilter(r, filter),
-    ),
-    sort,
+  // Worked out again only when the members, search, filter or sort change.
+  const shown = useMemo(
+    () =>
+      sortMembers(
+        members.data.filter((r) => matchesRecord(r, query) && matchesMemberFilter(r, filter)),
+        sort,
+      ),
+    [members.data, query, filter, sort],
   )
+
+  // A new search, filter or sort starts again at the first 50.
+  const listKey = `${query}|${filter}|${sort.by}|${sort.ascending}`
+  const [more, setMore] = useState({ key: listKey, limit: PAGE })
+  const limit = more.key === listKey ? more.limit : PAGE
+  const visible = shown.slice(0, limit)
 
   function reset() {
     setQuery('')
@@ -94,11 +107,25 @@ export default function MembersPage() {
       ) : (
         <>
           <div className="lg:hidden">
-            <MemberCardList records={shown} />
+            <MemberCardList records={visible} />
           </div>
           <div className="hidden lg:block">
-            <MemberTable records={shown} sort={sort} onSort={setSort} />
+            <MemberTable records={visible} sort={sort} onSort={setSort} />
           </div>
+          {shown.length > visible.length && (
+            <div className="flex flex-col items-center gap-2">
+              <p className="text-sm text-ink-muted">
+                Showing {visible.length} of {shown.length}
+              </p>
+              <Button
+                variant="secondary"
+                className="w-full lg:w-auto"
+                onClick={() => setMore({ key: listKey, limit: limit + PAGE })}
+              >
+                Show {Math.min(PAGE, shown.length - visible.length)} more
+              </Button>
+            </div>
+          )}
         </>
       )}
 
