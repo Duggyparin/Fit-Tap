@@ -8,7 +8,7 @@ import PageHeader from '../../components/PageHeader'
 import StatusBadge from '../../components/StatusBadge'
 import { useAdminGyms } from '../../lib/adminData'
 import { formatDate } from '../../lib/format'
-import { GYM_STATUS, SUBSCRIPTION_STATUS } from '../../lib/status'
+import { GYM_STATUS, LOST_STATUS, SUBSCRIPTION_STATUS } from '../../lib/status'
 
 export default function AdminGymsPage() {
   const gyms = useAdminGyms().data
@@ -46,7 +46,7 @@ export default function AdminGymsPage() {
               </p>
               <div className="flex flex-wrap gap-2 lg:w-64 lg:justify-end">
                 <StatusBadge {...GYM_STATUS[g.gym.status]} />
-                <StatusBadge {...SUBSCRIPTION_STATUS[g.subscription]} />
+                {g.loss ? <StatusBadge {...LOST_STATUS} /> : <StatusBadge {...SUBSCRIPTION_STATUS[g.subscription]} />}
               </div>
             </Link>
             <div className="border-t border-line px-4 py-3 lg:max-w-md">

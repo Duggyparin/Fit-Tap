@@ -63,6 +63,8 @@ export type AuditAction =
   | 'payment_recorded'
   | 'gym_suspended'
   | 'gym_reactivated'
+  | 'gym_marked_lost'
+  | 'gym_lost_undone'
   | 'view_as_started'
   | 'scanner_registered'
   | 'token_rotated'
@@ -208,6 +210,15 @@ export interface RenewalReminder {
 
 // "Access ending soon": sent by the platform admin to a gym's owners, at most
 // once per gym per Manila day. The owner's dashboard banner reads it.
+// A gym that stopped using FitTap (#42). Admin only: owners never see it.
+export interface GymLoss {
+  gym_id: Uuid
+  left_on: DateString
+  reason: string
+  marked_by: Uuid | null
+  marked_at: Timestamp
+}
+
 export interface GymAccessNotice {
   notice_id: Uuid
   gym_id: Uuid

@@ -34,6 +34,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 | 35 | Add, reorder, remove the scanner's Wi-Fi networks from the website (while online) | Scanner | Build step (c): up to 3 networks, picked up through the heartbeat; passwords write-only, in Vault. See "Scanner Wi-Fi setup" below | built without hardware (2026-12-14): migration (52/52 rules checks, local copy), check-in function (curl-tested locally), Settings > Scanner Wi-Fi, firmware 1.5.0 written. Migration applied, function deployed and website pushed 2026-12-14; firmware compiles (2026-12-15), not hardware-tested |
 | 34 | Scanner Wi-Fi setup over Bluetooth from the website | Scanner | Build step (d): Web Bluetooth (Chrome on Android and computers), phone's own pairing prompt with the OLED code. See "Scanner Wi-Fi setup" below | built without hardware (2026-12-14): website Bluetooth flow (simulated scanner on sample data) + firmware NimBLE code written; firmware compiles (2026-12-15), not hardware-tested |
 | 23 (minimal) | Anonymize member | Privacy | Owner only, with confirmation. Removes name, phone, email and photo; the name becomes "Former member #123". Payments, memberships and check-ins are kept | done (mock) |
+| 42 | Admin income dashboard + "Mark gym as lost" | Admin | See "Admin income dashboard" below | built 2026-12-23 on branch `redesign-and-notices` (0 of 194 rules checks failed on a local copy); migration not pushed live |
 | 41 | Daily cash closing report | Payments | See "Daily cash closing" below | built 2026-12-23 on branch `redesign-and-notices` (0 of 180 rules checks failed on a local copy); migration not pushed live |
 | 40 | Card sharing protection | Scanner | See "Card sharing protection" below. Server only, no firmware change | built 2026-12-23 on branch `redesign-and-notices` (0 of 153 rules checks failed on a local copy, browser 30/30); migration not pushed live |
 
@@ -114,6 +115,11 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 - "Send reminder" appears on the Members "Expiring" filter, the member profile and the Dashboard, not only Reports.
 - Phase 2 (later): automatic SMS through a provider, once registered; the cost goes into the subscription price.
 - Update (decided 2026-12-23): the button is called **Text**. It shows only for members who ticked "May we text you reminders?" (registration and member profile, unticked by default) and have a valid mobile number (09XXXXXXXXX or +639XXXXXXXXX); otherwise it says why. The owner edits the message in Settings (must keep `<first name>`, `<gym name>`, `<date>`); FitTap writes "ends on" or "ended on". Each tap is logged (who, when, member), never the text. Automatic SMS (for example Semaphore) only after DTI registration, because PH networks require a registered sender name.
+
+### Admin income dashboard (#42): DECIDED 2026-12-23
+- Cards: gyms by status (lost counted separately), expected this month, collected this month, overdue amount counted from the due date, gyms lost this month. A 6-month collected chart; gyms due in the next 14 days with "Send access notice".
+- "Mark gym as lost": date + reason, admin only, logged; can be undone. It does not change status, scanner or billing.
+- Collected = subscriptions and setup fees; card orders are not included.
 
 ### Daily cash closing (#41): DECIDED 2026-12-23
 - Owner: any day. Totals by method (Cash, GCash, Maya), by type (new members, renewals, walk-ins) and by the staff member who recorded each payment, plus every payment. Card sales and "other" are left out until something records them.

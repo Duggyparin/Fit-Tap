@@ -120,6 +120,9 @@ export const GYM_STATUS: Record<GymStatus, StatusLook> = {
   suspended: { tone: 'danger', icon: Ban, label: 'Suspended' },
 }
 
+// A gym that stopped using FitTap (#42), shown next to its status.
+export const LOST_STATUS: StatusLook = { tone: 'muted', icon: CircleSlash, label: 'Lost' }
+
 export const SUBSCRIPTION_STATUS: Record<SubscriptionState, StatusLook> = {
   trial: { tone: 'muted', icon: Clock, label: 'Not billed yet' },
   paid: { tone: 'success', icon: CircleCheck, label: 'Paid up' },

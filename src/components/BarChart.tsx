@@ -13,10 +13,12 @@ export default function BarChart({
   bars,
   unit,
   labelEvery = 1,
+  peakLabel = 'Busiest',
 }: {
   bars: Bar[]
   unit: (value: number) => string // e.g. 3 -> "3 check-ins"
   labelEvery?: number // show every nth axis label
+  peakLabel?: string // "Busiest: …" by default
 }) {
   const [active, setActive] = useState<string | null>(null)
   const max = Math.max(1, ...bars.map((b) => b.value))
@@ -29,7 +31,7 @@ export default function BarChart({
         {shown
           ? `${shown.name}: ${unit(shown.value)}`
           : peak && peak.value > 0
-            ? `Busiest: ${peak.name}, ${unit(peak.value)}`
+            ? `${peakLabel}: ${peak.name}, ${unit(peak.value)}`
             : 'No data yet'}
       </p>
       <div

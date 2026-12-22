@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import AccessNoticeButton from '../../components/admin/AccessNoticeButton'
 import BillingDialog from '../../components/admin/BillingDialog'
+import GymLossPanel from '../../components/admin/GymLossPanel'
 import GymPaymentDialog from '../../components/admin/GymPaymentDialog'
 import Button from '../../components/Button'
 import ButtonLink from '../../components/ButtonLink'
@@ -17,7 +18,7 @@ import { reactivateGym, startViewAs, suspendGym, useAdminGym } from '../../lib/a
 import { formatDate, formatPeso } from '../../lib/format'
 import { METHOD_LABEL } from '../../lib/payments'
 import { cyclePrice, GRACE_DAYS } from '../../lib/platform'
-import { GYM_STATUS, SUBSCRIPTION_STATUS } from '../../lib/status'
+import { GYM_STATUS, LOST_STATUS, SUBSCRIPTION_STATUS } from '../../lib/status'
 import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 
@@ -56,7 +57,12 @@ export default function AdminGymPage() {
       <PageHeader
         title={gym.gym_name}
         subtitle={`${gym.city} · ${owner ? `${owner.display_name} (${owner.email})` : 'No owner yet'}`}
-        action={<StatusBadge {...GYM_STATUS[gym.status]} />}
+        action={
+          <span className="flex flex-wrap justify-end gap-2">
+            <StatusBadge {...GYM_STATUS[gym.status]} />
+            {detail.loss && <StatusBadge {...LOST_STATUS} />}
+          </span>
+        }
       />
 
       <Button
@@ -167,6 +173,10 @@ export default function AdminGymPage() {
           <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Access notice to the owner</h3>
           <div className="px-4 pt-2 pb-4">
             <AccessNoticeButton summary={detail} />
+          </div>
+          <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Lost customer</h3>
+          <div className="px-4 pt-2 pb-4">
+            <GymLossPanel gym={gym} loss={detail.loss} />
           </div>
           <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Payment history</h3>
           {payments.length === 0 ? (

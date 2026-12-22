@@ -22,6 +22,7 @@ const AdminGymPage = lazy(() => import('./pages/admin/AdminGymPage'))
 const AdminGymsPage = lazy(() => import('./pages/admin/AdminGymsPage'))
 const AdminMorePage = lazy(() => import('./pages/admin/AdminMorePage'))
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'))
+const AdminIncomePage = lazy(() => import('./pages/admin/AdminIncomePage'))
 const AdminOwnersPage = lazy(() => import('./pages/admin/AdminOwnersPage'))
 const AdminScannersPage = lazy(() => import('./pages/admin/AdminScannersPage'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
@@ -69,6 +70,7 @@ export default function App() {
             <Route path="admin" element={<RequireAdmin />}>
               <Route element={<AdminShell />}>
                 <Route index element={<AdminOverviewPage />} />
+                <Route path="income" element={<AdminIncomePage />} />
                 <Route path="gyms" element={<AdminGymsPage />} />
                 <Route path="gyms/:id" element={<AdminGymPage />} />
                 <Route path="owners" element={<AdminOwnersPage />} />

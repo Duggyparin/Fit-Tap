@@ -20,6 +20,8 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   payment_recorded: 'Payment recorded',
   gym_suspended: 'Gym suspended',
   gym_reactivated: 'Gym reactivated',
+  gym_marked_lost: 'Gym marked as lost',
+  gym_lost_undone: 'Gym back as a customer',
   view_as_started: 'Viewed as gym',
   scanner_registered: 'Scanner registered',
   token_rotated: 'Token rotated',

@@ -3,7 +3,7 @@
 // database function that checks the caller is a platform admin and writes the
 // audit log in the same transaction; sample mode changes the mock data.
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ADMIN_ID, OWNER_ID, STAFF_ID } from '../mock'
 import type {
   AccessRequest,
@@ -15,6 +15,7 @@ import type {
   CardBatchStatus,
   Gym,
   GymAccessNotice,
+  GymLoss,
   GymPayment,
   GymPaymentKind,
   PlatformContact,
@@ -63,6 +64,7 @@ import {
 import { sampleTestEmail } from './sampleEmail'
 import { isOpenStatus, MAX_PHOTOS, MAX_TEXT, SEVERITY_ORDER, targetAt } from './support'
 import { dayOf } from './reports'
+import { sampleIncome, type IncomeSummary } from './income'
 import { isScannerOnline } from './scanners'
 import { currentUserId, db, newId, rememberUser, update, useAll, type Db, type QrMethod } from './store'
 import { LIVE } from './supabase'
@@ -91,6 +93,7 @@ export interface GymSummary {
   daysLeft: number | null // until next_due_date; null while on trial
   lastNotice: GymAccessNotice | null // newest "access ending soon" notice
   noticeSentToday: boolean
+  loss: GymLoss | null // marked as lost (#42)
 }
 
 function summarize(data: Db, gym: Gym): GymSummary {
@@ -130,6 +133,7 @@ function summarize(data: Db, gym: Gym): GymSummary {
     daysLeft: gym.next_due_date ? daysLeft(gym.next_due_date, today) : null,
     lastNotice,
     noticeSentToday: lastNotice?.sent_day === today,
+    loss: data.gymLosses.find((l) => l.gym_id === gym.gym_id) ?? null,
   }
 }
 
@@ -176,7 +180,7 @@ export interface Alert {
 }
 
 export interface Overview {
-  byStatus: Record<Gym['status'], number>
+  byStatus: Record<Gym['status'] | 'lost', number> // lost gyms count only as lost
   activeMembers: number
   checkinsToday: number
   scannersOffline: number
@@ -198,6 +202,7 @@ export function useOverview(): Query<Overview> {
 
   const alerts: Alert[] = []
   for (const g of gyms) {
+    if (g.loss) continue // a lost gym needs no reminders
     const { gym_id: gymId, gym_name: name } = g.gym
     const suspended = g.gym.status === 'suspended'
     if (g.subscription === 'grace' || g.subscription === 'overdue') {
@@ -242,14 +247,20 @@ export function useOverview(): Query<Overview> {
     }
   }
 
-  const count = (status: Gym['status']) => gyms.filter((g) => g.gym.status === status).length
+  const kept = gyms.filter((g) => !g.loss)
+  const count = (status: Gym['status']) => kept.filter((g) => g.gym.status === status).length
   return {
     data: {
-      byStatus: { active: count('active'), trial: count('trial'), suspended: count('suspended') },
+      byStatus: {
+        active: count('active'),
+        trial: count('trial'),
+        suspended: count('suspended'),
+        lost: gyms.length - kept.length,
+      },
       activeMembers: gyms.reduce((sum, g) => sum + g.activeMembers, 0),
       checkinsToday: gyms.reduce((sum, g) => sum + g.checkinsToday, 0),
       scannersOffline: deployed.filter((s) => !isScannerOnline(s, now)).length,
-      overdueGyms: gyms.filter(
+      overdueGyms: kept.filter(
         (g) =>
           g.subscription === 'grace' ||
           g.subscription === 'overdue' ||
@@ -260,6 +271,33 @@ export function useOverview(): Query<Overview> {
     },
     isLoading: false,
   }
+}
+
+// ---------- Income (#42) ----------
+
+// Every total of the Income page. LIVE: one database function; sample: the
+// same rules in income.ts. Fetched again after every save (the store reloads).
+export function useIncome(): { data: IncomeSummary | null; isLoading: boolean; error: string | null } {
+  const data = useAll()
+  const [fetched, setFetched] = useState<{ summary: IncomeSummary | null; error: string | null } | null>(null)
+
+  useEffect(() => {
+    if (!LIVE) return
+    let active = true
+    call<IncomeSummary>('admin_income_summary', {})
+      .then((summary) => active && setFetched({ summary, error: null }))
+      .catch((problem) => active && setFetched({ summary: null, error: messageFor(problem) }))
+    return () => {
+      active = false
+    }
+  }, [data.gymPayments, data.gyms, data.gymLosses])
+
+  const sample = useMemo(
+    () => (LIVE ? null : sampleIncome(data.gyms, data.gymPayments, data.gymLosses, todayInManila())),
+    [data.gyms, data.gymPayments, data.gymLosses],
+  )
+  if (!LIVE) return { data: sample, isLoading: false, error: null }
+  return { data: fetched?.summary ?? null, isLoading: fetched === null, error: fetched?.error ?? null }
 }
 
 // ---------- Actions (each writes the audit log) ----------
@@ -729,6 +767,44 @@ export async function sendAccessNotice(gymId: string) {
       ],
     },
     entry('access_notice_sent', gymId, `Access ends ${end} (${daysLeftText(days)})`),
+  )
+}
+
+// "Mark gym as lost": the date they stopped and why (admin only, #42).
+// Changes nothing else; the gym only leaves expected and overdue income.
+export async function markGymLost(gymId: string, leftOn: string, reason: string) {
+  const text = reason.trim()
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym) throw friendly('gym_not_found')
+  if (!leftOn || leftOn > todayInManila() || leftOn < dayOf(gym.created_at)) throw friendly('bad_day')
+  if (!text) throw friendly('reason_required')
+  if (text.length > 300) throw friendly('reason_too_long')
+  if (LIVE) {
+    await save('admin_mark_gym_lost', { p_gym_id: gymId, p_left_on: leftOn, p_reason: text })
+    return
+  }
+  const loss: GymLoss = {
+    gym_id: gymId,
+    left_on: leftOn,
+    reason: text,
+    marked_by: currentUserId(),
+    marked_at: new Date().toISOString(),
+  }
+  commit(
+    { gymLosses: [loss, ...db.gymLosses.filter((l) => l.gym_id !== gymId)] },
+    entry('gym_marked_lost', gymId, `Left on ${formatDate(leftOn)}: ${text}`),
+  )
+}
+
+export async function unmarkGymLost(gymId: string) {
+  if (LIVE) {
+    await save('admin_unmark_gym_lost', { p_gym_id: gymId })
+    return
+  }
+  if (!db.gymLosses.some((l) => l.gym_id === gymId)) throw friendly('not_lost')
+  commit(
+    { gymLosses: db.gymLosses.filter((l) => l.gym_id !== gymId) },
+    entry('gym_lost_undone', gymId, 'Back as a customer'),
   )
 }
 

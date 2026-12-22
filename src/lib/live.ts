@@ -16,6 +16,7 @@
 import type { AuthChangeEvent } from '@supabase/supabase-js'
 import type {
   GymAccessNotice,
+  GymLoss,
   AccessRequest,
   AccessStatus,
   AppNotification,
@@ -81,6 +82,7 @@ const OPTIONAL_TABLES = new Set([
   'notify_setting',
   'email_outbox',
   'gym_access_notice',
+  'gym_loss',
 ])
 
 // Missing (migration not pushed yet) or not readable (42501: a grant is
@@ -282,6 +284,7 @@ export async function loadAll(): Promise<void> {
     support,
     notifySettings,
     emailLog,
+    gymLosses,
   ] = await Promise.all([
     fetchAll<GymRow>('gym', 'created_at'),
     fetchAll<AppUser>('app_user', 'user_id'),
@@ -309,6 +312,8 @@ export async function loadAll(): Promise<void> {
     fetchSupport(),
     fetchAll<NotifySetting>('notify_setting', 'updated_at'),
     loadEmailLog(),
+    // Admin only (#42); everyone else reads no rows.
+    fetchAll<GymLoss>('gym_loss', 'marked_at'),
   ])
 
   // FitTap's own QR paths (columns from 20261223020000; missing before it is live).
@@ -384,6 +389,7 @@ export async function loadAll(): Promise<void> {
     notifications,
     renewalReminders,
     accessNotices,
+    gymLosses,
   })
 }
 

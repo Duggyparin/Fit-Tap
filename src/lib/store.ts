@@ -10,6 +10,7 @@ import * as mock from '../mock'
 import type { CashClosing } from './cash'
 import type {
   GymAccessNotice,
+  GymLoss,
   AccessRequest,
   AppNotification,
   CardBatchEvent,
@@ -128,6 +129,8 @@ const sampleDb = {
   accessNotices: [] as GymAccessNotice[],
   // Daily cash closings (#41). Sample: yesterday was closed 50 pesos short.
   cashClosings: mock.cashClosings as CashClosing[],
+  // Gyms that stopped using FitTap (#42, admin only).
+  gymLosses: platform.gymLosses as GymLoss[],
   cardBatchEvents: [] as CardBatchEvent[],
   // Scanner Wi-Fi networks of the gym(s) the user may see (#35).
   wifiNetworks: mock.wifiNetworks as GymWifiNetwork[],
@@ -197,6 +200,7 @@ export const EMPTY_DB: Db = {
   renewalReminders: [],
   accessNotices: [],
   cashClosings: [],
+  gymLosses: [],
   cardBatchEvents: [],
   wifiNetworks: [],
   tickets: [],

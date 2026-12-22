@@ -523,6 +523,16 @@ Done when all three pass. They have **never been run**.
 - Tests: rules check on a local copy 0 of 180 failed (18 new); browser checks with sample data (staff own totals, closing, "Changed after closing", owner per-staff and yesterday's sample closing, 50 pesos short).
 - Phone test: as Staff, More > Cash closing > type the cash > Close the day. Record a cash walk-in: the closing shows "Cash came in after closing" and the walk-in is marked. As Owner: pick yesterday.
 
+**S19. Admin income dashboard and "Mark gym as lost" (#42): built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+- Admin > **Income** (phone: More > Income). Cards: expected this month, collected this month, overdue (every missed cycle counted from the due date) and gyms lost this month. Also: gyms by status (Active, Trial, Suspended, Lost), a 6-month "collected" bar chart, gyms due in the next 14 days (each with **Send access notice**), the overdue list and the lost list.
+- "Expected this month" = payments that covered a due date in this month + due dates in this month still unpaid. "Collected" = subscriptions and setup fees by the Manila day paid. Card orders are not included.
+- Gym page > **Lost customer** > **Mark gym as lost**: date + reason (required, 300 characters). Admin only (table `gym_loss`, the owner never sees it); written to the audit log. **Back as a customer** undoes it. A lost gym leaves expected/overdue income and the Overview alerts; status, scanner and billing do not change.
+- Totals come from one database function, `admin_income_summary()`.
+- Files: `supabase/migrations/20261223040000_admin_income.sql`, `src/pages/admin/AdminIncomePage.tsx`, `src/lib/income.ts`, `src/components/admin/GymLossPanel.tsx`.
+- Sample data: two more gyms, Harbor Fitness Hub (due in 6 days) and Riverside Gym (lost 12 days ago, "Gym closed for good").
+- Tests: rules check on a local copy 0 of 194 failed (14 new); browser checks with sample data 21 of 21.
+- Phone test: Admin > More > Income; check the cards. Open a gym > Mark gym as lost > the Income page changes > Back as a customer.
+
 ### D3. LATER
 
 | Item | Notes |

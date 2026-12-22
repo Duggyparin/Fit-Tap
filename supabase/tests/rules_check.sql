@@ -1569,6 +1569,129 @@ select 'Cash closing: each count is in the gym log, without names', count(*) = 2
        string_agg(detail, ' | ')
 from public.gym_audit_log where action = 'cash_closed';
 
+-- ---------- Admin income and lost gyms (#42, migration 20261223040000) ----------
+update public.gym set next_due_date = public.manila_today() + 5, monthly_fee_centavos = 150000,
+  billing_cycle = 'annual', annual_discount_percent = 10
+where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set next_due_date = public.manila_today() - 40, monthly_fee_centavos = 100000, billing_cycle = 'monthly'
+where gym_id = 'a0000000-0000-4000-8000-000000000002';
+update public.gym set next_due_date = public.manila_today() - 20, monthly_fee_centavos = 100000, billing_cycle = 'monthly'
+where gym_id = 'a0000000-0000-4000-8000-000000000003';
+create temp table income_before as select null::jsonb as r;
+grant all on income_before to authenticated;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_income_summary();
+  insert into fittap_test.results values ('Income: an owner cannot open the admin income summary', false, 'it opened');
+exception when others then
+  insert into fittap_test.results values ('Income: an owner cannot open the admin income summary', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000001', public.manila_today(), 'test');
+  insert into fittap_test.results values ('Lost gym: an owner cannot mark a gym as lost', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: an owner cannot mark a gym as lost', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000003', public.manila_today() + 1, 'Closed');
+  insert into fittap_test.results values ('Lost gym: a date in the future is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: a date in the future is refused', sqlerrm = 'bad_day', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000003', public.manila_today(), '   ');
+  insert into fittap_test.results values ('Lost gym: a reason is required', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: a reason is required', sqlerrm = 'reason_required', sqlerrm);
+end $$;
+do $$
+declare
+  v_r jsonb;
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000003', public.manila_today(), 'Gym closed for good');
+  v_r := public.admin_income_summary();
+  update income_before set r = v_r;
+  insert into income_before select v_r where not exists (select 1 from income_before);
+  insert into fittap_test.results values ('Income: a lost gym is listed with its reason and left out of overdue',
+    exists (select 1 from jsonb_array_elements(v_r -> 'lost') l
+            where l ->> 'gym_name' = 'Test Gym C' and l ->> 'reason' = 'Gym closed for good')
+      and not exists (select 1 from jsonb_array_elements(v_r -> 'overdue') o where o ->> 'gym_name' = 'Test Gym C')
+      and (v_r -> 'by_status' ->> 'lost')::int >= 1 and (v_r ->> 'lost_month')::int >= 1,
+    (v_r -> 'lost')::text);
+  insert into fittap_test.results values ('Income: overdue counts every missed month from the due date',
+    exists (select 1 from jsonb_array_elements(v_r -> 'overdue') o
+            where o ->> 'gym_name' = 'Test Gym B' and (o ->> 'missed_cycles')::int = 2
+              and (o ->> 'amount_centavos')::int = 200000 and (o ->> 'days_late')::int = 40),
+    (v_r -> 'overdue')::text);
+  insert into fittap_test.results values ('Income: due in the next 14 days, with the annual price',
+    exists (select 1 from jsonb_array_elements(v_r -> 'due_soon') d
+            where d ->> 'gym_name' = 'Test Gym A' and (d ->> 'amount_centavos')::int = 1620000),
+    (v_r -> 'due_soon')::text);
+  insert into fittap_test.results values ('Income: six months, the last one is this month''s collected',
+    jsonb_array_length(v_r -> 'months') = 6
+      and (v_r -> 'months' -> 5 ->> 'collected_centavos')::bigint = (v_r ->> 'collected_month_centavos')::bigint,
+    (v_r -> 'months')::text);
+end $$;
+reset role;
+insert into public.gym_payment (gym_id, kind, amount_centavos, method, covers_due_date)
+values ('a0000000-0000-4000-8000-000000000002', 'subscription', 77700, 'cash', date_trunc('month', public.manila_today())::date);
+set local role authenticated;
+do $$
+declare
+  v_old jsonb := (select r from income_before);
+  v_new jsonb := public.admin_income_summary();
+begin
+  insert into fittap_test.results values ('Income: a payment adds to collected and to expected this month',
+    (v_new ->> 'collected_month_centavos')::bigint - (v_old ->> 'collected_month_centavos')::bigint = 77700
+      and (v_new ->> 'expected_month_centavos')::bigint - (v_old ->> 'expected_month_centavos')::bigint = 77700,
+    (v_old ->> 'collected_month_centavos') || ' -> ' || (v_new ->> 'collected_month_centavos'));
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Lost gym: the gym''s own owner cannot read the reason', count(*) = 0, count(*) || ' visible' from public.gym_loss;
+do $$
+begin
+  insert into public.gym_loss (gym_id, left_on, reason) values ('a0000000-0000-4000-8000-000000000003', current_date, 'x');
+  insert into fittap_test.results values ('Lost gym: the browser cannot write lost gyms directly', false, 'the row was added');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: the browser cannot write lost gyms directly', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb;
+begin
+  perform public.admin_unmark_gym_lost('a0000000-0000-4000-8000-000000000003');
+  v_r := public.admin_income_summary();
+  insert into fittap_test.results values ('Lost gym: undo brings the gym back into overdue',
+    exists (select 1 from jsonb_array_elements(v_r -> 'overdue') o where o ->> 'gym_name' = 'Test Gym C')
+      and not exists (select 1 from jsonb_array_elements(v_r -> 'lost') l where l ->> 'gym_name' = 'Test Gym C'),
+    null);
+end $$;
+do $$
+begin
+  perform public.admin_unmark_gym_lost('a0000000-0000-4000-8000-000000000003');
+  insert into fittap_test.results values ('Lost gym: undo twice is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: undo twice is refused', sqlerrm = 'not_lost', sqlerrm);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Lost gym: marking and undo are in the admin audit log', count(*) = 2
+       and bool_or(action = 'gym_marked_lost' and detail like 'Left on %: Gym closed for good'),
+       string_agg(action || ': ' || detail, ' | ')
+from public.audit_log where gym_id = 'a0000000-0000-4000-8000-000000000003' and action in ('gym_marked_lost', 'gym_lost_undone');
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

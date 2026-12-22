@@ -30,6 +30,8 @@ const MESSAGES: Record<string, string> = {
   bad_repeat_minutes: 'Choose a time from 5 to 120 minutes.',
   // Daily cash closing (#41)
   bad_day: 'Choose today or an earlier day.',
+  reason_too_long: 'Keep the reason to 300 characters or less.',
+  not_lost: 'This gym is not marked as lost. Reload the page.',
   bad_amount: 'Enter the cash you counted, for example 1250 or 1250.50.',
   // Text reminders (#14)
   no_text_consent:
