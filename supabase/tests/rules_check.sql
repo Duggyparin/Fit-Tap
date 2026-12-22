@@ -1777,6 +1777,71 @@ select 'Export: admin exports are in the admin audit log', count(*) = 1 and bool
        string_agg(detail, ' | ')
 from public.audit_log where action = 'data_exported' and gym_id = 'a0000000-0000-4000-8000-000000000002';
 
+-- ---------- Peak hours (migration 20261223060000) ----------
+-- Gym B gets 3 allowed check-ins on a known Manila weekday at 18:xx, one
+-- denied tap, and one 40 days ago (outside 30 days, inside 90).
+insert into public.checkin (gym_id, member_id, result, source, scanned_at) values
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 2)::timestamp + interval '18 hours 5 minutes') at time zone 'Asia/Manila'),
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 2)::timestamp + interval '18 hours 40 minutes') at time zone 'Asia/Manila'),
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 9)::timestamp + interval '18 hours 59 minutes') at time zone 'Asia/Manila'),
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 40)::timestamp + interval '7 hours') at time zone 'Asia/Manila');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+declare
+  v_30  jsonb := public.peak_hours(30);
+  v_90  jsonb := public.peak_hours(90);
+  v_dow int := extract(isodow from public.manila_today() - 2)::int;
+  v_dow9 int := extract(isodow from public.manila_today() - 9)::int;
+begin
+  insert into fittap_test.results values ('Peak hours: counts by Manila weekday and hour',
+    exists (select 1 from jsonb_array_elements(v_30 -> 'cells') c
+            where (c ->> 'weekday')::int = v_dow and (c ->> 'hour')::int = 18
+              and (c ->> 'count')::int = case when v_dow = v_dow9 then 3 else 2 end),
+    (v_30 -> 'cells')::text);
+  insert into fittap_test.results values ('Peak hours: 30 days leaves out older check-ins; 90 days has them',
+    not exists (select 1 from jsonb_array_elements(v_30 -> 'cells') c where (c ->> 'hour')::int = 7)
+      and exists (select 1 from jsonb_array_elements(v_90 -> 'cells') c where (c ->> 'hour')::int = 7),
+    null);
+  insert into fittap_test.results values ('Peak hours: only counts, no names or member ids',
+    v_90::text not like '%Dino%' and v_90::text not like '%d0000000%', null);
+end $$;
+do $$
+begin
+  perform public.peak_hours(7);
+  insert into fittap_test.results values ('Peak hours: only 30 or 90 days', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Peak hours: only 30 or 90 days', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.peak_hours(30);
+  insert into fittap_test.results values ('Peak hours: staff cannot open it (Reports is owner only)', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Peak hours: staff cannot open it (Reports is owner only)', sqlstate = '42501', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.peak_hours(90);
+begin
+  insert into fittap_test.results values ('Peak hours: another gym''s check-ins are not counted',
+    (select coalesce(sum((c ->> 'count')::int), 0) from jsonb_array_elements(v_r -> 'cells') c)
+      = (select count(*) from public.checkin x where x.gym_id = 'a0000000-0000-4000-8000-000000000001'
+         and x.result = 'allowed' and (x.scanned_at at time zone 'Asia/Manila')::date > public.manila_today() - 90),
+    null);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.peak_hours(90, 'a0000000-0000-4000-8000-000000000002');
+begin
+  insert into fittap_test.results values ('Peak hours: the admin can open a gym (View as gym)',
+    exists (select 1 from jsonb_array_elements(v_r -> 'cells') c where (c ->> 'hour')::int = 18), null);
+end $$;
+reset role;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

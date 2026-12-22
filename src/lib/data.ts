@@ -76,6 +76,7 @@ import {
   type PaymentExportRow,
 } from './exportCsv'
 import { dayOf, inRange, type Range } from './reports'
+import { samplePeakHours, type PeakDays, type PeakHours } from './peakHours'
 import { sampleChatEmail, sampleTicketEmail, sampleTicketUpdateEmail } from './sampleEmail'
 import { isScannerOnline } from './scanners'
 import {
@@ -737,6 +738,37 @@ export async function closeCashDay(day: string, countedCentavos: number, note: s
       `${day}: expected ${peso(expected)}, counted ${peso(countedCentavos)}, difference ${peso(countedCentavos - expected)}`,
     ),
   })
+}
+
+// ---------- Peak hours (Reports) ----------
+
+// Counts per weekday and hour. LIVE: the database counts (fetched again when
+// check-ins change); sample: the same counting in peakHours.ts.
+export function usePeakHours(days: PeakDays): { data: PeakHours | null; isLoading: boolean; error: string | null } {
+  const all = useAll()
+  const data = useDb()
+  const viewing = useViewingGym()
+  const key = `${days}|${viewing?.gym_id ?? ''}`
+  const [fetched, setFetched] = useState<{ key: string; peak: PeakHours | null; error: string | null } | null>(null)
+
+  useEffect(() => {
+    if (!LIVE) return
+    let active = true
+    call<PeakHours>('peak_hours', { p_days: days, p_gym_id: viewing?.gym_id ?? null })
+      .then((peak) => active && setFetched({ key, peak, error: null }))
+      .catch((problem) => active && setFetched({ key, peak: null, error: messageFor(problem) }))
+    return () => {
+      active = false
+    }
+  }, [key, days, viewing?.gym_id, all.checkins])
+
+  const sample = useMemo(
+    () => (LIVE ? null : samplePeakHours(data.checkins, days, todayInManila())),
+    [data.checkins, days],
+  )
+  if (!LIVE) return { data: sample, isLoading: false, error: null }
+  const mine = fetched?.key === key ? fetched : null
+  return { data: mine?.peak ?? null, isLoading: !mine, error: mine?.error ?? null }
 }
 
 // ---------- CSV export (#23) ----------

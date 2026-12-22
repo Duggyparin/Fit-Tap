@@ -94,6 +94,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] "Access ending soon" notice (2026-12-22, migration `20261222000000_access_notice.sql`, **not pushed live**): table `gym_access_notice` (RLS: admin all, owners their own gym; no direct writes), `admin_send_access_notice()` (admin only, one per gym per Manila day, refuses trial gyms, writes `audit_log`), bell for owners only, home-screen banner. Email to owners waits for a domain (M9).
 - [ ] Suggested, not decided: automatic access reminders 7, 3 and 1 days before the end date, by extending `daily_notifications()`.
 
+- [x] Peak hours (2026-12-23, migration `20261223060000_peak_hours.sql`, **not pushed live**): `peak_hours(days, gym)`.
 - [x] CSV export #23 (2026-12-23, migration `20261223050000_csv_export.sql`, **not pushed live**): `export_gym_data(kind, from, to, gym)`, logged.
 - [x] Admin income #42 (2026-12-23, migration `20261223040000_admin_income.sql`, **not pushed live**): table `gym_loss` (admin only), `admin_mark_gym_lost`, `admin_unmark_gym_lost`, `admin_income_summary()`.
 - [x] Daily cash closing #41 (2026-12-23, migration `20261223030000_cash_closing.sql`, **not pushed live**): table `cash_closing` (RLS: owner/admin all, staff today's), `cash_day_report(day, gym)`, `close_cash_day(day, counted, note)`.

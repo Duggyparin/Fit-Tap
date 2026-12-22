@@ -544,6 +544,14 @@ Done when all three pass. They have **never been run**.
 - Tests: rules check on a local copy 0 of 205 failed (11 new); browser checks with sample data 21 of 21 (the files were read back: BOM, columns, no UID, no photo links).
 - Phone test: Reports > Export CSV > Members (all) > Download CSV; open it in Google Sheets or Excel. Check the activity log entry.
 
+**S21. Peak hours by weekday and hour: built 2026-12-23 on branch `redesign-and-notices`, migration not pushed live.**
+- Reports > **Peak hours** is now a heatmap: hours down the side (5 AM-10 PM, wider if needed), Monday to Sunday across, so it fits a phone. One blue scale, light = few, dark = many. **Last 30 days** / **Last 90 days**.
+- In words: the busiest weekday + hour and the quietest hour (all days together, between the first and last hour with check-ins). Tap a square to read its number; **Show as table** gives every number as text.
+- Counts only allowed entries, in Manila time. Only counts reach the browser (no names). The database counts (`peak_hours()`); owner, or the admin in View as gym.
+- Files: `supabase/migrations/20261223060000_peak_hours.sql`, `src/lib/peakHours.ts`, `src/components/PeakHoursHeatmap.tsx`.
+- Tests: rules check on a local copy 0 of 212 failed (7 new); browser checks at 375 px 11 of 11.
+- Phone test: Reports > scroll to Peak hours > tap the darkest square; switch to Last 90 days.
+
 ### D3. LATER
 
 | Item | Notes |

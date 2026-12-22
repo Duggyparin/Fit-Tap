@@ -5,13 +5,12 @@ import ExportPanel from '../components/ExportPanel'
 import FilterChips from '../components/FilterChips'
 import KpiCard from '../components/KpiCard'
 import Panel from '../components/Panel'
+import PeakHoursHeatmap from '../components/PeakHoursHeatmap'
 import RepeatTapReport from '../components/RepeatTapReport'
 import { EXPIRING_DAYS } from '../lib/constants'
 import { useIsOwner, useReport, useViewingGym } from '../lib/data'
 import { formatDate, formatPeso, formatRange } from '../lib/format'
 import {
-  checkinsByHour,
-  hourLabel,
   membersPerDay,
   rangeFor,
   type RangePreset,
@@ -23,7 +22,6 @@ const PRESETS: { value: RangePreset; label: string }[] = [
   { value: 'month', label: 'This month' },
 ]
 
-const checkinCount = (n: number) => `${n} ${n === 1 ? 'check-in' : 'check-ins'}`
 const memberCount = (n: number) => `${n} ${n === 1 ? 'member' : 'members'}`
 
 export default function ReportsPage() {
@@ -99,20 +97,7 @@ export default function ReportsPage() {
           </div>
         </Panel>
 
-        <Panel title="Peak hours">
-          <div className="p-4">
-            <BarChart
-              labelEvery={3}
-              unit={checkinCount}
-              bars={checkinsByHour(report.checkins).map((h) => ({
-                key: String(h.hour),
-                axis: hourLabel(h.hour),
-                name: hourLabel(h.hour),
-                value: h.count,
-              }))}
-            />
-          </div>
-        </Panel>
+        <PeakHoursHeatmap />
 
         <Panel title={`Expiring in ${EXPIRING_DAYS} days`}>
           <ExpiringList />
