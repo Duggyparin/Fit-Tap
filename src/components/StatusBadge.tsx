@@ -7,26 +7,15 @@ import {
   type StatusTone,
 } from '../lib/status'
 import type { CheckinResult, CheckinSource } from '../types'
-import Icon from './Icon'
+import Badge from './Badge'
 
-// Full class names, so Tailwind can find them.
-const TONE: Record<StatusTone, { background: string; icon: string }> = {
-  success: { background: 'bg-success/10', icon: 'text-success' },
-  danger: { background: 'bg-danger/10', icon: 'text-danger' },
-  warning: { background: 'bg-warning/15', icon: 'text-warning' },
-  muted: { background: 'bg-muted/10', icon: 'text-muted' },
-}
-
-// Always icon + label + color, so color is never the only signal. The text
-// stays dark (text-ink) so it is readable on every tint.
-export default function StatusBadge({ tone, icon, label }: StatusLook) {
+// Always icon + label + color, so color is never the only signal. The words
+// and icons live in src/lib/status.ts; Badge draws them.
+export default function StatusBadge({ tone, icon, label }: StatusLook & { tone: StatusTone }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-ink ${TONE[tone].background}`}
-    >
-      <Icon icon={icon} size={14} className={TONE[tone].icon} />
+    <Badge tone={tone} icon={icon}>
       {label}
-    </span>
+    </Badge>
   )
 }
 

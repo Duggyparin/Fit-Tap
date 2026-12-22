@@ -1,17 +1,20 @@
 import { DENIAL_REASON } from '../lib/checkins'
 import type { CheckinView } from '../lib/data'
 import { formatTime } from '../lib/format'
+import { CHECKIN_STATUS, SOURCE_LABEL } from '../lib/status'
 import MemberPhoto from './MemberPhoto'
-import { CheckinBadge } from './StatusBadge'
+import StatusBadge, { CheckinBadge } from './StatusBadge'
 
 // One tap in the feed. `featured` is the big version for the newest tap, so
 // staff can compare the photo with the person at the door.
 export default function CheckinItem({
   view,
   featured = false,
+  inPanel = false,
 }: {
   view: CheckinView
   featured?: boolean
+  inPanel?: boolean // inside a box that already has borders (Dashboard)
 }) {
   const { checkin, member, scannerName } = view
   const name = member?.full_name ?? 'Unknown card'
@@ -22,7 +25,7 @@ export default function CheckinItem({
 
   if (featured) {
     return (
-      <article className="flex flex-col items-center gap-2 rounded-xl border border-line bg-card p-6 text-center">
+      <article className="flex flex-col items-center gap-2 rounded-xl border border-line bg-card p-5 text-center lg:p-6">
         <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">Latest tap</p>
         <MemberPhoto member={member} size="lg" />
         <h2 className="text-2xl font-bold">{name}</h2>
@@ -33,17 +36,18 @@ export default function CheckinItem({
     )
   }
 
+  // A row card (docs/design-spec.md): photo, name and time, the result on the right.
   return (
-    <article className="flex items-start gap-3 p-4">
+    <article className={`flex items-center gap-3 p-3 ${inPanel ? 'px-4' : 'rounded-xl border border-line bg-card'}`}>
       <MemberPhoto member={member} />
       <div className="min-w-0 flex-1">
-        <h3 className="font-semibold">{name}</h3>
-        <p className="text-sm text-ink-muted">{detail}</p>
-        <div className="mt-1.5">
-          <CheckinBadge result={checkin.result} source={checkin.source} />
-        </div>
-        {reason && <p className="mt-1 text-sm">{reason}</p>}
+        <h3 className="truncate font-semibold">{name}</h3>
+        <p className="text-sm text-ink-muted">
+          {detail} · {SOURCE_LABEL[checkin.source]}
+        </p>
+        {reason && <p className="mt-0.5 text-sm">{reason}</p>}
       </div>
+      <StatusBadge {...CHECKIN_STATUS[checkin.result]} />
     </article>
   )
 }

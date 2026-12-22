@@ -91,7 +91,7 @@ export default function CheckinsPage() {
               <CheckinItem key={latest.checkin.checkin_id} view={latest} featured />
             </div>
             {earlier.length > 0 && (
-              <ul className="divide-y divide-line rounded-xl border border-line bg-card">
+              <ul className="flex flex-col gap-2">
                 {earlier.map((view) => (
                   <li key={view.checkin.checkin_id}>
                     <CheckinItem view={view} />

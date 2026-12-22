@@ -40,7 +40,7 @@ export default function MemberPhoto({
     return <img src={member.photo_url} alt="" className={`${base} object-cover`} />
   }
   return (
-    <span className={`${base} bg-navy/10 text-navy`} aria-hidden="true">
+    <span className={`${base} bg-primary-soft text-primary-hover`} aria-hidden="true">
       {initials(member.full_name)}
     </span>
   )

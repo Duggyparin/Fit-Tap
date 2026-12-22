@@ -53,9 +53,9 @@ export default function AppShell() {
           {import.meta.env.DEV && !LIVE && <DevRoleSwitch />}
           <TopBar />
           {/* Phones have no top bar: the gym's name and the bell. */}
-          <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-card px-4 lg:hidden">
-            <p className="truncate font-bold text-navy">{gym.gym_name}</p>
-            <NotificationBell />
+          <div className="flex min-h-14 items-center justify-between gap-3 bg-navy px-4 text-card lg:hidden">
+            <p className="truncate text-lg font-semibold">{gym.gym_name}</p>
+            <NotificationBell tone="dark" />
           </div>
           {viewing && <ViewAsBanner gym={viewing} />}
           {suspended && (

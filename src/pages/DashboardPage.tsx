@@ -70,7 +70,7 @@ export default function DashboardPage() {
             <ul className="divide-y divide-line">
               {today.slice(0, 5).map((view) => (
                 <li key={view.checkin.checkin_id}>
-                  <CheckinItem view={view} />
+                  <CheckinItem view={view} inPanel />
                 </li>
               ))}
             </ul>
