@@ -1,7 +1,6 @@
 import { Ban, Nfc } from 'lucide-react'
-import { Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
-import DevRoleSwitch from '../components/DevRoleSwitch'
 import ContactLink from '../components/ContactLink'
 import BottomNav from '../components/nav/BottomNav'
 import { forRole, gymActiveTab, SIDEBAR_ITEMS, TAB_ITEMS } from '../components/nav/navItems'
@@ -14,6 +13,9 @@ import NotificationBell from '../components/NotificationBell'
 import ViewAsBanner from '../components/ViewAsBanner'
 import { useGym, useGymReady, useIsOwner, useSupportChat, useTickets, useViewingGym } from '../lib/data'
 import { LIVE } from '../lib/supabase'
+
+// Sample mode only (role switch for testing); never in the first download.
+const DevRoleSwitch = lazy(() => import('../components/DevRoleSwitch'))
 
 // The frame around every signed-in page. Below lg: page + bottom tabs.
 // From lg: navy sidebar + top bar + page.
@@ -55,7 +57,11 @@ export default function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Stays visible while scrolling. */}
         <div className="sticky top-0 z-10">
-          {import.meta.env.DEV && !LIVE && <DevRoleSwitch />}
+          {import.meta.env.DEV && !LIVE && (
+            <Suspense fallback={null}>
+              <DevRoleSwitch />
+            </Suspense>
+          )}
           <TopBar />
           {/* Phones have no top bar: the gym's name and the bell. */}
           <div className="flex min-h-14 items-center justify-between gap-3 bg-navy px-4 text-card lg:hidden">

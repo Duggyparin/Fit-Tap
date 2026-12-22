@@ -5,15 +5,15 @@ import PageLoading from './components/PageLoading'
 import ProgressBar from './components/ProgressBar'
 import RequireOwner from './components/RequireOwner'
 import { RequireAdmin, RequireGym } from './components/RequireRole'
-import AppShell from './layouts/AppShell'
-import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import LogoutPage from './pages/LogoutPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 // Each screen's code downloads the first time it is opened, so phones only
-// load what they use. The login, the gym frame and the dashboard stay in the
-// first download; the whole admin area is separate.
+// load what they use. Only the login stays in the first download (perf fix
+// 5); the gym frame, the home screen and the whole admin area are separate.
+const AppShell = lazy(() => import('./layouts/AppShell'))
+const HomePage = lazy(() => import('./pages/HomePage'))
 const AdminShell = lazy(() => import('./layouts/AdminShell'))
 const AdminAccessPage = lazy(() => import('./pages/admin/AdminAccessPage'))
 const AdminAuditPage = lazy(() => import('./pages/admin/AdminAuditPage'))

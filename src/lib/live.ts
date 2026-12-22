@@ -63,7 +63,7 @@ import {
   type GymSettings,
   type QrMethod,
 } from './store'
-import { LIVE, db as client } from './supabase'
+import { LIVE, db as client, hasSavedLogin, loadSupabase } from './supabase'
 
 // ---------- Reading tables ----------
 
@@ -888,10 +888,31 @@ let started = false
 export function startLive() {
   if (!LIVE || started) return
   started = true
-  client().auth.onAuthStateChange((event, session) => {
-    // Supabase advises not to call it again from inside this callback.
-    window.setTimeout(() => void onAuthChange(event, session?.user.id ?? null))
-  })
+  // No saved login: show the sign-in page at once, without the Supabase
+  // library (it loads when "Continue with Google" is tapped).
+  if (!hasSavedLogin()) {
+    update({ ...EMPTY_DB, session: 'signed_out' })
+    return
+  }
+  void listen()
+}
+
+let listening = false
+
+async function listen() {
+  if (listening) return
+  listening = true
+  try {
+    const supabase = await loadSupabase()
+    supabase.auth.onAuthStateChange((event, session) => {
+      // Supabase advises not to call it again from inside this callback.
+      window.setTimeout(() => void onAuthChange(event, session?.user.id ?? null))
+    })
+  } catch (problem) {
+    listening = false
+    console.error('FitTap: could not load Supabase', problem)
+    update({ session: 'error' })
+  }
 }
 
 async function onAuthChange(event: AuthChangeEvent, userId: string | null) {
@@ -948,6 +969,7 @@ async function openAccount(userId: string) {
 // "Try again" after a loading error.
 export function retryLoading() {
   if (openUserId) void openAccount(openUserId)
+  else void listen() // the Supabase library did not load
 }
 
 // The "Waiting for approval" screen asks quietly whether the account exists
@@ -962,7 +984,8 @@ export async function checkApproval(): Promise<void> {
 // Opens Google's sign-in page; Supabase brings the person back here.
 // A first-time Google login waits for the platform admin's approval.
 export async function signInWithGoogle(): Promise<void> {
-  const { error } = await client().auth.signInWithOAuth({
+  const supabase = await loadSupabase()
+  const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: `${window.location.origin}/` },
   })
