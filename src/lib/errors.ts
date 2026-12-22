@@ -48,6 +48,9 @@ const MESSAGES: Record<string, string> = {
   card_required: 'Enter the card number.',
   scanner_busy: 'The scanner is busy linking another card. Try again in a moment.',
   scanner_not_found: 'This scanner is not available. Reload the page and try again.',
+  scanner_already_there: 'The scanner is already there. Choose another place.',
+  gym_required: 'Choose the gym.',
+  bad_hardware_status: 'Choose where the scanner is: at a gym, in stock or in repair.',
   cards_required: 'Add at least one card.',
   batch_not_found: 'This card order was not found.',
   // Settings and QR codes

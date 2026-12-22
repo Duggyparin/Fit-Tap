@@ -29,6 +29,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   scanner_registered: 'Scanner registered',
   token_rotated: 'Token rotated',
   scanner_revoked: 'Scanner revoked',
+  scanner_moved: 'Scanner moved',
   default_scanner_set: 'Default scanner set',
   batch_registered: 'Batch registered',
   batch_status_changed: 'Order status changed',
