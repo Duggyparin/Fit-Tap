@@ -47,7 +47,8 @@ scripts/             backup.ps1, restore-test.ps1
 docs/                plans, decisions, guides (Markdown + PDFs)
 ```
 
-Commands: `npm run dev`, `npm run build` (type-check + build), `npm run lint`.
+Commands: `npm run dev`, `npm run build` (type-check + build), `npm run lint`,
+`npm run check:build` (opens the built site in headless Chrome).
 Database: `npx supabase db push --remote` (from the project folder; without
 `--remote` it targets a local stack). Backup: `scripts/backup.ps1` (Docker
 Desktop running); prove a restore with `scripts/restore-test.ps1`.
@@ -102,6 +103,9 @@ Desktop running); prove a restore with `scripts/restore-test.ps1`.
 - Before saying something is done: `npx tsc -b`, `npm run lint`, `npm run build`,
   and test the flow (sample data in the browser; SQL on a local copy for
   migrations).
+- Always run `npm run check:build` before every merge, and `npm run check:build -- --live` after every deploy (it must show "Continue with Google"). `npm run dev` does
+  not split files like the real build, so a crash in the built site (the
+  blank live page of 2026-12-23) is only seen by check:build.
 
 ## Firmware rules
 

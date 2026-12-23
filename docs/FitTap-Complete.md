@@ -61,6 +61,7 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 - **Commit only when asked. The owner pushes** (push only when they ask for it). Never commit to `main` directly; merging is the owner's decision. Commit messages end with a `Co-Authored-By:` line for the AI.
 - When unsure, say so and test instead of guessing. Report failures plainly, with the output.
 - Before saying "done": `npx tsc -b`, `npm run lint`, `npm run build`, and test the flow (sample data in the browser; SQL on a local copy for migrations; the rules check for database changes).
+- Always run `npm run check:build` before every merge, and `npm run check:build -- --live` after every deploy (it must show "Continue with Google"). `npm run dev` does not split files like the real build, so only check:build sees a crash in the built site (the blank live page of 2026-12-23).
 - Stop only programs you started. The owner's own dev server may be running.
 - Check free disk space before big jobs (`Get-PSDrive C`); stop below 2 GB free.
 
@@ -1278,6 +1279,7 @@ One line per decision, grouped by part.
 - Picture viewer (2026-12-23): one shared part (`PictureViewer`) opens member photos and payment QR codes big and whole (QR codes on white with the name and amount). It works on read-only screens: the small picture is a span with role="button" and the big view sits outside the disabled fieldset. Only real photos open; lists where a row opens the member keep their one tap target.
 - Scanner hardware, main build (2026-12-23): a 30-pin ESP32 expansion board with G, V and S pins (female-female wires, almost no soldering), not a breadboard or a perfboard; the perfboard stays a later option. Jumper on 3.3 V, never 5 V; the GPIO numbers and the code stay the same; the SFM-20B buzzer (red to S of 27, black to G of 27) sounds while GPIO 27 is HIGH.
 - Gym fees after the gym is made (2026-12-23, C9): admin only through admin_set_fees; the monthly fee counts from the next payment (payments keep their own amount); the setup fee can't change once it is paid; both fees above zero, like Approve.
+- Build check (2026-12-23): no hand-made file groups in vite.config.ts besides "icons" (the "parts" group made files import each other in a circle and the live site was blank); `npm run check:build` before every merge and `npm run check:build -- --live` after every deploy, because `npm run dev` does not split files like the real build.
 
 ### 11.2 Roadmap items (docs/roadmap.md)
 
@@ -1420,6 +1422,8 @@ Open VS Code > Terminal > New Terminal; the prompt must end with `Fit-Tap>`. `np
 | Code style | `npm run lint` |
 | Type check + production build | `npm run build` |
 | Serve the build | `npm run preview` |
+| Open the built site in headless Chrome, every address (before every merge) | `npm run check:build` |
+| Check the live site after every deploy (must show "Continue with Google") | `npm run check:build -- --live` |
 
 ### 13.2 Back up and test the restore (Docker Desktop running)
 
