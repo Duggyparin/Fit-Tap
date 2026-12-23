@@ -2323,6 +2323,122 @@ select 'Move: every move is in the audit log (gym A, gym B, the test gym)',
      and a.gym_id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
                       'a0000000-0000-4000-8000-000000000009')) >= 5, null;
 
+-- ---------- Fees (C9): the admin changes a gym's fees ----------
+-- Gym A: setup fee paid, one subscription payment of 1,500 already made.
+-- Gym B: setup fee not paid yet.
+update public.gym set monthly_fee_centavos = 150000, setup_fee_centavos = 150000, setup_fee_paid_at = now(),
+  billing_cycle = 'monthly'
+where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set monthly_fee_centavos = 150000, setup_fee_centavos = 150000, setup_fee_paid_at = null
+where gym_id = 'a0000000-0000-4000-8000-000000000002';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_record_gym_payment('a0000000-0000-4000-8000-000000000001', 'subscription', 150000, 'cash', null);
+reset role;
+insert into fittap_test.vars
+select 'fees_audit_before', count(*)::text from public.audit_log a where a.action = 'fees_changed';
+
+-- Owner and staff are refused.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_set_fees('a0000000-0000-4000-8000-000000000001', 100, 150000);
+  insert into fittap_test.results values ('Fees: an owner cannot change the fees', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Fees: an owner cannot change the fees', sqlstate = '42501', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_set_fees('a0000000-0000-4000-8000-000000000001', 100, 150000);
+  insert into fittap_test.results values ('Fees: staff cannot change the fees', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Fees: staff cannot change the fees', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+set local role anon;
+do $$
+begin
+  perform public.admin_set_fees('a0000000-0000-4000-8000-000000000001', 100, 150000);
+  insert into fittap_test.results values ('Fees: a visitor without login cannot call it', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Fees: a visitor without login cannot call it', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
+-- Same limits as Approve > A new gym: both fees above zero.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_case record;
+  v_ok   boolean := true;
+  v_seen text := '';
+begin
+  for v_case in select * from (values (0, 150000), (150000, 0), (-100, 150000), (null::integer, 150000), (150000, null::integer)) t(m, s) loop
+    begin
+      perform public.admin_set_fees('a0000000-0000-4000-8000-000000000002', v_case.m, v_case.s);
+      v_ok := false;
+      v_seen := v_seen || ' ran(' || coalesce(v_case.m::text, 'null') || ',' || coalesce(v_case.s::text, 'null') || ')';
+    exception when others then
+      if sqlerrm <> 'bad_fee' then v_ok := false; v_seen := v_seen || ' ' || sqlerrm; end if;
+    end;
+  end loop;
+  insert into fittap_test.results values ('Fees: zero, negative or empty fees are refused (bad_fee)', v_ok, nullif(v_seen, ''));
+end $$;
+do $$
+begin
+  perform public.admin_set_fees('a0000000-0000-4000-8000-0000000000ff', 100000, 100000);
+  insert into fittap_test.results values ('Fees: an unknown gym is refused', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Fees: an unknown gym is refused', sqlerrm = 'gym_not_found', sqlerrm);
+end $$;
+
+-- Setup fee paid: it cannot change; the monthly fee can.
+do $$
+begin
+  perform public.admin_set_fees('a0000000-0000-4000-8000-000000000001', 150000, 200000);
+  insert into fittap_test.results values ('Fees: a paid setup fee cannot change', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Fees: a paid setup fee cannot change', sqlerrm = 'setup_fee_paid', sqlerrm);
+end $$;
+select public.admin_set_fees('a0000000-0000-4000-8000-000000000001', 180000, 150000);
+-- Gym B's setup fee is not paid: both can change.
+select public.admin_set_fees('a0000000-0000-4000-8000-000000000002', 120000, 99900);
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Fees: gym A gets the new monthly fee and keeps its paid setup fee',
+  g.monthly_fee_centavos = 180000 and g.setup_fee_centavos = 150000,
+  g.monthly_fee_centavos || ' / ' || g.setup_fee_centavos
+from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000001';
+insert into fittap_test.results (name, passed, detail)
+select 'Fees: the payment made before keeps its amount (1,500)',
+  bool_and(p.amount_centavos = 150000) and count(*) >= 1, string_agg(p.amount_centavos::text, ',')
+from public.gym_payment p where p.gym_id = 'a0000000-0000-4000-8000-000000000001' and p.kind = 'subscription';
+insert into fittap_test.results (name, passed, detail)
+select 'Fees: the next payment uses the new fee (1,800)',
+  public.gym_cycle_price(g) = 180000, public.gym_cycle_price(g)::text
+from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000001';
+insert into fittap_test.results (name, passed, detail)
+select 'Fees: an unpaid setup fee can change (gym B)',
+  g.monthly_fee_centavos = 120000 and g.setup_fee_centavos = 99900,
+  g.monthly_fee_centavos || ' / ' || g.setup_fee_centavos
+from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000002';
+
+-- The same amounts again: no change and no audit line.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_set_fees('a0000000-0000-4000-8000-000000000001', 180000, 150000);
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Fees: each change is in the audit log with the old and new amounts (2 lines, none for no change)',
+  count(*) = (select v::integer from fittap_test.vars where k = 'fees_audit_before') + 2
+  and bool_and(a.detail like '% to %') and bool_and(a.actor_user_id = 'b0000000-0000-4000-8000-000000000005'),
+  string_agg(a.detail, ' | ')
+from public.audit_log a where a.action = 'fees_changed';
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

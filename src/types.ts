@@ -77,6 +77,7 @@ export type AuditAction =
   | 'batch_registered'
   | 'batch_status_changed'
   | 'billing_changed'
+  | 'fees_changed'
   | 'access_approved'
   | 'access_rejected'
   | 'payment_details_changed'
