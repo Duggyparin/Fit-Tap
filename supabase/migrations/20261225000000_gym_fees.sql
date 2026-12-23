@@ -16,6 +16,8 @@
 --   'setup_fee_paid'. Sending the same amount again is fine.
 -- - Nothing changed: no update and no audit line.
 
+-- The admin changes a gym's monthly fee (from the next payment) and its setup
+-- fee (only until it is paid). Both above zero; audit log.
 create or replace function public.admin_set_fees(
   p_gym_id           uuid,
   p_monthly_centavos integer,
