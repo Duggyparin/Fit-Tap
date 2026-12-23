@@ -25,12 +25,12 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 | Gym staff | Registers members, renews, records walk-ins, checks people in, cash closing for today. No reports, staff or settings. |
 | Member | Only taps a card. No login, no app, no member portal (dropped). |
 
-### 1.3 Status today (2026-12-22)
+### 1.3 Status today (2026-12-23)
 
-- **Live website** = branch `main` (commit `d46605c`) on Vercel at `https://fit-tap.vercel.app`. It is the older website.
-- **Live database** (Supabase project "Fit-Tap", production): **28 migrations, the newest `20261223100000_payment_index_time_ranges.sql`**. The last 12 were pushed on 2026-12-22 at 18:18 after a backup, a dry run and a rehearsal on a local copy. The security rules check on live gave `0 of 232 failed`. The old website still works with the new database. One accepted side effect until the merge: "Send reminder" on the old website shows an error, because the new database needs the member's text consent.
-- **Branch `redesign-and-notices`** (25 commits ahead of `main` on 2026-12-22): the next website version: new features (S13-S22), performance fixes and **redesign step 1 only**. Only the **Check-ins** screen has the new look (commit `4bbfaa8`), plus shared parts every screen uses: colored status badges, rounder buttons, light-blue initials and the navy phone top bar. Every other screen keeps its old layout (5.5). It needs the new database (it calls `loaded_memberships()` and `loaded_payments()`), which is now live. It runs only on the Vercel preview `https://fit-tap-git-redesign-and-notices-duggyparins-projects.vercel.app` (private: Vercel login first). Release step 5, the phone test, is next. Then the merge.
-- **Next migration number:** later than `20261223100000`, for example `20261224000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
+- **Live website** = branch `main` on Vercel at `https://fit-tap.vercel.app`. Since 2026-12-23 it is the **new website**: everything from `redesign-and-notices` (S13-S22 features, performance fixes, **redesign step 1 only**: the Check-ins screen plus shared badges, buttons, initials and the navy phone top bar; the other screens keep their old layout, 5.5), Move a scanner (C8), the picture viewer, the fees at Approve, and from `small-fixes`: Change fees on the gym's page (C9) and the New ticket numbering. The branches `redesign-and-notices`, `move-scanner` and `small-fixes` are merged into `main` (with `--no-ff`) and kept.
+- **Live database** (Supabase project "Fit-Tap", production): **30 migrations, the newest `20261225000000_gym_fees.sql`**. `20261224000000_move_scanner.sql` was pushed on 2026-12-23 and the fees migration after it, each after a backup and a dry run. The rules check has 271 checks (0 of 271 failed on a local copy); run it on live after every migration (13.6).
+- **Phone test:** not done yet. Everything above was tested on sample data in the browser (390 px and a computer) and on local copies of the database.
+- **Next migration number:** later than `20261225000000`, for example `20261226000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
 - **Edge Functions on live:** `checkin` (v3), `invite-owner` (v2), `send-email` (v2), `storage-cleanup` (v3). `send-push` is written but **not deployed**.
 - **Gyms on live:** no real gym uses FitTap yet. "Iron Public Town" is the owner's own trial gym (2 members): **never change anything there**. "TEST - FitTap" (10 fake members, a test scanner record without a device) and "TEST - FitTap 2" (2 fake members, no owner) were made on 2026-12-22 for testing. Both are marked as test gyms, so they count nowhere.
 - **Firmware:** 1.4.0 works in the Wokwi simulator only. 1.5.0 (Wi-Fi setup) compiles (74% of the space) but was never on a real board. **No scanner has been built yet**; the parts are not bought.
@@ -38,11 +38,11 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 
 ### 1.4 The next 5 tasks
 
-1. **Phone test** (release step 5): the owner follows `docs/FitTap-Phone-Test.pdf` on iPhone Safari and Android Chrome against the live database, using the TEST gyms and Manual check-in (no scanner yet). First add the preview address to Supabase Redirect URLs (section 13.9).
-2. **Merge** `redesign-and-notices` into `main` (the owner pushes). Vercel then updates the live website. Check it, then remove the preview line from Redirect URLs.
+1. **Phone test** (release step 5): the owner follows `docs/FitTap-Phone-Test.pdf` on iPhone Safari and Android Chrome against the live database, using the TEST gyms and Manual check-in (no scanner yet), on the live address https://fit-tap.vercel.app.
+2. **Rules check on live** (13.6): it must say `0 of 271 failed`. Remove the old preview line from Supabase Redirect URLs.
 3. **Live performance tests 1-3** with the TEST gym and a new test scanner token (section 12, A3).
 4. **Backups:** copy `Documents\FitTap-backups` to another device, back up weekly, and make the restore complete (the backup lacks storage rules, timers and the webhook: section 14).
-5. **Hardware:** order the parts (section 9.1, including the 5 parts that were missing from the lists), build on a breadboard, then test firmware 1.4.0 on the real board (HANDOVER M10).
+5. **Hardware:** order the parts (section 9.1), build on the 30-pin ESP32 expansion board (9.2), then test firmware 1.4.0 on the real board (HANDOVER M10).
 
 ## 2. How to work with the project owner
 
@@ -228,7 +228,7 @@ Counts (2026-12-22): **41 addresses** in `src/App.tsx` (40 open a page, `/contac
 | `/admin` | `src/pages/admin/AdminOverviewPage.tsx` | platform admin | useOverview (admin), useSupportCounts (admin) |
 | `/admin/income` | `src/pages/admin/AdminIncomePage.tsx` | platform admin | sendAccessNotice (admin), useAdminGyms (admin), useIncome (admin) |
 | `/admin/gyms` | `src/pages/admin/AdminGymsPage.tsx` | platform admin | addGym (admin), emailTaken (admin), sendAccessNotice (admin), useAdminGyms (admin) |
-| `/admin/gyms/:id` | `src/pages/admin/AdminGymPage.tsx` | platform admin | exportGymData, useViewingGym, markGymLost (admin), reactivateGym (admin), recordGymPayment (admin), sendAccessNotice (admin), setBilling (admin), setGymTest (admin), startViewAs (admin), suspendGym (admin), unmarkGymLost (admin), useAdminGym (admin) |
+| `/admin/gyms/:id` | `src/pages/admin/AdminGymPage.tsx` | platform admin | exportGymData, useViewingGym, markGymLost (admin), reactivateGym (admin), recordGymPayment (admin), sendAccessNotice (admin), setBilling (admin), setFees (admin), setGymTest (admin), startViewAs (admin), suspendGym (admin), unmarkGymLost (admin), useAdminGym (admin) |
 | `/admin/owners` | `src/pages/admin/AdminOwnersPage.tsx` | platform admin | emailTaken (admin), inviteOwner (admin), resendInvite (admin), useAdminGyms (admin), useOwners (admin) |
 | `/admin/access` | `src/pages/admin/AdminAccessPage.tsx` | platform admin | approveAccess (admin), approveOwnerWithNewGym (admin), rejectAccess (admin), useAccessRequests (admin), useAdminGyms (admin) |
 | `/admin/scanners` | `src/pages/admin/AdminScannersPage.tsx` | platform admin | moveScanner (admin), registerScanner (admin), revokeScanner (admin), rotateToken (admin), setGymDefaultScanner (admin), useAdminGyms (admin), useAdminScanners (admin) |
@@ -303,7 +303,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 - **Grants pattern.** At the end of a migration with a new table: `alter table ... enable row level security;` then `revoke all on public.<table> from anon, authenticated;` then `grant select on public.<table> to authenticated;` if the website reads it. `public.scanner` has column grants only, so `token_hash` stays hidden.
 - **Dates** are compared in Asia/Manila (`public.manila_today()`).
 - **Vault** holds the timer secret, the project address and the gym Wi-Fi passwords.
-- **The rules check** `supabase/tests/rules_check.sql` (260 checks; 232 on live until Move goes live) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 260 failed`. Run it on a local copy and on live after every migration (section 13.6).
+- **The rules check** `supabase/tests/rules_check.sql` (271 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 271 failed`. Run it on a local copy and on live after every migration (section 13.6).
 
 ### 6.0.1 How to add a column safely (step by step)
 
@@ -528,7 +528,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 
 ### 6.2 Database functions
 
-145 functions in `public` (126 are `security definer` with `search_path = ''`; 89 may be called by signed-in users, the others only by the server). "Who" comes from the role check inside the function (`require_admin()`, `require_gym_writer(...)`, `require_gym_reader(...)`) and from the EXECUTE grants. Owner/staff writes are refused while the gym is suspended unless it says "also when suspended". "What" is the comment above the function in its newest migration.
+146 functions in `public` (127 are `security definer` with `search_path = ''`; 90 may be called by signed-in users, the others only by the server). "Who" comes from the role check inside the function (`require_admin()`, `require_gym_writer(...)`, `require_gym_reader(...)`) and from the EXECUTE grants. Owner/staff writes are refused while the gym is suspended unless it says "also when suspended". "What" is the comment above the function in its newest migration.
 
 | Function (inputs) | Who may call it | What it does | Newest migration |
 |---|---|---|---|
@@ -561,6 +561,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 | `admin_set_billing(gym_id uuid, cycle text, discount_percent integer)` | admin | The new cycle and discount apply to the next payment; the due date stays. | 20261126 000000 |
 | `admin_set_contact_details(phone text, email text, facebook text, instagram text, tiktok text)` | admin | Empty = not shown. Links must be https:// pages of that network. | 20261210 080000 |
 | `admin_set_default_scanner(scanner_id uuid)` | admin | Sets a gym's default scanner. | 20261126 000000 |
+| `admin_set_fees(gym_id uuid, monthly_centavos integer, setup_centavos integer)` | admin | The admin changes a gym's monthly fee (from the next payment) and its setup fee (only until it is paid). Both above zero; audit log. | 20261225 000000 |
 | `admin_set_gym_test(gym_id uuid, is_test boolean)` | admin | Marks or unmarks a test gym (counted nowhere). Audit log. | 20261223 070000 |
 | `admin_set_notify_email(email text, paused boolean)` | admin | Saves the admin's notification email address and choices. | 20261214 030000 |
 | `admin_set_payment_details(gcash_name text, gcash_number text, maya_name text, maya_number text)` | admin | Same as 20261210060000, but it also creates the settings row if it is missing (for example after restoring a backup made before that migration), instead of saving nothing. | 20261210 080000 |
@@ -756,6 +757,7 @@ A migration name starts with a number in the form YYYYMMDDHHMMSS; the numbers on
 | 27 | `20261223090000_checkin_realtime.sql` | Check-ins live (performance fix 2, docs/perf-report.md): new check-in rows are pushed to the website by Supabase Realtime instead of waiting for the 15-second refresh. (shortened; full text in the migration) |
 | 28 | `20261223100000_payment_index_time_ranges.sql` | Performance fix 3 (docs/perf-report.md): 1. An index on payment(membership_id): used by loaded_payments(), the member history and the cash report ("new" or "renewal"). 2. (shortened; full text in the migration) |
 | 29 | `20261224000000_move_scanner.sql` | FitTap: move a scanner between stock, a gym and repair (HANDOVER S4, FitTap-Complete.md 12.3 C8; built 2026-12-23). |
+| 30 | `20261225000000_gym_fees.sql` | FitTap: the platform admin changes a gym's fees after the gym is made (FitTap-Complete.md 12.3 C9; built 2026-12-23). |
 
 ## 7. Edge Functions
 
@@ -784,17 +786,19 @@ Five functions in `supabase/functions/` (Deno, TypeScript); four are live, `send
 
 ### 8.2 Pins (from the code)
 
-| Part | ESP32 pin | Note |
-|---|---|---|
-| PN532 SCK, MISO, MOSI | GPIO 18, 19, 23 | SPI. Set the PN532's two switches to SPI |
-| PN532 SS (chip select) | GPIO 5 | `PN532_SS 5` |
-| PN532 VCC, GND | 3V3, GND | **3.3 V, never 5 V** |
-| OLED SDA, SCL | GPIO 21, 22 | I2C, SSD1306 128x64, address 0x3C |
-| OLED VCC, GND | 3V3, GND | |
-| Green LED | GPIO 25 | through 220 Ω to the long leg; short leg to GND |
-| Red LED | GPIO 26 | through 220 Ω |
-| Buzzer module signal | GPIO 27 | HIGH = sound, so the module must be "high level trigger"; VCC 3V3 |
-| Setup button (1.5.0) | GPIO 4 to GND | internal pull-up, pressed = LOW, hold 5 s = setup mode |
+The main build (2026-12-23) is a 30-pin ESP32 expansion board: the signal goes to pin **S** of that GPIO number, power to **V**, ground to **G** (9.2). The GPIO numbers did not change.
+
+| Part | ESP32 pin | Expansion board | Note |
+|---|---|---|---|
+| PN532 SCK, MISO, MOSI | GPIO 18, 19, 23 | S of 18, 19, 23 | SPI. Set the PN532's two switches to SPI |
+| PN532 SS (chip select) | GPIO 5 | S of 5 | `PN532_SS 5` |
+| PN532 VCC, GND | 3V3, GND | V, G | **3.3 V, never 5 V** (jumper on 3.3 V) |
+| OLED SDA, SCL | GPIO 21, 22 | S of 21, 22 | I2C, SSD1306 128x64, address 0x3C |
+| OLED VCC, GND | 3V3, GND | V, G of 21 | |
+| Green LED | GPIO 25 | S of 25 -> 220 Ω -> long leg; short leg -> G | |
+| Red LED | GPIO 26 | S of 26 -> 220 Ω -> long leg; short leg -> G | |
+| Buzzer SFM-20B | GPIO 27 | red -> S of 27, black -> G of 27 | Sounds while GPIO 27 is HIGH, which is what the code does (no change) |
+| Setup button (1.5.0) | GPIO 4 to GND | S of 4, G of 4 | internal pull-up, pressed = LOW, hold 5 s = setup mode |
 
 ### 8.3 Libraries and versions
 
@@ -839,42 +843,49 @@ Copy `secrets.example.h` to `secrets.h` in the same folder (never commit it). 1.
 
 ## 9. Hardware
 
-Nothing is built yet. The parts list, the breadboard wiring and the tests are in the repo (`docs/FitTap-Parts-Where-To-Buy.md`, `docs/FitTap-Hardware-Phone.md`, `docs/hardware-test-guide.md`, `docs/HANDOVER.md` D4). The perfboard layout in 9.3 comes from the owner: it was checked against the firmware's pins, **not built yet**. The owner also has a 25-minute build video, "FitTap Scanner Build Lesson.mp4" (not in the repo).
+Nothing is built yet. **The main build (owner's decision 2026-12-23) is a 30-pin ESP32 expansion board**, not a breadboard or a perfboard: the ESP32 plugs into it and every part goes onto its pins with female-female wires. The soldered perfboard (9.3) stays an option for later. Parts, wiring and steps: `docs/FitTap-Parts-Where-To-Buy.md`, `docs/FitTap-Hardware-Phone.md` and `docs/hardware-test-guide.md`. The owner also has a 25-minute build video, "FitTap Scanner Build Lesson.mp4" (not in the repo; it shows the older breadboard/perfboard plan).
 
 ### 9.1 Parts for one scanner
 
-"Buy" is for one scanner, one spare and a few extras. Prices are estimates (**unverified**): about ₱1,300 to ₱2,600 for one basic scanner; the full list for two scanners about ₱2,500 to ₱4,700 online plus ₱1,200 to ₱2,800 locally.
+"Buy" is for one scanner, one spare and a few extras. Prices are estimates (**unverified**): Shopee parts about ₱1,900 to ₱3,700, local parts about ₱900 to ₱2,300, tools ₱1,200 to ₱3,500.
 
 | Part | Each | Buy | Notes |
 |---|---|---|---|
-| ESP32 DevKit V1, **30-pin**, ESP32-WROOM-32 | 1 | 3 | The classic ESP32 (not S2, S3 or C3). Search `ESP32 DevKit V1 30 pin CP2102` |
-| PN532 NFC module **V3** (red) | 1 | 2 | Set its two switches to **SPI**. Not an RC522 |
-| OLED 0.96", SSD1306, **I2C**, 4 pins | 1 | 2 | Address 0x3C. **Some boards swap GND and VCC: read the printed names** |
-| LED 5 mm green + red | 1 + 1 | 5 + 5 | For the first version |
-| Resistor 220 Ω | 2 | 10 | One per LED |
-| Active buzzer **module** (3 pins), **"high level trigger"** | 1 | 2 | The firmware drives it HIGH to beep |
-| Push button, momentary, panel-mount | 1 | 2 | Setup button, GPIO 4 to GND |
-| Panel-mount USB-C socket (with 5.1 kΩ CC resistors) | 1 | 2 | For the box |
-| 5 V **2 A** adapter + USB-C cable | 1 | 2 | The ring needs the current |
-| USB **data** cable for the ESP32 | 1 | 1 | Not a charge-only cable |
-| Breadboard, half size or larger | - | **2** | **Two**: the ESP32 is too wide for one (added 2026-12-22) |
-| Jumper wires male-male, male-female, **female-female** | - | 1 set each | Female-female added 2026-12-22 |
-| Perfboard 5 × 7 cm | 1 | 3 | For the soldered version (layout in 9.3) |
-| **Female header socket, 15 pins** | 2 | 4 | The ESP32 plugs into them, so it can be removed (added 2026-12-22) |
-| Pin headers (strip) | - | 2 strips | For the part headers |
-| **2-pin screw terminal** | 1 | 2 | Power input, Q19 = GND, Q21 = 5 V (added 2026-12-22) |
-| WS2812 ring, 24 LEDs, 5 V, + 330-470 Ω resistor, 1000 µF capacitor, 74AHCT125 level shifter | 1 each | 2 each | **Later** (needs new firmware code) |
-| Wire (thin for signals, 22 AWG for power), heat-shrink, M2/M3 standoffs, rubber feet | - | 1 set | Red = 5 V, black = GND |
-| **Project box about 150 × 90 × 50 mm** | 1 | 1 | A 100 × 60 × 25 mm box is **too low** (changed 2026-12-22) |
+| ESP32 DevKit V1, **30-pin**, ESP32-WROOM-32, **USB-C** | 1 | 3 | The classic ESP32 (not S2, S3 or C3) |
+| **ESP32 expansion board, 30-pin**, G, V and S pins, 3.3 V / 5 V jumper | 1 | 2 | Jumper on **3.3 V, never 5 V** |
+| PN532 NFC module **V3** (red) | 1 | 2 | Its pins must be **soldered on**. Switches on **SPI**. Not an RC522 |
+| OLED 0.96", SSD1306, **128x64, I2C**, 4 pins | 1 | 2 | Address 0x3C. **Some boards swap GND and VCC: read the printed names** |
+| Buzzer **SFM-20B** (2 wires, continuous tone) | 1 | 2 | Red = +, black = −. Sounds while its signal is HIGH |
+| Push button **PBS-33B**, 12 mm, momentary | 1 | 2 | Setup button, GPIO 4 to GND |
+| LED 5 mm green + red, resistor 220 Ω | 1 + 1, 2 | 5 + 5, 10 | One resistor per LED |
+| Jumper wires **female-female**, 20 cm | about 20 | 1 pack of 40 | |
+| 5 V **2 A** adapter + USB-C **data** cable | 1 | 2 | Into the ESP32's USB-C port |
+| Plastic project box about **158 × 90 × 60 mm** | 1 | 2 | |
+| Heat-shrink, M3 screws, plastic standoffs, foam tape | - | 1 set | |
 | NFC cards **NTAG215**, 13.56 MHz | - | 10 to 20 | Not 125 kHz cards |
+| Later: perfboard parts (9.3), light ring parts (9.6) | - | - | Not for the first scanner |
 
-Tools: soldering iron with stand, solder, flush cutter, wire stripper, small screwdrivers, **multimeter**, safety glasses, hot glue, desoldering pump.
+Tools: soldering iron with stand (the PN532's pins, the button and the buzzer wires), solder, flush cutter, wire stripper, small screwdrivers, **multimeter** (DC volts and beep), drill with 5 mm and 12 mm bits, safety glasses, hot glue.
 
-### 9.2 Breadboard wiring
+### 9.2 Expansion board wiring (the main build)
 
-The same pins as 8.2. Put the ESP32 across **two** breadboards side by side. Connect all GND together. Never connect the PC's USB **and** the 5 V adapter at the same time. Unplug before changing any wire.
+- The ESP32 plugs into the expansion board with its `3V3` pin on the board's `3V3`. Every GPIO has three pins: **S** = signal, **V** = power, **G** = ground. All V pins are joined, and all G pins.
+- **Set the jumper to 3.3 V, never 5 V** (the reader and the screen take 3.3 V only), and check with the multimeter: V to G about 3.3 V. **Set the reader's switches to SPI.**
+- The GPIO numbers are the same as in the code (8.2). Signal to **S** of that number, power to **V**, ground to **G**:
 
-### 9.3 Perfboard layout (from the owner; checked against the pins, not built)
+| Part | Wires |
+|---|---|
+| PN532 | SCK -> S of 18, MISO -> S of 19, MOSI -> S of 23, SS -> S of 5, VCC -> V, GND -> G |
+| OLED | SDA -> S of 21, SCL -> S of 22, VCC -> V of 21, GND -> G of 21 |
+| Green LED | S of 25 -> 220 Ω -> long leg; short leg -> G of 25 |
+| Red LED | S of 26 -> 220 Ω -> long leg; short leg -> G of 26 |
+| Buzzer SFM-20B | red -> S of 27, black -> G of 27 (no code change: it sounds while GPIO 27 is HIGH) |
+| Setup button PBS-33B | one lug -> S of 4, the other -> G of 4 |
+
+- Power: only the ESP32's USB-C (the PC while testing, the 5 V 2 A adapter at the gym). The expansion board's own power socket stays empty. Unplug before changing any wire.
+- The buzzer is quieter at 3.3 V than at its 12 V maximum: check it is loud enough at the door (unverified).
+
+### 9.3 Perfboard layout (later option; from the owner; checked against the pins, not built)
 
 - Board 5 × 7 cm: columns 1 to 24, rows A to R. The ESP32's antenna points to the **left** edge, its USB port to the **right**.
 - Two female 15-pin sockets: row **E**, columns 2-16 (ESP32 pins D23 to 3V3) and row **O**, columns 2-16 (EN to VIN).
@@ -905,13 +916,13 @@ The 24 wires:
 ### 9.4 Order of building
 
 1. Learn the basics: `docs/iot-learning-guide.md`, stages 0 to 3.
-2. Test each part alone on the breadboard: LED (blink), then the OLED, then the PN532.
-3. Everything on the breadboards; upload **1.4.0**; pass Part B of the test guide.
-4. Add the button; compile and upload **1.5.0**; pass Parts C, D and E.
-5. Later: the LED ring with new firmware code.
-6. Solder on the perfboard (9.3). With the power **off**, check each joint with the multimeter's beep; 3V3 and GND must **not** beep together, nor 5 V and GND.
-7. Put it in the box; test that cards read through the closed lid.
-8. Durability tests (9.5), then build the spare the same way.
+2. Jumper on **3.3 V**, ESP32 in the expansion board, USB in: measure V to G (about 3.3 V).
+3. Test one part at a time: the green LED (blink on GPIO 25), then the OLED.
+4. Solder the PN532's pins, switches on SPI, connect it; add the red LED and the buzzer; upload **1.4.0**; pass Part B of the test guide.
+5. Add the setup button; compile and upload **1.5.0**; pass Parts C, D and E.
+6. Put it in the box (158 × 90 × 60 mm): the PN532 right under the lid, holes for the screen, the LEDs (5 mm), the button (12 mm) and the USB-C cable. Test that cards read through the closed lid.
+7. Durability tests (9.5), then build the spare the same way.
+8. Later options: the soldered perfboard (9.3), the LED ring with new firmware code (9.6).
 
 ### 9.5 Tests
 
@@ -985,24 +996,23 @@ Do steps 1 to 16 at the gym in that order. Steps 4 to 6 need the laptop at the g
 - **Visit 1 (owner says yes, no laptop):** step 1 (owner signs in), step 2 (add the gym and approve), step 12 (first plan), and training on the website with Manual check-in.
 - **At home, between the visits:** step 4 (register the scanner for that gym), steps 5 and 6 (token and upload). Bench test on your own Wi-Fi: steps 7 to 11 with your home network, check "Ready" and Online on Admin > Scanners, tap a blank card (expected: red, "Denied / Unknown card"). The scanner keeps one network "set on the scanner"; at the gym your home network is not found, so after 2 minutes it opens setup mode by itself (step 7), and the owner's network replaces yours in step 10. **Unverified** on a real board.
 - **Visit 2 (with the scanner, no laptop):** steps 7 to 11 (Wi-Fi with the owner's phone), 13 to 16.
-- **With Move (C8, built 2026-12-23, not live yet):** at home, Admin > Scanners > Register scanner > Gym **"No gym yet (in stock)"**, then the token and the upload (steps 5 and 6). An in-stock scanner shows "Scanner revoked"; to bench test at home, **Move** it to TEST - FitTap. At the gym (no laptop): **Move** > At a gym > the gym, then the Wi-Fi steps the website shows (hold the button 5 s, join FitTap-Setup-XXXX with the 8-digit code, choose the gym's Wi-Fi, wait for "Ready"). The token stays the same.
+- **With Move (C8, live since 2026-12-23):** at home, Admin > Scanners > Register scanner > Gym **"No gym yet (in stock)"**, then the token and the upload (steps 5 and 6). An in-stock scanner shows "Scanner revoked"; to bench test at home, **Move** it to TEST - FitTap. At the gym (no laptop): **Move** > At a gym > the gym, then the Wi-Fi steps the website shows (hold the button 5 s, join FitTap-Setup-XXXX with the 8-digit code, choose the gym's Wi-Fi, wait for "Ready"). The token stays the same.
 - Until Move has worked once on a real scanner, Version A (laptop at the gym) stays the main way. Without Move, the scanner must be registered **for that gym** before its token is loaded (step 4).
 
 ## 10. Honest status table
 
 | Part | Live | Only on the branch | Never tested for real |
 |---|---|---|---|
-| Old website (`main`): members, renew, walk-ins, plans, reports, card orders, QR codes, support, admin area | Yes | | |
-| Next website version: S13-S22 features, performance fixes 1, 2, 4, 5, and redesign **step 1 only** (Check-ins screen + shared badges, buttons, initials, phone top bar; the other screens keep the old look, 5.5) | | Yes (Vercel preview) | Phone test pending; tested on sample data and local copies |
-| Database: 28 migrations incl. access notice, card sharing protection, text consent, FitTap QR, cash closing, income, CSV export, peak hours, test gyms, light loading, Realtime, payment index | Yes (rules check 0 of 232) | | Used only by the old website until the merge |
+| Website (`main`, since 2026-12-23): members, renew, walk-ins, plans, reports, card orders, QR codes, support, admin area, S13-S22 features, performance fixes 1, 2, 4, 5, redesign **step 1 only** (Check-ins screen + shared badges, buttons, initials, phone top bar; the other screens keep the old look, 5.5) | Yes | | Phone test pending; tested on sample data and local copies |
+| Database: 30 migrations, the newest `20261225000000_gym_fees.sql` | Yes (rules check 0 of 271 on a local copy) | | Run the rules check on live (13.6) |
 | Edge Functions `checkin`, `invite-owner`, `send-email`, `storage-cleanup` | Yes | | `deno` checks never run |
 | `send-push` and phone notifications (#31) | | Written | Never deployed or tested |
 | Emails to the admin (tickets, chat) | Yes (arrived 2026-12-15) | | |
-| Move a scanner (C8): migration `20261224000000`, Admin > Scanners Move button, rules check 0 of 260 on a local copy | | Yes (`move-scanner`) | Phone test pending; never on a real scanner |
-| Picture viewer (tap a member photo or a payment QR code to see it big) and the fees in Access requests > Approve > A new gym (2026-12-23) | | Yes (`move-scanner`) | Phone test pending |
+| Move a scanner (C8): migration `20261224000000`, Admin > Scanners Move button | Yes (2026-12-23) | | Phone test pending; never on a real scanner |
+| Picture viewer, fees at Approve > A new gym, Change fees on the gym's page (C9), New ticket numbering (2026-12-23) | Yes | | Phone test pending |
 | Emails to gym owners | | | Not built (needs a domain) |
-| Picture uploads on real iPhones and Android phones (S13) | Old version | New version | Never on a real phone |
-| Sentry error reports (S22) | | Yes | The alert email rule is not made |
+| Picture uploads on real iPhones and Android phones (S13) | Yes (new version) | | Never on a real phone |
+| Sentry error reports (S22) | Yes | | The alert email rule is not made |
 | Google sign-in | Works | | The Google app is not published (M5) |
 | Scanner Wi-Fi setup (#34-#36): database and website | Yes | | Firmware side never on a board |
 | Firmware 1.4.0 | | | Wokwi only, never on hardware |
@@ -1264,8 +1274,10 @@ One line per decision, grouped by part.
 - Move a scanner (S4) moved from "after one gym" to "before the first paying gym" (2026-12-22): without it, a scanner must be registered for a gym before its token is loaded, so every new gym needs the laptop at the gym. Plan: register without a gym, load the token at home, pick the gym later on the phone; watch the per-gym `wifi_version` and `forget_local` traps (FitTap-Complete.md 12.3 C8).
 - Move a scanner built (C8/S4, 2026-12-23, migration `20261224000000`): until Move has worked once on a real scanner, the laptop at the gym (9.7 Version A) stays the main way to install; after that, Move (Version B) is.
 - Move a scanner, Wi-Fi list (2026-12-23): on every move (also to stock or repair) the scanner's `wifi_version_applied` becomes the higher of its own value and the old gym's `wifi_version`, and the new gym's number goes above that: the scanner may hold the old gym's newest list without having reported it.
-- Fees for a new owner's new gym (2026-12-23): Access requests > Approve > A new gym asks for the Monthly fee and the One-time setup fee (defaults filled in), because the admin cannot change a gym's fees after the gym is made (task C9).
+- Fees for a new owner's new gym (2026-12-23): Access requests > Approve > A new gym asks for the Monthly fee and the One-time setup fee (defaults filled in) (since C9 they can also be changed later on the gym's page).
 - Picture viewer (2026-12-23): one shared part (`PictureViewer`) opens member photos and payment QR codes big and whole (QR codes on white with the name and amount). It works on read-only screens: the small picture is a span with role="button" and the big view sits outside the disabled fieldset. Only real photos open; lists where a row opens the member keep their one tap target.
+- Scanner hardware, main build (2026-12-23): a 30-pin ESP32 expansion board with G, V and S pins (female-female wires, almost no soldering), not a breadboard or a perfboard; the perfboard stays a later option. Jumper on 3.3 V, never 5 V; the GPIO numbers and the code stay the same; the SFM-20B buzzer (red to S of 27, black to G of 27) sounds while GPIO 27 is HIGH.
+- Gym fees after the gym is made (2026-12-23, C9): admin only through admin_set_fees; the monthly fee counts from the next payment (payments keep their own amount); the setup fee can't change once it is paid; both fees above zero, like Approve.
 
 ### 11.2 Roadmap items (docs/roadmap.md)
 
@@ -1375,8 +1387,8 @@ Codes: M = must before the first gym, S = should, # = roadmap item (details in `
 | C5 | Buy a domain and move to a host that allows business use (M9) | Login, an email link and a phone notification work on the new address |
 | C6 | Setup visit, 1-hour training (#2), support promise (#5) (M20) | Both are written down |
 | C7 | Owner guide with short videos in Filipino or Bisaya (#4, S1) | An owner can do the main tasks alone |
-| C9 | **Change a gym's fees after the gym is made**: today the admin cannot (only the billing cycle and discount change), so set them in Approve > A new gym or Add gym | The admin can change the monthly fee and the setup fee on the gym's page, with an audit log line |
-| C8 | **Move a scanner (S4)**, moved here from Part D on 2026-12-22. **Built 2026-12-23** (branch `move-scanner`, not live yet) | The admin registers a scanner **without a gym** (in stock), loads its token at home, and later picks the gym on the phone (Admin > Scanners); the scanner then gets the new gym's Wi-Fi list and keeps a network just set at the new gym; rules checks cover it |
+| C9 | **Change a gym's fees after the gym is made**. **Done 2026-12-23** (migration `20261225000000_gym_fees.sql`, live): Admin > Gyms > a gym > **Change fees**. The monthly fee counts from the next payment (payments already made keep their amount); the setup fee can't change once it is paid; admin only, both fees above zero, audit log; 11 rules checks | The admin can change the monthly fee and the setup fee on the gym's page, with an audit log line |
+| C8 | **Move a scanner (S4)**, moved here from Part D on 2026-12-22. **Built 2026-12-23, live since 2026-12-23** | The admin registers a scanner **without a gym** (in stock), loads its token at home, and later picks the gym on the phone (Admin > Scanners); the scanner then gets the new gym's Wi-Fi list and keeps a network just set at the new gym; rules checks cover it |
 
 **C8 as built (migration `20261224000000_move_scanner.sql`, Admin > Scanners):**
 - `admin_register_scanner` takes no gym: the scanner is `in_stock`, not a default. New `admin_move_scanner(scanner, gym, hardware status)`: admin only, working scanners only, one transaction, audit log for both gyms. In stock and in repair mean no gym. The token and the scanner ID never change; no firmware change.
@@ -1384,7 +1396,7 @@ Codes: M = must before the first gym, S = should, # = roadmap item (details in `
 - Wi-Fi traps solved: on every move (also to stock or repair) the scanner's `wifi_version_applied` becomes the higher of its own value and the old gym's `wifi_version` (it may hold the old gym's newest list without having reported it), and the new gym's `wifi_version` goes above both, so the scanner always fetches the new list; `wifi_ssid`, `wifi_rssi`, `local_ssid` are cleared and `forget_local` is set to false (an old "Forget" cannot delete the new Wi-Fi).
 - `last_seen_at` is cleared (no false "offline" notice or ticket for the new gym); a waiting card link on the scanner is cancelled; the back-online job only closes a ticket while the scanner is still at the ticket's gym. Old check-ins and tickets stay with the old gym.
 - A scanner without a gym answers "unauthorized" (screen: "Scanner revoked"); the website says so on in-stock and in-repair scanners.
-- Tested: rules check 0 of 260 on a local copy (28 Move checks, including the Wi-Fi list number after gym A to B and gym A to stock to B, including no false offline notice or ticket after a move), sample data in the browser at 390 px. Not yet: the phone test, live, a real scanner.
+- Tested: rules check 0 of 260 on a local copy (28 Move checks, including the Wi-Fi list number after gym A to B and gym A to stock to B, including no false offline notice or ticket after a move), sample data in the browser at 390 px. Live since 2026-12-23. Not yet: the phone test, a real scanner.
 
 ### 12.4 Part D: after one gym uses it, and Part E: later
 
@@ -1453,7 +1465,7 @@ Apply the new migration to the copy (`docker cp` it, then `psql -v ON_ERROR_STOP
 Get-Content supabase\tests\rules_check.sql -Raw -Encoding UTF8 | Set-Clipboard
 ```
 
-Paste into a new Supabase SQL Editor snippet, press **Run**, and choose **Run without RLS** when asked. Good: the first line of the red box says `0 of 260 failed` (232 before the Move migration).
+Paste into a new Supabase SQL Editor snippet, press **Run**, and choose **Run without RLS** when asked. Good: the first line of the red box says `0 of 271 failed` (since 2026-12-23).
 
 ### 13.7 Deploy
 
@@ -1495,7 +1507,7 @@ Install Node.js LTS, Git, VS Code, Docker Desktop. `git clone https://github.com
 | The old loader lost 2 of 4,377 rows | Paging without a unique sort key | Fixed in performance fix 1 (sort by a unique key too) |
 | `db push` says up to date, but live did not change | It went to the local database | Add `--remote` |
 | Rules check: `duplicate key ... nfc_card_card_uid_key` | Old test card IDs clashed with real data | Use the current `rules_check.sql` |
-| Rules check ends in a red error | On purpose: it undoes its test data | Read the first line: `0 of 260 failed` |
+| Rules check ends in a red error | On purpose: it undoes its test data | Read the first line: `0 of 271 failed` |
 | `Invalid secret pair` | A space after `=` | `NAME=value` |
 | Certificate error on deploy | Avast checks the connection | Add `--use-api` |
 | Email "Not sent: no notify_email set" / "Failed ... 403" | No address saved / not the Resend account's address | Admin > Settings > Save email settings; use the same address or verify a domain |
@@ -1548,8 +1560,8 @@ Give the AI this PDF first. Each prompt says what to read, what not to touch and
 **7. Phone notifications (M6, #31)**
 > Read sections 4.2 and 7 (send-push) and docs/go-live.md step 8. Guide me through making the VAPID keys, setting the Supabase secrets, deploying send-push with --no-verify-jwt, making the Database Webhook with the x-push-secret header, and adding VITE_VAPID_PUBLIC_KEY in Vercel. Use placeholders for every secret. Test on Android and on an iPhone with FitTap on the Home Screen.
 
-**8. Order the parts and build on the breadboard**
-> Read section 9. I'm a beginner in electronics. Make my shopping checklist for one scanner and one spare (with the 5 added parts), then guide me through testing each part alone on two breadboards: LED, OLED, PN532. One step at a time; tell me what I should see and wait for my answer.
+**8. Order the parts and build on the expansion board**
+> Read section 9. I'm a beginner in electronics. Make my shopping checklist for one scanner and one spare, then guide me through the 30-pin ESP32 expansion board: jumper on 3.3 V, then each part alone: LED, OLED, PN532. One step at a time; tell me what I should see and wait for my answer.
 
 **9. Firmware 1.4.0 on the real board (M10)**
 > Read sections 8 and 9.5. Guide me through docs/hardware-test-guide.md Part B one step at a time. I'll paste Serial Monitor lines, but never my secrets.h. Don't change firmware/gym_scanner. If a test fails, explain why before suggesting anything.
@@ -1572,7 +1584,7 @@ Give the AI this PDF first. Each prompt says what to read, what not to touch and
 | Anon key | Public Supabase key in the website; safe because of RLS |
 | Anonymize | Remove a member's personal details but keep the money and visit records |
 | Branch / merge | A separate line of commits / joining it into `main` (which is live) |
-| Breadboard / perfboard | Plug-in test board / board with holes for soldering |
+| Expansion board / perfboard | Board the ESP32 plugs into, with G, V and S pins for every GPIO (the main build) / board with holes for soldering (later option) |
 | Card UID | The factory number inside an NFC card (hex) |
 | Edge Function | A small server program on Supabase (Deno) |
 | ESP32 | The scanner's small computer with Wi-Fi and Bluetooth |
@@ -1591,7 +1603,7 @@ Give the AI this PDF first. Each prompt says what to read, what not to touch and
 | Redirect URL | An address Google sign-in may return to |
 | Repeat tap | A second tap soon after a check-in (card sharing protection, #40) |
 | RLS | Row Level Security: database rules about who sees which rows |
-| Rules check | `supabase/tests/rules_check.sql`, 260 security checks |
+| Rules check | `supabase/tests/rules_check.sql`, 271 security checks |
 | Sample data | Built-in fake data; nothing reaches Supabase |
 | `search_path = ''` | Makes a function use full names only (safer) |
 | Security definer | A function that runs with its owner's rights, after its own role check |
