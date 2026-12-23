@@ -2244,6 +2244,79 @@ exception when others then
   insert into fittap_test.results values ('Move: an owner cannot move a scanner', sqlstate = '42501', sqlerrm);
 end $$;
 reset role;
+-- Wi-Fi list (rule 2): the scanner may already hold the old gym's newest list
+-- without having reported it. "Wifi box" last reported 7 while gym A is at 9
+-- and gym B at 8: without counting gym A's 9, gym B would become 9 and the
+-- scanner would keep gym A's list.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_reply jsonb;
+begin
+  v_reply := public.admin_register_scanner(null, 'Wifi box');
+  insert into fittap_test.vars values
+    ('wifi_id', v_reply ->> 'scanner_id'),
+    ('wifi_hash', encode(extensions.digest(v_reply ->> 'token', 'sha256'), 'hex'));
+  perform public.admin_move_scanner((v_reply ->> 'scanner_id')::uuid, 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+end $$;
+reset role;
+update public.gym set wifi_version = 9 where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set wifi_version = 8 where gym_id = 'a0000000-0000-4000-8000-000000000002';
+update public.scanner set wifi_version_applied = 7
+where scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid,
+                                 'a0000000-0000-4000-8000-000000000002', 'at_gym');
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to B: the scanner counts as holding gym A''s newest list (9) and gym B goes above it',
+  s.wifi_version_applied = 9 and g.wifi_version = 10,
+  'scanner ' || coalesce(s.wifi_version_applied::text, 'null') || ', gym B ' || g.wifi_version
+from public.scanner s, public.gym g
+where s.scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid
+  and g.gym_id = 'a0000000-0000-4000-8000-000000000002';
+set local role service_role;
+insert into fittap_test.vars
+select 'wifi_beat_b', (public.scanner_heartbeat((select v from fittap_test.vars where k = 'wifi_hash'), '1.5.0',
+                                                '{"wifi_version": 9}'::jsonb))::text;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to B: a scanner holding gym A''s list 9 gets a new number, so it fetches gym B''s list',
+  (v::jsonb ->> 'wifi_version')::integer = 10, v
+from fittap_test.vars where k = 'wifi_beat_b';
+
+-- Gym A to stock to gym B: the move to stock keeps gym A's number on the
+-- scanner, because in stock there is no gym to compare with.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid,
+                                 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+reset role;
+update public.gym set wifi_version = 12 where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set wifi_version = 11 where gym_id = 'a0000000-0000-4000-8000-000000000002';
+update public.scanner set wifi_version_applied = 7
+where scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid, null, 'in_stock');
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to stock: the scanner keeps gym A''s newest number (12) while in stock',
+  s.gym_id is null and s.hardware_status = 'in_stock' and s.wifi_version_applied = 12,
+  concat_ws(' ', s.hardware_status, s.wifi_version_applied)
+from public.scanner s where s.scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid,
+                                 'a0000000-0000-4000-8000-000000000002', 'at_gym');
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to stock to gym B: gym B goes above gym A''s 12, so the scanner fetches gym B''s list',
+  g.wifi_version = 13, 'gym B ' || g.wifi_version
+from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000002';
+
 insert into fittap_test.results
 select 'Move: every move is in the audit log (gym A, gym B, the test gym)',
   (select count(*) from public.audit_log a where a.action = 'scanner_moved'

@@ -1152,6 +1152,13 @@ export async function moveScanner(
         : 'stock'
   const from = place(oldGym, scanner.hardware_status)
   const to = place(newGym, hardwareStatus)
+  // The scanner may hold the old gym's newest Wi-Fi list without having
+  // reported it yet: count it as having that number (null if neither is known).
+  const known = [
+    scanner.wifi_version_applied,
+    oldGym ? db.gyms.find((g) => g.gym_id === oldGym)?.wifi_version : undefined,
+  ].filter((v): v is number => typeof v === 'number')
+  const applied = known.length ? Math.max(...known) : null
 
   const others = db.scanners.filter((s) => s.scanner_id !== scannerId)
   // The old gym's next working scanner takes over as its default.
@@ -1178,6 +1185,7 @@ export async function moveScanner(
               wifi_rssi: null,
               local_ssid: null,
               forget_local: false,
+              wifi_version_applied: applied,
             }
           : s.scanner_id === nextOld?.scanner_id
             ? { ...s, is_default: true }
@@ -1189,8 +1197,7 @@ export async function moveScanner(
             g.gym_id === newGym
               ? {
                   ...g,
-                  wifi_version:
-                    Math.max(g.wifi_version ?? 0, scanner.wifi_version_applied ?? 0) + 1,
+                  wifi_version: Math.max(g.wifi_version ?? 0, applied ?? 0) + 1,
                 }
               : g,
           )

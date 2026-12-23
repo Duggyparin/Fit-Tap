@@ -17,10 +17,13 @@
 --      becomes its default; in the new gym it becomes the default only if
 --      that gym has none.
 --    - Wi-Fi list: gym.wifi_version counts per gym and the scanner fetches a
---      list only when the number differs from its own. The new gym's
---      wifi_version is raised above both its own number and the scanner's
---      wifi_version_applied, so the scanner always fetches the new gym's
---      list (and drops the old gym's).
+--      list only when the number differs from its own. The scanner may
+--      already hold the old gym's newest list without having reported it, so
+--      on every move (also to stock or repair) its wifi_version_applied
+--      becomes the higher of its own value and the old gym's wifi_version.
+--      The new gym's wifi_version is raised above both its own number and
+--      that one, so the scanner always fetches the new gym's list (and drops
+--      the old gym's).
 --    - last_seen_at is cleared: no false "scanner offline" notice or repair
 --      ticket for the new gym before its Wi-Fi is set up.
 --    - wifi_ssid, wifi_rssi and local_ssid are cleared and forget_local set
@@ -88,6 +91,7 @@ declare
   v_gym      public.gym;
   v_new_gym  uuid;
   v_next     uuid;
+  v_applied  integer;
   v_default  boolean := false;
   v_from     text;
   v_to       text;
@@ -123,6 +127,12 @@ begin
   into v_from;
   v_to := coalesce(v_gym.gym_name, case p_hardware_status when 'in_repair' then 'repair' else 'stock' end);
 
+  -- Rule 2: the scanner may hold the old gym's newest Wi-Fi list without
+  -- having reported it yet: count it as having that number (null if neither
+  -- is known).
+  v_applied := greatest(v_scanner.wifi_version_applied,
+                        (select g.wifi_version from public.gym g where g.gym_id = v_scanner.gym_id));
+
   -- Rule 1: the default mark goes first (one default per gym).
   -- Rules 3 and 4: forget the old gym's last report and Wi-Fi.
   update public.scanner s
@@ -133,7 +143,8 @@ begin
       wifi_ssid = null,
       wifi_rssi = null,
       local_ssid = null,
-      forget_local = false
+      forget_local = false,
+      wifi_version_applied = v_applied
   where s.scanner_id = v_scanner.scanner_id;
 
   -- Rule 5: a card link still waiting on this scanner is cancelled.
@@ -160,7 +171,7 @@ begin
     end if;
     -- Rule 2: a Wi-Fi list number the scanner has never had.
     update public.gym g
-    set wifi_version = greatest(g.wifi_version, coalesce(v_scanner.wifi_version_applied, 0)) + 1
+    set wifi_version = greatest(g.wifi_version, coalesce(v_applied, 0)) + 1
     where g.gym_id = v_new_gym;
   end if;
 
