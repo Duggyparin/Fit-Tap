@@ -10,7 +10,8 @@ import { todayInManila } from './format'
 import { addMonth } from './platform'
 
 // draft3: real support email (2026-12-15). draft4: text reminders (2026-12-23).
-export const PRIVACY_VERSION = '2026-12-draft4'
+// draft5: receipt pictures of GCash/Maya payments (2026-12-26).
+export const PRIVACY_VERSION = '2026-12-draft5'
 export const PRIVACY_STATUS = 'DRAFT - to be reviewed'
 export const RETENTION_MONTHS = 12 // after the last membership ends
 
@@ -30,7 +31,7 @@ export function privacyNotice(
     },
     {
       title: 'What is stored',
-      text: 'Your name, phone number, email address (if you give one), photo, NFC card number, memberships, payment records, check-in times, and whether you agreed to text reminders.',
+      text: 'Your name, phone number, email address (if you give one), photo, NFC card number, memberships, payment records, check-in times, and whether you agreed to text reminders. When you pay by GCash or Maya, the gym may also keep a picture of your payment receipt (amount, date and reference number).',
     },
     {
       title: 'Why',
@@ -46,7 +47,7 @@ export function privacyNotice(
     },
     {
       title: 'How long it is kept',
-      text: 'Your name, contact details and photo are kept until 1 year after your last membership ends, then removed. Payment and attendance records stay without your personal details.',
+      text: 'Your name, contact details and photo are kept until 1 year after your last membership ends, then removed. Payment and attendance records stay without your personal details. A picture of a GCash or Maya receipt can only be opened by the gym’s owner and is deleted 90 days after the payment (or earlier, when your details are removed).',
     },
     {
       title: 'Support messages',
@@ -66,7 +67,7 @@ export function privacyNotice(
 // The public privacy policy of the website (/privacy): for owners, staff and
 // anyone who signs in with Google. DRAFT, not yet checked by a lawyer. Keep it
 // true: when FitTap stores or shares something new, change it here too.
-export const SITE_PRIVACY_UPDATED = 'December 23, 2026'
+export const SITE_PRIVACY_UPDATED = 'December 26, 2026'
 
 export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
   return [
@@ -95,6 +96,7 @@ export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
       title: 'What gyms store about their members',
       text: [
         'Name, phone number, email address (if given), photo, card number, memberships, payment records and check-in times. The gym uses these to manage memberships and to confirm who is at the door.',
+        'For GCash and Maya payments, the gym may keep a picture of the member’s payment receipt (amount, date and reference number) as proof of payment. Staff can add it; only the gym’s owner can open it. FitTap staff do not open these pictures.',
         'If a member agrees to text reminders, the gym stores that choice. The gym texts from its own phone; FitTap sends no texts and keeps no message text, only who tapped “Text” and when.',
         'The gym is responsible for this data, and FitTap handles it for the gym. Members should ask their gym first about their data.',
       ],
@@ -114,6 +116,7 @@ export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
       title: 'How long we keep it',
       text: [
         'Gym members: name, contact details and photo are removed 1 year after the last membership ends. Payment and attendance records stay without those details.',
+        'Receipt pictures of GCash and Maya payments: deleted 90 days after the payment, or earlier when the member’s details are removed. The payment record stays.',
         'Support chats and tickets: 2 years. Their photos are deleted 1 year after the ticket is closed or the message was sent.',
         'Owner and staff accounts: while the account is in use. Write to us to have your account deleted. We may need to keep some records, for example of payments.',
         'Backup copies may hold older data for a while after it is removed here.',

@@ -14,6 +14,10 @@ const MESSAGES: Record<string, string> = {
   last_active_plan: 'Keep at least one active plan, so new members can register.',
   photo_required: 'Take the member’s photo first.',
   consent_required: 'The member must give consent.',
+  // Before reference_required: words are matched by what they contain.
+  proof_or_reference_required: 'Take a picture of the receipt, or type the reference number.',
+  proof_upload_failed: 'The picture could not be uploaded. Try again, or type the reference number.',
+  bad_proof_path: 'The picture of the receipt could not be saved. Take it again, or type the reference number.',
   reference_required: 'Enter the GCash or Maya reference number.',
   membership_expired: 'The membership has ended. Renew it first.',
   membership_frozen: 'The membership is frozen. Unfreeze it first.',

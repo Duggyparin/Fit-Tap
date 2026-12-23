@@ -11,9 +11,11 @@ import PictureViewer from './PictureViewer'
 export default function QrPayment({
   method,
   amountCentavos,
+  withProof = false,
 }: {
   method: QrMethod
   amountCentavos: number | null
+  withProof?: boolean // the form also takes a picture of the receipt
 }) {
   const image = useSettings().data.qrCodes[method]
   const name = METHOD_LABEL[method]
@@ -45,7 +47,9 @@ export default function QrPayment({
           Scan to pay{amountCentavos !== null && ` ${formatPeso(amountCentavos)}`} with {name}
         </p>
         <p className="text-sm text-ink-muted">
-          Confirm the payment arrived on the owner’s phone, then type the reference number.
+          {withProof
+            ? 'Confirm the payment arrived on the owner’s phone, then take a picture of the receipt or type the reference number.'
+            : 'Confirm the payment arrived on the owner’s phone, then type the reference number.'}
         </p>
       </figcaption>
     </figure>

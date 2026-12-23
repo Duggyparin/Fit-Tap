@@ -21,6 +21,9 @@ export interface CashItem {
   reference: string | null
   recorded_by: string // display name
   after_closing: boolean // added after the day was closed
+  has_proof: boolean // a picture of the receipt is saved
+  proof_deleted: boolean // the picture was deleted (after 90 days)
+  proof_path: string | null // only for the gym's owner (to open the picture)
 }
 
 export interface CashClosingInfo {
@@ -77,6 +80,7 @@ export function sampleCashReport(input: {
   walkIns: WalkIn[]
   closing: CashClosing | null
   nameOf: (userId: string | null) => string
+  owner: boolean // the gym's own owner: gets the picture paths
 }): CashDayReport {
   const { day, full, userId, closing } = input
   const firstOf = new Map<string, string>() // member_id -> first membership_id
@@ -84,6 +88,11 @@ export function sampleCashReport(input: {
     if (!firstOf.has(ms.member_id)) firstOf.set(ms.member_id, ms.membership_id)
   }
   const after = (at: string) => !!closing && at > closing.closed_at
+  const proof = (row: { proof_path?: string | null; proof_deleted_at?: string | null }) => ({
+    has_proof: !!row.proof_path,
+    proof_deleted: !row.proof_path && !!row.proof_deleted_at,
+    proof_path: input.owner ? (row.proof_path ?? null) : null,
+  })
   const items: CashItem[] = []
   for (const p of input.payments) {
     if (dayOfTime(p.paid_at) !== day || (!full && p.recorded_by !== userId)) continue
@@ -98,6 +107,7 @@ export function sampleCashReport(input: {
       reference: p.reference_no,
       recorded_by: input.nameOf(p.recorded_by),
       after_closing: after(p.paid_at),
+      ...proof(p),
     })
   }
   for (const w of input.walkIns) {
@@ -111,6 +121,7 @@ export function sampleCashReport(input: {
       reference: w.reference_no,
       recorded_by: input.nameOf(w.recorded_by),
       after_closing: after(w.visited_at),
+      ...proof(w),
     })
   }
   items.sort((a, b) => a.at.localeCompare(b.at))

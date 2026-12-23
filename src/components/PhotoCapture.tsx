@@ -1,5 +1,5 @@
 import { Camera, Images, RefreshCw, SwitchCamera, TriangleAlert } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   IMAGE_ACCEPT,
   photoFromFile,
@@ -8,6 +8,7 @@ import {
   type PictureProblemText,
   type ReadMethod,
 } from '../lib/photo'
+import { useLiveCamera, type Facing } from '../lib/useCamera'
 import Button from './Button'
 import Icon from './Icon'
 import PictureNote from './PictureNote'
@@ -31,34 +32,17 @@ export default function PhotoCapture({
   const supported = Boolean(navigator.mediaDevices?.getUserMedia)
   const [live, setLive] = useState(false)
   const [ready, setReady] = useState(false)
-  const [facing, setFacing] = useState<'environment' | 'user'>('environment')
+  const [facing, setFacing] = useState<Facing>('environment')
   const [problem, setProblem] = useState<string | null>(null) // the live camera
   const [picked, setPicked] = useState<PictureProblemText | null>(null) // reading a picture
   const [method, setMethod] = useState<ReadMethod | null>(null)
   const video = useRef<HTMLVideoElement>(null)
 
   // Run the camera only while the preview is showing, and always stop it.
-  useEffect(() => {
-    if (!live) return
-    let stream: MediaStream | undefined
-    let cancelled = false
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 } }, audio: false })
-      .then((s) => {
-        if (cancelled) return s.getTracks().forEach((t) => t.stop())
-        stream = s
-        if (video.current) video.current.srcObject = s
-      })
-      .catch(() => {
-        if (cancelled) return
-        setProblem('The camera could not be opened. Allow camera access, or use the button below.')
-        setLive(false)
-      })
-    return () => {
-      cancelled = true
-      stream?.getTracks().forEach((t) => t.stop())
-    }
-  }, [live, facing])
+  useLiveCamera(live, facing, video, () => {
+    setProblem('The camera could not be opened. Allow camera access, or use the button below.')
+    setLive(false)
+  })
 
   function open() {
     setProblem(null)
