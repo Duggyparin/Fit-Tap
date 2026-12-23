@@ -1,23 +1,12 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 
 // App version for error reports: package version + the Git commit Vercel
 // builds (VERCEL_GIT_COMMIT_SHA), or "local" on this computer.
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 const commit = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local'
-
-// Perf fix 5: small display parts (src/components, under 3 KB, no imports
-// from src/lib, so no data code) go into one shared file instead of one tiny
-// file each. Parts that use data code stay where they are, so the sign-in
-// page does not pull the data code in.
-function isSmallPart(id: string): boolean {
-  if (!/src[\\/]components[\\/][^\\/]+\.tsx$/.test(id)) return false
-  if (statSync(id).size >= 3000) return false
-  const code = readFileSync(id, 'utf8')
-  return !/from '\.\.\/(lib|layouts|pages|mock)\//.test(code) && !/from '\.\/(?![A-Z])/.test(code)
-}
 
 // Perf fix 5: open the connection to Supabase early (before the code that
 // needs it has loaded). Only the origin (https://<project-ref>.supabase.co)
@@ -50,7 +39,6 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             groups: [
               { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
-              { name: 'parts', test: isSmallPart, includeDependenciesRecursively: false },
             ],
           },
         },
