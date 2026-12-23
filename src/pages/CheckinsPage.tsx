@@ -117,13 +117,13 @@ export default function CheckinsPage() {
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-6">
           <section aria-label="Live feed" className="flex min-w-0 flex-col gap-4">
             <div aria-live="polite">
-              <CheckinItem key={latest.checkin.checkin_id} view={latest} featured />
+              <CheckinItem key={latest.checkin.checkin_id} view={latest} featured viewable />
             </div>
             {earlier.length > 0 && (
               <ul className="flex flex-col gap-2">
                 {earlier.map((view) => (
                   <li key={view.checkin.checkin_id}>
-                    <CheckinItem view={view} />
+                    <CheckinItem view={view} viewable />
                   </li>
                 ))}
               </ul>

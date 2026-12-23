@@ -86,7 +86,7 @@ export default function MemberProfilePage() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-6">
         <section className="flex flex-col gap-4 rounded-xl border border-line bg-card p-5">
           <div className="flex flex-col items-center gap-2 text-center">
-            <MemberPhoto member={member} size="lg" />
+            <MemberPhoto member={member} size="lg" viewable />
             <h1 className="text-2xl font-bold text-navy">{member.full_name}</h1>
             {!removed && (
               <div className="flex flex-wrap justify-center gap-2">

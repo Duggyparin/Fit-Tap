@@ -19,6 +19,8 @@ import {
   type AccessRequestView,
 } from '../../lib/adminData'
 import { formatAgo, formatDate } from '../../lib/format'
+import { parsePesos } from '../../lib/payments'
+import { DEFAULT_MONTHLY_FEE_CENTAVOS, DEFAULT_SETUP_FEE_CENTAVOS } from '../../lib/platform'
 import type { StatusLook } from '../../lib/status'
 import { LIVE } from '../../lib/supabase'
 import { useAction } from '../../lib/useAction'
@@ -123,23 +125,33 @@ function ApproveDialog({
   const [newGym, setNewGym] = useState(true)
   const [gymName, setGymName] = useState('')
   const [city, setCity] = useState('')
+  // The fees can't be changed after the gym is made, so they are set here.
+  const [fee, setFee] = useState(String(DEFAULT_MONTHLY_FEE_CENTAVOS / 100))
+  const [setupFee, setSetupFee] = useState(String(DEFAULT_SETUP_FEE_CENTAVOS / 100))
   const [gymId, setGymId] = useState(gyms[0]?.gym.gym_id ?? '')
   const [tried, setTried] = useState(false)
   const action = useAction()
   const creating = role === 'owner' && newGym
+  const feeCentavos = parsePesos(fee)
+  const setupCentavos = parsePesos(setupFee)
   const errors = {
     name: !name.trim() ? 'Enter the name to show in FitTap.' : null,
     gymName: creating && !gymName.trim() ? 'Enter the gym’s name.' : null,
+    fee: creating && feeCentavos === null ? 'Enter a fee above zero.' : null,
+    setupFee: creating && setupCentavos === null ? 'Enter a fee above zero.' : null,
   }
   const canSubmit = creating || gymId !== ''
 
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!online || !canSubmit) return
-    if (errors.name || errors.gymName) return setTried(true)
+    if (Object.values(errors).some(Boolean)) return setTried(true)
     void action.run(async () => {
-      if (creating) await approveOwnerWithNewGym(request.user_id, gymName, city, name)
-      else await approveAccess(request.user_id, gymId, role, name)
+      if (creating) {
+        await approveOwnerWithNewGym(request.user_id, gymName, city, name, feeCentavos!, setupCentavos!)
+      } else {
+        await approveAccess(request.user_id, gymId, role, name)
+      }
       onClose()
     })
   }
@@ -189,8 +201,25 @@ function ApproveDialog({
               value={city}
               onChange={(e) => setCity(e.target.value)}
             />
+            <Field
+              label="Monthly fee"
+              prefix="₱"
+              inputMode="decimal"
+              value={fee}
+              onChange={(e) => setFee(e.target.value)}
+              error={tried ? errors.fee : null}
+            />
+            <Field
+              label="One-time setup fee"
+              prefix="₱"
+              inputMode="decimal"
+              value={setupFee}
+              onChange={(e) => setSetupFee(e.target.value)}
+              error={tried ? errors.setupFee : null}
+            />
             <p className="text-sm text-ink-muted">
-              The gym starts on trial with the default fees. You can change them on the gym’s page.
+              The gym starts on trial. Check both fees now: they cannot be changed after the gym is
+              made.
             </p>
           </>
         ) : gyms.length === 0 ? (

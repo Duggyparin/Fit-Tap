@@ -6,6 +6,7 @@ import { cyclePrice } from '../lib/platform'
 import ButtonLink from './ButtonLink'
 import Icon from './Icon'
 import Modal from './Modal'
+import PictureViewer from './PictureViewer'
 
 // "Pay now" on the access-ending banner (owners): FitTap's GCash/Maya name,
 // number and QR code from Admin > Settings, and how to send the reference.
@@ -36,7 +37,16 @@ export default function PayFitTapDialog({ onClose }: { onClose: () => void }) {
             <section key={w.name} className="flex flex-col items-center gap-2 rounded-xl border border-line bg-card p-4 text-center">
               <h3 className="font-bold text-navy">{w.name}</h3>
               {w.qr ? (
-                <img src={w.qr} alt={`FitTap ${w.name} QR code`} className="size-56 max-w-full rounded-lg border border-line object-contain" />
+                <PictureViewer
+                  src={w.qr}
+                  kind="qr"
+                  title={w.name}
+                  detail={formatPeso(cyclePrice(gym))}
+                  label={`Open FitTap’s ${w.name} QR code`}
+                  className="max-w-full rounded-lg"
+                >
+                  <img src={w.qr} alt={`FitTap ${w.name} QR code`} className="size-56 max-w-full rounded-lg border border-line object-contain" />
+                </PictureViewer>
               ) : (
                 <span className="flex size-20 items-center justify-center rounded-lg border border-dashed border-line text-ink-muted">
                   <Icon icon={QrCode} size={32} />

@@ -18,6 +18,7 @@ import type {
   GymLoss,
   GymPayment,
   GymPaymentKind,
+  HardwareStatus,
   PlatformContact,
   PlatformPaymentDetails,
   Scanner,
@@ -49,8 +50,6 @@ import {
   daysLeftText,
   daysOverdue,
   DEFAULT_ANNUAL_DISCOUNT,
-  DEFAULT_MONTHLY_FEE_CENTAVOS,
-  DEFAULT_SETUP_FEE_CENTAVOS,
   ONBOARDING_STUCK_DAYS,
   type OnboardingStep,
   onboardingSteps,
@@ -935,20 +934,22 @@ export async function approveAccess(
   }, ['people', 'gym'])
 }
 
-// Approves a new owner together with their own new gym (trial, default fees;
-// the fees and billing can be changed on the gym's page).
+// Approves a new owner together with their own new gym (trial, monthly
+// billing). The fees are set here: they can't be changed after the gym is made.
 export async function approveOwnerWithNewGym(
   userId: string,
   gymName: string,
   city: string,
   ownerName: string,
+  monthlyCentavos: number,
+  setupCentavos: number,
 ) {
   if (!LIVE) throw friendly('not_allowed')
   const gymId = await call<string>('admin_add_gym', {
     p_name: gymName.trim(),
     p_city: city.trim(),
-    p_monthly_centavos: DEFAULT_MONTHLY_FEE_CENTAVOS,
-    p_setup_centavos: DEFAULT_SETUP_FEE_CENTAVOS,
+    p_monthly_centavos: monthlyCentavos,
+    p_setup_centavos: setupCentavos,
     p_billing_cycle: 'monthly',
     p_discount_percent: DEFAULT_ANNUAL_DISCOUNT,
   })
@@ -962,7 +963,7 @@ export async function approveOwnerWithNewGym(
   } catch (problem) {
     await loadAll() // show the new gym
     throw new FriendlyError(
-      `${gymName.trim()} was added, but the approval failed: ${messageFor(problem)} Choose “Existing gym” and approve again.`,
+      `${gymName.trim()} was added, but the approval failed: ${messageFor(problem)} Choose “A gym already in FitTap” and approve again.`,
     )
   }
 }
@@ -1033,7 +1034,8 @@ function mockToken(scannerId: string): string {
 
 // Returns the token so it can be shown once. It is not saved anywhere. In
 // LIVE mode the database makes the token and stores only its SHA-256 hash.
-export async function registerScanner(gymId: string, name: string): Promise<string> {
+// gymId null = in stock (no gym yet, not a default); move it later (C8).
+export async function registerScanner(gymId: string | null, name: string): Promise<string> {
   if (LIVE) {
     const reply = await save<{ scanner_id: string; token: string }>('admin_register_scanner', {
       p_gym_id: gymId,
@@ -1048,13 +1050,17 @@ export async function registerScanner(gymId: string, name: string): Promise<stri
     firmware_version: null,
     last_seen_at: null,
     status: 'active',
-    hardware_status: 'at_gym',
+    hardware_status: gymId ? 'at_gym' : 'in_stock',
     // The gym's first usable scanner becomes its default.
-    is_default: !db.scanners.some((s) => s.gym_id === gymId && s.is_default),
+    is_default: gymId !== null && !db.scanners.some((s) => s.gym_id === gymId && s.is_default),
   }
   commit(
     { scanners: [...db.scanners, scanner] },
-    entry('scanner_registered', gymId, `Registered scanner “${scanner.scanner_name}”`),
+    entry(
+      'scanner_registered',
+      gymId,
+      `Registered scanner “${scanner.scanner_name}”${gymId ? '' : ' (in stock)'}`,
+    ),
   )
   return mockToken(scanner.scanner_id)
 }
@@ -1104,6 +1110,108 @@ export async function revokeScanner(scannerId: string) {
       `Revoked “${scanner.scanner_name}”${next ? `; “${next.scanner_name}” is now the default` : ''}`,
     ),
   )
+}
+
+export interface MoveResult {
+  gymId: string | null
+  isDefault: boolean
+}
+
+// C8: move a working scanner to a gym, into stock or into repair. The token and
+// the scanner ID stay the same. Same rules as admin_move_scanner (migration
+// 20261224000000): defaults, the new gym's Wi-Fi list number, old Wi-Fi names
+// and last report cleared, a waiting card link cancelled.
+export async function moveScanner(
+  scannerId: string,
+  gymId: string | null,
+  hardwareStatus: HardwareStatus,
+): Promise<MoveResult> {
+  if (LIVE) {
+    const reply = await save<{ gym_id: string | null; is_default: boolean }>(
+      'admin_move_scanner',
+      { p_scanner_id: scannerId, p_gym_id: gymId, p_hardware_status: hardwareStatus },
+      ['scanners'],
+    )
+    return { gymId: reply.gym_id, isDefault: reply.is_default }
+  }
+  const scanner = db.scanners.find((s) => s.scanner_id === scannerId && s.status === 'active')
+  if (!scanner) throw new FriendlyError(messageFor('scanner_not_found'))
+  const newGym = hardwareStatus === 'at_gym' ? gymId : null
+  if (hardwareStatus === 'at_gym' && !newGym) throw new FriendlyError(messageFor('gym_required'))
+  const gym = newGym ? db.gyms.find((g) => g.gym_id === newGym) : undefined
+  if (newGym && !gym) throw new FriendlyError(messageFor('gym_not_found'))
+  if (scanner.gym_id === newGym && scanner.hardware_status === hardwareStatus) {
+    throw new FriendlyError(messageFor('scanner_already_there'))
+  }
+  const oldGym = scanner.gym_id
+  const place = (id: string | null, status: HardwareStatus) =>
+    id
+      ? (db.gyms.find((g) => g.gym_id === id)?.gym_name ?? 'a gym')
+      : status === 'in_repair'
+        ? 'repair'
+        : 'stock'
+  const from = place(oldGym, scanner.hardware_status)
+  const to = place(newGym, hardwareStatus)
+  // The scanner may hold the old gym's newest Wi-Fi list without having
+  // reported it yet: count it as having that number (null if neither is known).
+  const known = [
+    scanner.wifi_version_applied,
+    oldGym ? db.gyms.find((g) => g.gym_id === oldGym)?.wifi_version : undefined,
+  ].filter((v): v is number => typeof v === 'number')
+  const applied = known.length ? Math.max(...known) : null
+
+  const others = db.scanners.filter((s) => s.scanner_id !== scannerId)
+  // The old gym's next working scanner takes over as its default.
+  const nextOld =
+    scanner.is_default && oldGym
+      ? others.find(
+          (s) => s.gym_id === oldGym && s.status === 'active' && s.hardware_status === 'at_gym',
+        )
+      : undefined
+  // In the new gym it is the default only if the gym has none.
+  const isDefault = newGym !== null && !others.some((s) => s.gym_id === newGym && s.is_default)
+
+  commit(
+    {
+      scanners: db.scanners.map((s) =>
+        s.scanner_id === scannerId
+          ? {
+              ...s,
+              gym_id: newGym,
+              hardware_status: hardwareStatus,
+              is_default: isDefault,
+              last_seen_at: null,
+              wifi_ssid: null,
+              wifi_rssi: null,
+              local_ssid: null,
+              forget_local: false,
+              wifi_version_applied: applied,
+            }
+          : s.scanner_id === nextOld?.scanner_id
+            ? { ...s, is_default: true }
+            : s,
+      ),
+      // The scanner fetches the new gym's Wi-Fi list (its number goes up).
+      gyms: gym
+        ? db.gyms.map((g) =>
+            g.gym_id === newGym
+              ? {
+                  ...g,
+                  wifi_version: Math.max(g.wifi_version ?? 0, applied ?? 0) + 1,
+                }
+              : g,
+          )
+        : db.gyms,
+      linkRequests: db.linkRequests.map((r) =>
+        r.scanner_id === scannerId && r.status === 'pending' ? { ...r, status: 'cancelled' } : r,
+      ),
+    },
+    // One entry per gym involved (both gyms see it); stock to repair has none.
+    ...(oldGym || newGym ? [...new Set([oldGym, newGym])].filter(Boolean) : [null]).map((id) =>
+      entry('scanner_moved', id, `Moved “${scanner.scanner_name}” from ${from} to ${to}`),
+    ),
+  )
+  return { gymId: newGym, isDefault }
 }
 
 export async function setGymDefaultScanner(scannerId: string) {

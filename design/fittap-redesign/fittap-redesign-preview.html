@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FitTap redesign preview (reference only)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<style>
+body{font-family:Inter,system-ui,sans-serif;background:#E5E7EB;margin:0;padding:24px}
+.note{max-width:900px;margin:0 auto 16px;color:#111827;font-size:13px}
+.row{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+.ph{background:#F7F8FA;border:6px solid #111827;border-radius:28px;width:390px;min-height:760px;overflow:hidden;font-size:14px;color:#111827;display:flex;flex-direction:column}
+.hd{background:#14213D;color:#fff;padding:16px;display:flex;justify-content:space-between;align-items:center}
+.hd b{font-weight:600;font-size:18px}
+.bd{padding:14px;flex:1;display:flex;flex-direction:column;gap:10px}
+.cd{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:12px;display:flex;align-items:center;gap:12px}
+.av{width:44px;height:44px;border-radius:50%;background:#DBEAFE;color:#1D4ED8;display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
+.bg{font-size:12px;padding:3px 9px;border-radius:999px;font-weight:600;white-space:nowrap}
+.ok{background:#DCFCE7;color:#166534}.no{background:#FEE2E2;color:#991B1B}.am{background:#FEF3C7;color:#92400E}.in{background:#F1F5F9;color:#334155}
+.nv{display:flex;justify-content:space-around;background:#fff;border-top:1px solid #E5E7EB;padding:10px 0;font-size:12px;color:#6B7280}
+.nv div{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:44px}.nv i{font-size:22px}.nv .on{color:#2563EB}
+.sm{color:#6B7280;font-size:13px}.n{font-weight:600}
+.btn{background:#2563EB;color:#fff;text-align:center;padding:14px;border-radius:12px;font-weight:600;min-height:44px;box-sizing:border-box}
+.desk{max-width:1200px;margin:24px auto 0;border:6px solid #111827;border-radius:12px;overflow:hidden;display:flex;font-size:14px;color:#111827;background:#F7F8FA}
+.side{background:#14213D;color:#CBD5E1;width:220px;padding:16px;display:flex;flex-direction:column;gap:12px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #E5E7EB}th,td{padding:10px;text-align:left}th{color:#6B7280;font-weight:600}tr+tr{border-top:1px solid #E5E7EB}
+</style></head><body>
+<p class="note"><b>Reference only.</b> Style target for the FitTap redesign: navy #14213D header/sidebar, blue #2563EB primary actions, status badges with color AND text, white cards with #E5E7EB borders, 44px+ tap targets, 5-tab bottom nav on mobile, sidebar on desktop. Data shown is fake.</p>
+<div class="row">
+<div class="ph"><div class="hd"><b>Check-ins</b><span class="bg ok"><i class="ti ti-wifi"></i> Scanner online</span></div>
+<div class="bd">
+<div style="background:#FEF3C7;border:1px solid #F59E0B;border-radius:12px;padding:12px;color:#92400E">
+<div class="n"><i class="ti ti-clock"></i> Your FitTap access ends in 5 days</div>
+<div style="font-size:13px;margin:4px 0 10px">Ends Dec 27. Pay to keep check-ins running.</div>
+<div style="display:flex;gap:8px"><span style="background:#F59E0B;color:#412402;padding:8px 14px;border-radius:8px;font-weight:600">Pay now</span><span style="padding:8px 12px;border:1px solid #F59E0B;border-radius:8px">Contact support</span></div></div>
+<div class="sm">Today: 42 check-ins</div>
+<div class="cd"><div class="av">JD</div><div style="flex:1"><div class="n">Juan Dela Cruz</div><div class="sm">Monthly · 9:41 AM</div></div><span class="bg ok"><i class="ti ti-check"></i> Allowed</span></div>
+<div class="cd"><div class="av">MR</div><div style="flex:1"><div class="n">Maria Reyes</div><div class="sm">Expired · 9:38 AM</div></div><span class="bg no"><i class="ti ti-x"></i> Denied</span></div>
+<div class="cd"><div class="av">AL</div><div style="flex:1"><div class="n">Ana Lim</div><div class="sm">3 days left · 9:30 AM</div></div><span class="bg am"><i class="ti ti-alert-triangle"></i> Expiring</span></div>
+</div>
+<div class="nv"><div class="on"><i class="ti ti-nfc"></i>Check-ins</div><div><i class="ti ti-users"></i>Members</div><div><i class="ti ti-refresh"></i>Renew</div><div><i class="ti ti-walk"></i>Walk-in</div><div><i class="ti ti-menu-2"></i>More</div></div></div>
+
+<div class="ph"><div class="hd"><b>Members</b><i class="ti ti-user-plus" style="font-size:22px"></i></div>
+<div class="bd">
+<div style="background:#fff;border:1px solid #E5E7EB;border-radius:10px;padding:12px;color:#6B7280"><i class="ti ti-search"></i> Search name or card</div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="bg" style="background:#2563EB;color:#fff">All 128</span><span class="bg ok">Active</span><span class="bg am">Expiring</span><span class="bg no">Expired</span></div>
+<div class="cd"><div class="av">JD</div><div style="flex:1"><div class="n">Juan Dela Cruz</div><div class="sm">Ends Jan 15</div></div><span class="bg ok">Active</span></div>
+<div class="cd"><div class="av">AL</div><div style="flex:1"><div class="n">Ana Lim</div><div class="sm">Ends Dec 25</div></div><span class="bg am">3 days left</span></div>
+<div class="cd"><div class="av">MR</div><div style="flex:1"><div class="n">Maria Reyes</div><div class="sm">Ended Dec 18</div></div><span class="bg no">Expired</span></div>
+<div class="cd"><div class="av">RS</div><div style="flex:1"><div class="n">Rico Santos</div><div class="sm">No card linked</div></div><span class="bg in">Inactive</span></div>
+</div>
+<div class="nv"><div><i class="ti ti-nfc"></i>Check-ins</div><div class="on"><i class="ti ti-users"></i>Members</div><div><i class="ti ti-refresh"></i>Renew</div><div><i class="ti ti-walk"></i>Walk-in</div><div><i class="ti ti-menu-2"></i>More</div></div></div>
+
+<div class="ph"><div class="hd"><b>Renew</b><span style="color:#CBD5E1;font-size:13px">Step 2 of 3</span></div>
+<div class="bd">
+<div class="cd"><div class="av">MR</div><div style="flex:1"><div class="n">Maria Reyes</div><div class="sm">Expired Dec 18</div></div></div>
+<div class="sm">Plan</div>
+<div class="cd" style="border:2px solid #2563EB;justify-content:space-between"><span class="n">Monthly</span><span class="n">₱800</span></div>
+<div class="cd" style="justify-content:space-between"><span>3 months</span><span>₱2,100</span></div>
+<div class="sm">Payment</div>
+<div style="display:flex;border:1px solid #E5E7EB;border-radius:10px;overflow:hidden;background:#fff"><span style="flex:1;text-align:center;padding:12px;background:#2563EB;color:#fff">Cash</span><span style="flex:1;text-align:center;padding:12px">GCash</span><span style="flex:1;text-align:center;padding:12px">Maya</span></div>
+<div class="sm">New end date: Jan 22, 2027</div>
+<div class="btn" style="margin-top:auto">Confirm renewal</div>
+</div>
+<div class="nv"><div><i class="ti ti-nfc"></i>Check-ins</div><div><i class="ti ti-users"></i>Members</div><div class="on"><i class="ti ti-refresh"></i>Renew</div><div><i class="ti ti-walk"></i>Walk-in</div><div><i class="ti ti-menu-2"></i>More</div></div></div>
+</div>
+
+<div class="desk"><div class="side"><div style="color:#fff;font-weight:600;font-size:18px">FitTap admin</div>
+<div style="color:#fff;background:#2563EB;border-radius:8px;padding:8px 10px"><i class="ti ti-building"></i> Gyms</div>
+<div style="padding:0 10px"><i class="ti ti-nfc"></i> Scanners</div><div style="padding:0 10px"><i class="ti ti-ticket"></i> Support</div><div style="padding:0 10px"><i class="ti ti-settings"></i> Settings</div></div>
+<div style="flex:1;padding:20px"><div style="font-weight:600;font-size:20px;margin-bottom:12px">Gyms</div>
+<table><tr><th>Gym</th><th>Status</th><th>Access ends</th><th>Days left</th><th>Last notice</th><th></th></tr>
+<tr><td>Iron Core Gym</td><td><span class="bg am">Ending soon</span></td><td>Dec 27</td><td>5</td><td class="sm">Never</td><td><span style="background:#2563EB;color:#fff;padding:8px 12px;border-radius:8px"><i class="ti ti-bell"></i> Send access notice</span></td></tr>
+<tr><td>Flex Fitness</td><td><span class="bg ok">Paid</span></td><td>Jan 30</td><td>39</td><td class="sm">-</td><td><span style="border:1px solid #E5E7EB;padding:8px 12px;border-radius:8px;color:#6B7280">Send access notice</span></td></tr>
+<tr><td>Pump House</td><td><span class="bg no">Overdue</span></td><td>Dec 18</td><td>-4</td><td class="sm">Today 9:02 AM</td><td class="sm">Sent today</td></tr>
+</table></div></div>
+</body></html>

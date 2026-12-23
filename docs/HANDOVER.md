@@ -430,7 +430,7 @@ deno test supabase/functions/checkin/hash_test.ts
 ```
 Done when all three pass. They have **never been run**.
 
-**S4. Moving a scanner (stock, gym, repair). Moved before the first paying gym (2026-12-22); plan and traps in FitTap-Complete.md 12.3 C8.** The columns exist (`hardware_status`, `gym_id`), but no function changes them. For now, a spare is registered as a **new** scanner at the gym, then the old one is revoked. Done when the admin can move a scanner on the website.
+**S4. Moving a scanner (stock, gym, repair). Built 2026-12-23 (branch `move-scanner`, migration `20261224000000`, not live yet); details in FitTap-Complete.md 12.3 C8.** Admin > Scanners: register with "No gym yet (in stock)", and a **Move** button on every working scanner. The token stays the same. Done when one move has worked on a real scanner.
 
 **S5. Loading too much data. DONE (performance fix 1, 2026-12-22; database live, website after the merge).** After login, and again every 5 minutes and after each save, the website loads **all** rows. This is fine for small gyms. After a year of check-ins it will feel slow. Files: `src/lib/live.ts` (`loadAll`), `src/lib/reports.ts`. Done when only recent rows load and Reports asks for its own dates.
 

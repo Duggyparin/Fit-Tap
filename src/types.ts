@@ -72,6 +72,7 @@ export type AuditAction =
   | 'scanner_registered'
   | 'token_rotated'
   | 'scanner_revoked'
+  | 'scanner_moved'
   | 'default_scanner_set'
   | 'batch_registered'
   | 'batch_status_changed'

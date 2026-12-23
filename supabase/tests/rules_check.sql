@@ -1987,6 +1987,342 @@ insert into fittap_test.results
 select 'Index: payments by membership (member history, loaded payments, cash report)',
   exists (select 1 from pg_indexes where schemaname = 'public' and tablename = 'payment' and indexname = 'payment_membership'), null;
 
+-- ---------- Move a scanner (S4, migration 20261224000000) ----------
+reset role;
+insert into public.gym (gym_id, gym_name, slug, status, next_member_number, is_test) values
+  ('a0000000-0000-4000-8000-000000000009', 'Test Gym T (test gym)', 'fittap-test-t', 'active', 1, true);
+insert into public.nfc_card (gym_id, member_id, card_uid, card_number, status) values
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', '04BBBB000000B1', 'B-0001', 'active');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_reply jsonb;
+  v_s     record;
+begin
+  v_reply := public.admin_register_scanner(null, 'Move box');
+  insert into fittap_test.vars values
+    ('move_id', v_reply ->> 'scanner_id'),
+    ('move_hash', encode(extensions.digest(v_reply ->> 'token', 'sha256'), 'hex'));
+  select s.scanner_id, s.gym_id, s.hardware_status, s.is_default into v_s from public.scanner s where s.scanner_id = (v_reply ->> 'scanner_id')::uuid;
+  insert into fittap_test.results values ('Move: a scanner registered without a gym is in stock and not a default',
+    v_s.gym_id is null and v_s.hardware_status = 'in_stock' and not v_s.is_default
+      and length(v_reply ->> 'token') = 48, concat_ws(' ', v_s.gym_id, v_s.hardware_status, v_s.is_default));
+
+  v_reply := public.admin_move_scanner(v_s.scanner_id, 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+  select s.scanner_id, s.gym_id, s.hardware_status, s.is_default into v_s from public.scanner s where s.scanner_id = v_s.scanner_id;
+  insert into fittap_test.results values ('Move: stock to gym A, which already has a default: at gym A, not the default',
+    v_s.gym_id = 'a0000000-0000-4000-8000-000000000001' and v_s.hardware_status = 'at_gym' and not v_s.is_default
+      and (select count(*) from public.scanner s where s.gym_id = v_s.gym_id and s.is_default) = 1,
+    v_reply::text);
+end $$;
+
+-- A tap at gym A while it is there (this check-in must stay with gym A).
+reset role;
+set local role service_role;
+insert into fittap_test.vars
+select 'move_tap_a', (public.scanner_tap((select v from fittap_test.vars where k = 'move_hash'), '04CCCCCCCCCCCC'))::text;
+reset role;
+insert into fittap_test.results
+select 'Move: at gym A, the scanner lets in gym A''s member',
+  (v::jsonb ->> 'allowed')::boolean is true or v::jsonb ->> 'reason' = 'repeat', v
+from fittap_test.vars where k = 'move_tap_a';
+
+-- Set the traps before moving gym A -> gym B: same wifi_version in both gyms,
+-- the old gym's Wi-Fi names, a pending "Forget", a last report 1 hour ago
+-- from firmware 1.5.0 (so the offline timers watch it), it is gym A's
+-- default, a card link waiting on it, an automatic outage ticket.
+update public.gym set wifi_version = 7 where gym_id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002');
+update public.scanner set is_default = false where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.scanner
+set is_default = true, wifi_version_applied = 7, wifi_ssid = 'Old gym Wi-Fi', wifi_rssi = -60,
+    local_ssid = 'Old local Wi-Fi', forget_local = true, last_seen_at = now() - interval '1 hour',
+    firmware_version = '1.5.0'
+where scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid;
+-- Yesterday's check-in at gym A (today's tap above was a repeat, rule #40, so not saved).
+insert into public.checkin (gym_id, member_id, scanner_id, card_uid, result, source, scanned_at) values
+  ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001',
+   (select v from fittap_test.vars where k = 'move_id')::uuid, '04CCCCCCCCCCCC', 'allowed', 'online', now() - interval '1 day');
+insert into public.link_request (gym_id, scanner_id, member_id) values
+  ('a0000000-0000-4000-8000-000000000001', (select v from fittap_test.vars where k = 'move_id')::uuid,
+   'd0000000-0000-4000-8000-000000000003');
+insert into fittap_test.vars
+select 'move_ticket', (public.insert_ticket('a0000000-0000-4000-8000-000000000001', null, 'scanner_offline', 'high',
+  'Move box scanner offline', 'Test outage', s, '{}', now() - interval '2 hours')).ticket_id::text
+from public.scanner s where s.scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'move_id')::uuid,
+                                 'a0000000-0000-4000-8000-000000000002', 'at_gym');
+reset role;
+
+insert into fittap_test.results
+select 'Move: gym A to gym B with the same wifi_version: gym B''s number goes above both',
+  g.wifi_version > 7, 'gym B wifi_version ' || g.wifi_version
+from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000002';
+insert into fittap_test.results
+select 'Move: the old gym''s Wi-Fi names, "Forget" and last report are cleared',
+  s.wifi_ssid is null and s.wifi_rssi is null and s.local_ssid is null and not s.forget_local
+    and s.last_seen_at is null and s.gym_id = 'a0000000-0000-4000-8000-000000000002', row_to_json(s)::text
+from public.scanner s where s.scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid;
+insert into fittap_test.results
+select 'Move: the card link waiting on the scanner is cancelled',
+  not exists (select 1 from public.link_request l
+              where l.scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid and l.status = 'pending'), null;
+insert into fittap_test.results
+select 'Move: gym A''s next working scanner becomes its default; gym B keeps its own default',
+  (select count(*) from public.scanner s where s.gym_id = 'a0000000-0000-4000-8000-000000000001' and s.is_default) = 1
+    and (select count(*) from public.scanner s where s.gym_id = 'a0000000-0000-4000-8000-000000000002' and s.is_default) = 1
+    and not (select s.is_default from public.scanner s where s.scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid),
+  null;
+
+-- Rule 3: the last report is cleared, so before its Wi-Fi is set up at gym B
+-- the two timers send gym B nothing: no "scanner offline" notice (every 10
+-- minutes) and no offline ticket (6 AM to 10 PM Manila). The control puts
+-- the old report back in a block that is undone, to prove that the timers
+-- would have warned gym B without rule 3.
+select public.check_scanners_offline();
+select public.support_ticket_jobs();
+insert into fittap_test.results (name, passed, detail)
+select 'Move: before its Wi-Fi is set up, gym B gets no false "scanner offline" notice',
+  count(*) = 0, count(*) || ' notices'
+from public.notification n
+where n.user_id in (select u.user_id from public.app_user u
+                    where u.gym_id = 'a0000000-0000-4000-8000-000000000002')
+  and n.title like '%Move box%';
+insert into fittap_test.results (name, passed, detail)
+select 'Move: before its Wi-Fi is set up, gym B gets no false offline ticket',
+  count(*) = 0, count(*) || ' tickets'
+from public.support_ticket t
+where t.gym_id = 'a0000000-0000-4000-8000-000000000002'
+  and t.scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid;
+do $$
+declare
+  v_id      uuid := (select v from fittap_test.vars where k = 'move_id')::uuid;
+  v_day     boolean := extract(hour from now() at time zone 'Asia/Manila') between 6 and 21;
+  v_notices integer;
+  v_tickets integer;
+begin
+  begin
+    update public.scanner set last_seen_at = now() - interval '1 hour' where scanner_id = v_id;
+    perform public.check_scanners_offline();
+    perform public.support_ticket_jobs();
+    select count(*) into v_notices from public.notification n
+    where n.user_id in (select u.user_id from public.app_user u
+                        where u.gym_id = 'a0000000-0000-4000-8000-000000000002')
+      and n.title like '%Move box%';
+    select count(*) into v_tickets from public.support_ticket t
+    where t.gym_id = 'a0000000-0000-4000-8000-000000000002' and t.scanner_id = v_id;
+    raise exception 'fittap_undo';   -- undoes the block, keeps the counts
+  exception when raise_exception then
+    if sqlerrm <> 'fittap_undo' then raise; end if;
+  end;
+  insert into fittap_test.results (name, passed, detail) values (
+    'Move: control: with the old last report, gym B would get the notice (and 6 AM to 10 PM the ticket)',
+    v_notices > 0 and v_tickets = case when v_day then 1 else 0 end,
+    v_notices || ' notices, ' || v_tickets || ' tickets at '
+      || to_char(now() at time zone 'Asia/Manila', 'HH24:MI') || ' Manila');
+end
+$$;
+
+-- The same token now works for gym B only.
+set local role service_role;
+insert into fittap_test.vars
+select 'move_tap_b', (public.scanner_tap((select v from fittap_test.vars where k = 'move_hash'), '04BBBB000000B1'))::text;
+insert into fittap_test.vars
+select 'move_tap_old', (public.scanner_tap((select v from fittap_test.vars where k = 'move_hash'), '04CCCCCCCCCCCC'))::text;
+insert into fittap_test.vars
+select 'move_beat', (public.scanner_heartbeat((select v from fittap_test.vars where k = 'move_hash'), '1.5.0',
+                                              '{"wifi_version": 7}'::jsonb))::text;
+reset role;
+insert into fittap_test.results
+select 'Move: the same token lets in gym B''s member',
+  (v::jsonb ->> 'allowed')::boolean is true or v::jsonb ->> 'reason' = 'repeat', v
+from fittap_test.vars where k = 'move_tap_b';
+insert into fittap_test.results
+select 'Move: the same token refuses gym A''s card',
+  (v::jsonb ->> 'allowed')::boolean is not true and v::jsonb ->> 'reason' = 'unknown', v
+from fittap_test.vars where k = 'move_tap_old';
+insert into fittap_test.results
+select 'Move: the heartbeat sends gym B''s new Wi-Fi list number (the scanner fetches it)',
+  (v::jsonb ->> 'ok')::boolean and (v::jsonb ->> 'wifi_version')::integer <> 7
+    and (v::jsonb ->> 'forget_local')::boolean is false, v
+from fittap_test.vars where k = 'move_beat';
+
+-- Old check-ins and tickets stay with gym A; the ticket is not "back online".
+select public.support_ticket_jobs();
+insert into fittap_test.results
+select 'Move: the check-in made at gym A stays with gym A',
+  exists (select 1 from public.checkin c
+          where c.scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid
+            and c.gym_id = 'a0000000-0000-4000-8000-000000000001')
+  and exists (select 1 from public.checkin c
+          where c.scanner_id = (select v from fittap_test.vars where k = 'move_id')::uuid
+            and c.gym_id = 'a0000000-0000-4000-8000-000000000002'), null;
+insert into fittap_test.results
+select 'Move: gym A''s outage ticket stays with gym A and is not marked back online from gym B',
+  t.gym_id = 'a0000000-0000-4000-8000-000000000001' and t.back_online_at is null, row_to_json(t)::text
+from public.support_ticket t where t.ticket_id = (select v from fittap_test.vars where k = 'move_ticket')::uuid;
+
+-- To repair and back, test gym to real gym, refusals.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_id    uuid := (select v from fittap_test.vars where k = 'move_id')::uuid;
+  v_s     record;
+  v_reply jsonb;
+  v_other uuid;
+begin
+  perform public.admin_move_scanner(v_id, null, 'in_repair');
+  select s.scanner_id, s.gym_id, s.hardware_status, s.is_default into v_s from public.scanner s where s.scanner_id = v_id;
+  insert into fittap_test.results values ('Move: to repair means no gym and no default',
+    v_s.gym_id is null and v_s.hardware_status = 'in_repair' and not v_s.is_default, concat_ws(' ', v_s.gym_id, v_s.hardware_status, v_s.is_default));
+
+  v_reply := public.admin_move_scanner(v_id, 'a0000000-0000-4000-8000-000000000009', 'at_gym');
+  select s.scanner_id, s.gym_id, s.hardware_status, s.is_default into v_s from public.scanner s where s.scanner_id = v_id;
+  insert into fittap_test.results values ('Move: back from repair into a gym with no scanner: it becomes the default',
+    v_s.gym_id = 'a0000000-0000-4000-8000-000000000009' and v_s.is_default and (v_reply ->> 'is_default')::boolean,
+    v_reply::text);
+
+  perform public.admin_move_scanner(v_id, 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+  select s.scanner_id, s.gym_id, s.hardware_status, s.is_default into v_s from public.scanner s where s.scanner_id = v_id;
+  insert into fittap_test.results values ('Move: test gym to real gym (gym A keeps one default, the test gym has none left)',
+    v_s.gym_id = 'a0000000-0000-4000-8000-000000000001'
+      and (select count(*) from public.scanner s where s.gym_id = 'a0000000-0000-4000-8000-000000000001' and s.is_default) = 1
+      and not exists (select 1 from public.scanner s where s.gym_id = 'a0000000-0000-4000-8000-000000000009' and s.is_default)
+      and (select g.is_test from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000009')
+      and not (select g.is_test from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000001'),
+    concat_ws(' ', v_s.gym_id, v_s.hardware_status, v_s.is_default));
+
+  begin
+    perform public.admin_move_scanner(v_id, 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+    insert into fittap_test.results values ('Move: to where it already is is refused', false, 'it ran');
+  exception when others then
+    insert into fittap_test.results values ('Move: to where it already is is refused', sqlerrm = 'scanner_already_there', sqlerrm);
+  end;
+  begin
+    perform public.admin_move_scanner(v_id, null, 'at_gym');
+    insert into fittap_test.results values ('Move: "at a gym" without a gym is refused', false, 'it ran');
+  exception when others then
+    insert into fittap_test.results values ('Move: "at a gym" without a gym is refused', sqlerrm = 'gym_required', sqlerrm);
+  end;
+
+  v_other := (public.admin_register_scanner(null, 'Revoked box') ->> 'scanner_id')::uuid;
+  perform public.admin_revoke_scanner(v_other);
+  begin
+    perform public.admin_move_scanner(v_other, 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+    insert into fittap_test.results values ('Move: a revoked scanner is refused', false, 'it ran');
+  exception when others then
+    insert into fittap_test.results values ('Move: a revoked scanner is refused', sqlerrm = 'scanner_not_found', sqlerrm);
+  end;
+end $$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'move_id')::uuid, null, 'in_stock');
+reset role;
+set local role service_role;
+insert into fittap_test.vars
+select 'move_beat_stock', (public.scanner_heartbeat((select v from fittap_test.vars where k = 'move_hash'), '1.5.0'))::text;
+reset role;
+insert into fittap_test.results
+select 'Move: in stock, the same token is refused until it is moved to a gym (screen: "Scanner revoked")',
+  v::jsonb ->> 'error' = 'unauthorized', v
+from fittap_test.vars where k = 'move_beat_stock';
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_move_scanner((select v from fittap_test.vars where k = 'move_id')::uuid, null, 'in_stock');
+  insert into fittap_test.results values ('Move: an owner cannot move a scanner', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Move: an owner cannot move a scanner', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+-- Wi-Fi list (rule 2): the scanner may already hold the old gym's newest list
+-- without having reported it. "Wifi box" last reported 7 while gym A is at 9
+-- and gym B at 8: without counting gym A's 9, gym B would become 9 and the
+-- scanner would keep gym A's list.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_reply jsonb;
+begin
+  v_reply := public.admin_register_scanner(null, 'Wifi box');
+  insert into fittap_test.vars values
+    ('wifi_id', v_reply ->> 'scanner_id'),
+    ('wifi_hash', encode(extensions.digest(v_reply ->> 'token', 'sha256'), 'hex'));
+  perform public.admin_move_scanner((v_reply ->> 'scanner_id')::uuid, 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+end $$;
+reset role;
+update public.gym set wifi_version = 9 where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set wifi_version = 8 where gym_id = 'a0000000-0000-4000-8000-000000000002';
+update public.scanner set wifi_version_applied = 7
+where scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid,
+                                 'a0000000-0000-4000-8000-000000000002', 'at_gym');
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to B: the scanner counts as holding gym A''s newest list (9) and gym B goes above it',
+  s.wifi_version_applied = 9 and g.wifi_version = 10,
+  'scanner ' || coalesce(s.wifi_version_applied::text, 'null') || ', gym B ' || g.wifi_version
+from public.scanner s, public.gym g
+where s.scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid
+  and g.gym_id = 'a0000000-0000-4000-8000-000000000002';
+set local role service_role;
+insert into fittap_test.vars
+select 'wifi_beat_b', (public.scanner_heartbeat((select v from fittap_test.vars where k = 'wifi_hash'), '1.5.0',
+                                                '{"wifi_version": 9}'::jsonb))::text;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to B: a scanner holding gym A''s list 9 gets a new number, so it fetches gym B''s list',
+  (v::jsonb ->> 'wifi_version')::integer = 10, v
+from fittap_test.vars where k = 'wifi_beat_b';
+
+-- Gym A to stock to gym B: the move to stock keeps gym A's number on the
+-- scanner, because in stock there is no gym to compare with.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid,
+                                 'a0000000-0000-4000-8000-000000000001', 'at_gym');
+reset role;
+update public.gym set wifi_version = 12 where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set wifi_version = 11 where gym_id = 'a0000000-0000-4000-8000-000000000002';
+update public.scanner set wifi_version_applied = 7
+where scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid, null, 'in_stock');
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to stock: the scanner keeps gym A''s newest number (12) while in stock',
+  s.gym_id is null and s.hardware_status = 'in_stock' and s.wifi_version_applied = 12,
+  concat_ws(' ', s.hardware_status, s.wifi_version_applied)
+from public.scanner s where s.scanner_id = (select v from fittap_test.vars where k = 'wifi_id')::uuid;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+select public.admin_move_scanner((select v from fittap_test.vars where k = 'wifi_id')::uuid,
+                                 'a0000000-0000-4000-8000-000000000002', 'at_gym');
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Move: gym A to stock to gym B: gym B goes above gym A''s 12, so the scanner fetches gym B''s list',
+  g.wifi_version = 13, 'gym B ' || g.wifi_version
+from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000002';
+
+insert into fittap_test.results
+select 'Move: every move is in the audit log (gym A, gym B, the test gym)',
+  (select count(*) from public.audit_log a where a.action = 'scanner_moved'
+     and a.gym_id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
+                      'a0000000-0000-4000-8000-000000000009')) >= 5, null;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare
