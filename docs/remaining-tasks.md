@@ -58,16 +58,21 @@ login on the preview fails until the migrations are live. The live website
       device)": nobody has its token, so it can never tap; no firmware
       version, so it never raises offline alerts. Iron Public Town was
       checked before and after: unchanged.
-- [ ] **5. Phone test on the Vercel preview** of `redesign-and-notices`
-      (live database), with `docs/FitTap-Phone-Test.pdf`: photo uploads
+- [ ] **5. Phone test on the live website** (https://fit-tap.vercel.app,
+      live database), with `docs/FitTap-Phone-Test.pdf`: photo uploads
       (S13), card sharing protection and the Text button (S15, S16),
       FitTap's GCash/Maya QR (S17), cash closing, admin Income, CSV export
-      and peak hours (S18-S21), Sentry alerts (S22) and the performance
-      fixes. No scanner yet: Manual check-in on the PC instead of a tap.
-      Preview: `https://fit-tap-git-redesign-and-notices-duggyparins-projects.vercel.app`
-      (Vercel login first). Add it to Supabase Redirect URLs first
-      (section 1 of the PDF).
-- [ ] **6. Merge** `redesign-and-notices` into `main` (you push).
+      and peak hours (S18-S21), Sentry alerts (S22), the performance fixes,
+      Move a scanner, the picture viewer and Change fees. No scanner yet:
+      Manual check-in instead of a tap. Use the TEST gyms only.
+- [x] **6. Merge** `redesign-and-notices` into `main`: done 2026-12-23,
+      together with `move-scanner`; live on fit-tap.vercel.app. Then
+      `small-fixes` (Change fees C9, New ticket numbering, hardware docs).
+      Migrations `20261224000000_move_scanner` and
+      `20261225000000_gym_fees` pushed live (backup and dry run first).
+- [ ] **6b. Rules check on live** after these migrations: must say
+      `0 of 271 failed`. Remove the old preview line from Supabase
+      Redirect URLs.
 - [ ] **7. After the merge: live perf tests 1-3** with the test gym and a
       test scanner. The "TEST scanner (no device)" has no known token: make
       a new one in Admin > Scanners and put it straight into an environment
@@ -76,12 +81,12 @@ login on the preview fails until the migrations are live. The live website
 ### Other Part A items
 
 - [x] **Performance fixes 0-5** (docs/perf-report.md "After the fixes"),
-      on branch `redesign-and-notices`, not live yet.
+      live since 2026-12-23 (merged into `main`).
 - [ ] **Decide the heartbeat interval before 10 gyms** (decisions.md; over
       the free quota at 17 scanners).
 - [ ] **Maybe later: Renew at phone speed** (1.26 s, target 1 s): draw only
       the first 50 members in its picker, like Members.
-- [ ] **Later, after the merge**: build multiple branches (#25) on a new
+- [ ] **Later**: build multiple branches (#25) on a new
       branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`
       (it ends with 3 questions for you).
 - [ ] **Ask the privacy reviewer about text reminders** too (M16).
@@ -146,14 +151,14 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **Support promise (#5)**: your reply time (M20).
 - [ ] **Owner guide (#4)**: short videos in Filipino or Bisaya (S1).
 - [x] **Move scanners** between stock, gym and repair on the website (S4).
-      Built 2026-12-23 on branch `move-scanner` (migration `20261224000000`,
-      rules check 0 of 260). Still to do: phone test, release, then one move on
-      a real scanner (FitTap-Complete.md 12.3 C8, install steps 9.7).
+      Built and live 2026-12-23 (migration `20261224000000`). Still to do:
+      phone test, then one move on a real scanner (FitTap-Complete.md 12.3
+      C8, install steps 9.7).
 
-- [ ] **Change a gym's fees after the gym is made**: the admin cannot do it
-      today (only the billing cycle and the discount can change). Until then,
-      set both fees in Access requests > Approve > A new gym (or Admin > Gyms >
-      Add gym). FitTap-Complete.md 12.3 C9.
+- [x] **Change a gym's fees after the gym is made** (C9): Admin > Gyms > a
+      gym > **Change fees**. Done and live 2026-12-23 (migration
+      `20261225000000_gym_fees`, 11 rules checks). The monthly fee counts
+      from the next payment; the setup fee can't change once paid.
 
 ## Part D: after one gym is using it
 
@@ -162,7 +167,7 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **#24 Feedback** call with each owner, every 3 months.
 - [ ] **Automated tests and a GitHub check** on every push (S2).
 - [ ] **Deno checks** for the server functions (S3).
-- [x] **Load only recent data**, so the website stays fast (S5). Done by performance fix 1 (2026-12-22; database live, website after the merge).
+- [x] **Load only recent data**, so the website stays fast (S5). Done by performance fix 1 (2026-12-22; live since the merge on 2026-12-23).
 - [ ] **Freeze rule mismatch** in `memberAccess()` (S6).
 - [ ] **Update old docs**: `README.md` (done 2026-12-22) and the hardware PDF (S11).
 
