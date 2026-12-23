@@ -9,6 +9,7 @@ import ConfirmDialog from './ConfirmDialog'
 import Icon from './Icon'
 import Panel from './Panel'
 import PictureNote from './PictureNote'
+import PictureViewer from './PictureViewer'
 
 // Upload, replace or remove the payment QR pictures. Each change is confirmed,
 // because a wrong QR code sends money to someone else. The gym's codes by
@@ -59,13 +60,22 @@ export default function QrSettings({
           const name = METHOD_LABEL[method]
           return (
             <div key={method} className="flex items-center gap-3">
-              <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-page">
-                {image ? (
+              {/* A tap shows the code big, also on read-only screens. */}
+              {image ? (
+                <PictureViewer
+                  src={image}
+                  kind="qr"
+                  title={name}
+                  label={`Open ${name} QR code`}
+                  className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-page"
+                >
                   <img src={image} alt={`${name} QR code`} className="size-full object-contain" />
-                ) : (
+                </PictureViewer>
+              ) : (
+                <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-page">
                   <Icon icon={QrCode} size={32} className="text-ink-muted" />
-                )}
-              </span>
+                </span>
+              )}
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <p className="font-semibold">
                   {name}

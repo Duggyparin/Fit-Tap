@@ -105,7 +105,7 @@ function Confirm({
           Choose another member
         </Button>
       )}
-      <MemberPhoto member={member} size="lg" />
+      <MemberPhoto member={member} size="lg" viewable />
       <h3 className="text-2xl font-bold">{member.full_name}</h3>
       <p className="text-sm text-ink-muted">{plan?.plan_name ?? 'No plan'}</p>
       <div className="flex flex-wrap justify-center gap-2">

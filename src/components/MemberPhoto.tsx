@@ -1,6 +1,7 @@
 import { CreditCard } from 'lucide-react'
 import type { Member } from '../types'
 import Icon from './Icon'
+import PictureViewer from './PictureViewer'
 
 const SIZE = {
   sm: { box: 'size-9 text-xs', icon: 18 },
@@ -24,12 +25,17 @@ function initials(name: string): string {
 
 // The member's photo, or their initials. Pass null for an unknown card.
 // The photo is decorative here: the name is always written next to it.
+// `viewable`: a tap opens the photo big (PictureViewer). Only a real photo
+// opens, never the initials. Leave it off in lists where a row opens the
+// member (Members, Renew): one tap target per row.
 export default function MemberPhoto({
   member,
   size = 'md',
+  viewable = false,
 }: {
   member: Pick<Member, 'full_name' | 'photo_url'> | null
   size?: keyof typeof SIZE
+  viewable?: boolean
 }) {
   const base = `flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold ${SIZE[size].box}`
 
@@ -41,7 +47,19 @@ export default function MemberPhoto({
     )
   }
   if (member.photo_url) {
-    return <img src={member.photo_url} alt="" className={`${base} object-cover`} />
+    const photo = <img src={member.photo_url} alt="" className={`${base} object-cover`} />
+    if (!viewable) return photo
+    return (
+      <PictureViewer
+        src={member.photo_url}
+        kind="photo"
+        title={member.full_name}
+        label={`Open photo of ${member.full_name}`}
+        className="flex shrink-0 rounded-full"
+      >
+        {photo}
+      </PictureViewer>
+    )
   }
   return (
     <span className={`${base} bg-primary-soft text-primary-hover`} aria-hidden="true">

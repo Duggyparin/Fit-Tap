@@ -4,6 +4,7 @@ import { formatPeso } from '../lib/format'
 import { METHOD_LABEL } from '../lib/payments'
 import type { QrMethod } from '../lib/store'
 import Icon from './Icon'
+import PictureViewer from './PictureViewer'
 
 // The gym owner's own QR code, shown large with the amount. The money goes
 // straight to the owner's account; FitTap never handles it.
@@ -28,11 +29,17 @@ export default function QrPayment({
 
   return (
     <figure className="flex flex-col items-center gap-2 rounded-xl border border-line bg-card p-4 text-center">
-      <img
+      {/* A tap shows it big on white, so the member's phone scans it easily. */}
+      <PictureViewer
         src={image}
-        alt={`The gym’s ${name} QR code`}
-        className="w-full max-w-80 rounded-lg"
-      />
+        kind="qr"
+        title={name}
+        detail={amountCentavos !== null ? formatPeso(amountCentavos) : undefined}
+        label={`Open ${name} QR code`}
+        className="block w-full max-w-80 rounded-lg"
+      >
+        <img src={image} alt={`The gym’s ${name} QR code`} className="w-full rounded-lg" />
+      </PictureViewer>
       <figcaption>
         <p className="text-lg font-bold">
           Scan to pay{amountCentavos !== null && ` ${formatPeso(amountCentavos)}`} with {name}
