@@ -31,7 +31,7 @@ firmware status), `docs/go-live.md` (setup), `docs/testing-schema.md` (checks),
 - `firmware/gym_scanner_1_5/`: 1.5.0, compiles (2026-12-15) but is not hardware-tested. Firmware work goes here.
 - `design/`: old design exports. Ignore.
 
-Commands: `npm run dev`, `npm run lint`, `npm run build`. Sample data without
+Commands: `npm run dev`, `npm run lint`, `npm run build`, `npm run check:build`. Sample data without
 touching live: `$env:VITE_USE_SAMPLE_DATA = 'true'; npm run dev`. Rebuild the
 handover PDF: `node scripts/build-pdf.mjs docs/FitTap-Complete.md`.
 
@@ -78,6 +78,7 @@ handover PDF: `node scripts/build-pdf.mjs docs/FitTap-Complete.md`.
 - I am a student and new to electronics. Use plain words and short steps. Say exactly where to click and what to type (Windows, PowerShell).
 - When I ask for a plan, only plan. List the files you would change before a big edit.
 - Before saying "done": run lint and build. Test database changes on a local copy.
+- Always run `npm run check:build` before every merge, and `npm run check:build -- --live` after every deploy (it must show "Continue with Google"). The dev server does not split files like the real build, so only check:build sees a crash in the built site.
 - Ask me before `supabase db push`, `supabase functions deploy`, `git commit` or `git push`. Back up before a migration.
 - Name the roadmap number (#) you work on. When finished, update `docs/roadmap.md` and `docs/remaining-tasks.md`, and put new decisions in `docs/decisions.md`.
 - If you are not sure, say so. Report failures plainly.
