@@ -4,6 +4,27 @@
 PN532 NFC reader (SPI), an optional 0.96" OLED (SSD1306, I2C), a green and a
 red LED and a buzzer. Version **1.4.0**.
 
+## Versions
+
+| Folder | Version | Token | Status |
+|---|---|---|---|
+| `gym_scanner/` | 1.4.0 | in `secrets.h` (one program per scanner) | the working fallback; never changed |
+| `gym_scanner_1_5/` | 1.5.0 | in `secrets.h` | adds Wi-Fi setup (#34, #35, #36); compiles, not hardware-tested |
+| `gym_scanner_1_6/` | 1.6.0 | pasted on the FitTap-Setup page, kept in flash (one program for every scanner) | compiles (2026-12-23), not hardware-tested |
+| `tests/` | | | PC test of 1.6.0's token rules (`token_rules_test.cpp`) |
+
+**Test order on the real board:** 1.4.0, then 1.5.0, then 1.6.0
+([docs/hardware-test-guide.md](../docs/hardware-test-guide.md), Parts B, C to
+E, F). Use the next version only when the one before works.
+
+**Set up a scanner with 1.6.0:** see [gym_scanner_1_6/README.md](gym_scanner_1_6/README.md).
+In short: upload the same program to every scanner (its `secrets.h` has
+only `CHECKIN_URL`); then for each scanner, Admin › Scanners › Register
+scanner › Copy token on your phone, join the scanner's FitTap-Setup Wi-Fi,
+paste the token (part 1), choose the Wi-Fi (part 2).
+
+The rest of this page is about 1.4.0.
+
 ## What it does
 
 - Reads a card and asks the FitTap server (the `checkin` Edge Function)

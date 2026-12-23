@@ -106,5 +106,14 @@ columns are unreadable + a rules check for it (53 of 53 on a local copy).
 - [~] 4. Firmware 1.5.0 WRITTEN in `firmware/gym_scanner_1_5/` (normal mode with networks in order + heartbeat Wi-Fi status + list fetch + Forget + GPIO 4 button + heap log; setup mode with FitTap-Setup page and NimBLE Bluetooth; Wokwi test build with `!` Serial commands). **NOT compiled at that time** (done 2026-12-15): the ESP32 board package did not fit on the disk (0.29 GB left; removed again). **NOT tested in Wokwi**: Wokwi needs your account (browser); its steps are in hardware-test-guide.md. Next: compile once ~8 GB is free (command in `firmware/gym_scanner_1_5/README.md`), fix what the compiler reports, then the guide's Part C.
 - [x] 5. `docs/hardware-test-guide.md`: Parts A to G (server update, 1.4.0 first, 1.5.0, hotspot tests, 24-hour heap test, failure table, asking Copilot).
 
+## Firmware 1.6.0: one program for every scanner (2026-12-23, branch one-program-many-scanners, not merged)
+
+- [x] `firmware/gym_scanner_1_6/` (copied from 1.5.0): token pasted on the FitTap-Setup page and kept in flash, trial with the old token kept, no-token setup mode without time limit, Finish, Wi-Fi list forgotten on a new token, screen texts of at most 10 letters, Wi-Fi test result on the OLED. 1.4.0 and 1.5.0 unchanged.
+- [x] Rules in `token_rules.h`, PC test `firmware/tests/token_rules_test.cpp`: 62 of 62 (and 5 deliberate mistakes were each caught).
+- [x] Compiles: 1,469,833 bytes (74%); Wokwi build 60%; no `!` test command in the real .bin.
+- [x] Website: token window with the 1.6.0 steps (20 of 20 at 390 and 1280 px, sample data). No database change.
+- [x] Docs: hardware-test-guide Part F (test order 1.4.0, 1.5.0, 1.6.0), firmware READMEs, FitTap-Complete 8.8 and 9.7.
+- [ ] On a real board: Part F.
+
 Decisions are in [decisions.md](decisions.md); database changes still needed are in
 [schema-todo.md](schema-todo.md).

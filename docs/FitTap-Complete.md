@@ -772,13 +772,15 @@ Five functions in `supabase/functions/` (Deno, TypeScript); four are live, `send
 | `storage-cleanup` | Timer `run_storage_cleanup()` daily 03:00 Manila | POST with `x-cron-secret` | Deletes the files listed in `storage_cleanup`, then removes them from the list. 401 without the secret | - | v3 |
 | `send-push` | A Database Webhook on new `notification` rows (not made yet) | POST with `x-push-secret` | Sends a phone notification to the person's subscriptions | `PUSH_WEBHOOK_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (set before deploying, or it will not start) | **not deployed** |
 
-## 8. Firmware 1.4.0 and 1.5.0
+## 8. Firmware 1.4.0, 1.5.0 and 1.6.0
 
-### 8.1 The two versions
+### 8.1 The versions
+
+1.6.0 (`firmware/gym_scanner_1_6/`, branch `one-program-many-scanners`, not on main yet) is 1.5.0 plus **one program for every scanner**: see 8.8.
 
 | | 1.4.0 | 1.5.0 |
 |---|---|---|
-| Folder | `firmware/gym_scanner/` (**never change**) | `firmware/gym_scanner_1_5/` |
+| Folder | `firmware/gym_scanner/` (**never change**) | `firmware/gym_scanner_1_5/` (**never change**: the fallback for 1.6.0) |
 | Status | Runs in Wokwi; never on a real board | Compiles (2026-12-15): 1,462,693 bytes, 74% (limit we set 85%), RAM 65,260 bytes (19%); never on a real board |
 | Wi-Fi | Fixed in `secrets.h` (`WIFI_SSID`, `WIFI_PASS`) | Set up by Bluetooth from the website (#34), the "FitTap-Setup" Wi-Fi page on the scanner (#36, works on iPhone), or up to 3 networks from the website (#35) |
 | Extra | - | Setup button (GPIO 4), memory reports, 60 s watchdog, 10 s TLS limit, card reader check every 30 s |
@@ -827,6 +829,8 @@ Heartbeat every 2 minutes; no heartbeat in the 3 seconds after a tap; the same c
 | Reader / not found | The PN532 does not answer |
 | Wi-Fi setup / Restarting... | 1.5.0 setup mode |
 
+1.6.0 changes (a big line fits 10 letters): "Checking" (no dots) and "Setup mode" instead of "Wi-Fi setup". New: "Setup mode / FitTap-Setup-XXXX / Wi-Fi code / No token yet", "Wi-Fi test", "Wi-Fi OK / Saved", "Wi-Fi / Wrong password / Nothing saved", "Token / Saved", "Token / Wrong token / The old token is back in use" (1 minute), "Not active / Check FitTap Admin / Trying every 2 min / Hold button 5 s", "Stopped / Scanner revoked / Hold button 5 s / to set it up again".
+
 ### 8.6 secrets.h
 
 Copy `secrets.example.h` to `secrets.h` in the same folder (never commit it). 1.4.0: `WIFI_SSID`, `WIFI_PASS`, `CHECKIN_URL` (`https://<project-ref>.supabase.co/functions/v1/checkin`), `SCANNER_TOKEN`. 1.5.0: `CHECKIN_URL`, `SCANNER_TOKEN`, optional `WIFI_SSID`/`WIFI_PASS` (first network), `FITTAP_NO_BLE` (no Bluetooth; setup only by the FitTap-Setup page), `FITTAP_TEST_HANG` (tests the watchdog: testing only). `TEST_SKIP_CERT_CHECK` and `SIMULATED_READER` are for Wokwi only. Get a token: Admin > Scanners > **Register scanner** (shown once) or **Rotate token**.
@@ -841,6 +845,21 @@ Copy `secrets.example.h` to `secrets.h` in the same folder (never commit it). 1.
 6. Serial Monitor at 115200 baud: "Found PN532 ...", "Wi-Fi OK", "Heartbeat: ok". Admin > Scanners shows the scanner Online with its firmware.
 7. Command line (used on 2026-12-15): `arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs firmware/gym_scanner_1_5`.
 8. If Bluetooth causes trouble on the board: `#define FITTAP_NO_BLE` in `secrets.h`.
+
+### 8.8 Firmware 1.6.0: one program for every scanner
+
+Branch `one-program-many-scanners` (pushed, **not merged, not live**). Compiles (2026-12-23): 1,469,833 bytes, 74%, RAM 65,372 bytes (19%). **Never on a real board** (test guide Part F, after 1.4.0 and 1.5.0).
+
+- **The token** is pasted on the FitTap-Setup page (part 1 "Scanner token"; part 2 is the Wi-Fi; part 3 **Finish**) and kept in flash (Preferences "fittap": `tok`, `tok_old`, `tok_trial`). Never over Bluetooth, never shown or printed. `secrets.h` needs only `CHECKIN_URL`; `SCANNER_TOKEN` is an optional fallback.
+- **The box** removes spaces, line breaks and invisible spaces, makes capitals small, then needs exactly 48 characters 0-9/a-f (what the server makes: 24 random bytes as hex) or says why not.
+- **No token:** setup mode, page only, no 5-minute limit, no early exit (no restart loop; the FitTap-Setup code stays the same). Screen "No token yet".
+- **Saved separately:** a wrong Wi-Fi password never loses the token; a new token does not need the Wi-Fi password again (Finish). After the Wi-Fi is saved, it restarts only if there is a token.
+- **Trial:** a new token and the old one are both kept until the server accepts one (200). New first, then right away the old one; the accepted one stays, the other is deleted. Both 401: both kept, "Not active / Check FitTap Admin", again every 2 minutes (an in-stock scanner is refused until it is moved to a gym). No answer or 500: nothing changes. The write order makes every power cut safe.
+- **New gym:** a newly accepted token forgets the website's Wi-Fi list (version 0), because list numbers count per gym; the network set on the scanner stays.
+- **Wi-Fi test result** also shows on the small screen (the phone can lose FitTap-Setup at that moment).
+- **Files:** `gym_scanner_1_6.ino`, `setup_mode.h`, `wifi_store.h`, `token_rules.h` (the rules, plain C++), `token_store.h` (flash), `ca_roots.h`, `secrets.example.h`, `README.md`, `wokwi/`. PC test: `firmware/tests/token_rules_test.cpp` (62 checks pass: cleaning, every answer, a power cut between every saving step, two scanners with different tokens, setup-mode rules).
+- **Test commands** (`!token <token>`, `!tokeninfo`, `!tokenclear`) exist only in the Wokwi build (`SIMULATED_READER`); the real .bin has none (checked).
+- **Website:** the token window (Admin > Scanners, shown once) has the 1.6.0 steps (copy, join FitTap-Setup, paste, choose the Wi-Fi) and the secrets.h line for older versions. No database change.
 
 ## 9. Hardware
 
@@ -927,7 +946,7 @@ The 24 wires:
 
 ### 9.5 Tests
 
-`docs/hardware-test-guide.md`: Part A prepare (Arduino IDE, libraries, a test scanner "Bench test" and its token), Part B firmware 1.4.0, Part C firmware 1.5.0 (C0 compile, C1 upload, C2 memory numbers, C3 FitTap-Setup page, C4 networks from the website, C5 Bluetooth, C6 setup mode rules, C7 tap speed, C8 watchdog and reader check), Part D phone hotspot tests, Part E 24-hour memory test, Part F failure table.
+`docs/hardware-test-guide.md`: Part A prepare (Arduino IDE, libraries, a test scanner "Bench test" and its token), Part B firmware 1.4.0, Part C firmware 1.5.0 (C0 compile, C1 upload, C2 memory numbers, C3 FitTap-Setup page, C4 networks from the website, C5 Bluetooth, C6 setup mode rules, C7 tap speed, C8 watchdog and reader check), Part D phone hotspot tests, Part E 24-hour memory test, Part F firmware 1.6.0 (no-token setup mode, the token box, rotate, wrong token, both refused, power cuts, two scanners), Part G failure table. Test order on the board: 1.4.0, 1.5.0, 1.6.0.
 
 Part B card tests (1.4.0):
 
@@ -980,6 +999,18 @@ Words used below. **Laptop** = the platform admin's PC with Arduino IDE and the 
 | 14 | Owner phone + scanner | On the Link card page (from step 13, or the member's profile > **Link card**): **Tap on scanner** (60 seconds), the member taps a blank card | Scanner: "Link card" / "Tap card for <name>", then **"Linked / <name>"**; the website shows it too | "Already linked" or "Other gym": use another blank card. Too slow: start Tap on scanner again |
 | 15 | Scanner | The member taps the same card again (wait 3 seconds: the scanner ignores the same card for 3 s) | **Green light, 1 beep, "Hi <name>" / "N days left"**: done | Red light: read the second line ("Unknown card" = not linked; "Membership expired" = no running plan) |
 | 16 | Owner phone, owner account | Optional: Settings > **Scanner Wi-Fi**: add the hotspot of the front-desk phone as a backup network | The scanner gets the list at its next heartbeat | - |
+
+**With firmware 1.6.0** (branch `one-program-many-scanners`, not hardware-tested): the same program goes on every scanner, so steps 5 and 6 are done once at home, and the token is pasted at the gym:
+
+| # | Device and account | What to do | What you should see |
+|---|---|---|---|
+| 5 | Laptop | `firmware/gym_scanner_1_6/secrets.h`: only `CHECKIN_URL` (no token, no Wi-Fi). The same file for every scanner | - |
+| 6 | Laptop | Upload 1.6.0 as in 8.7 (Minimal SPIFFS) | OLED "Setup mode", `FitTap-Setup-XXXX`, "Wi-Fi code", **"No token yet"**. It waits there with no time limit |
+| 4 | Admin phone, at the gym | Register scanner as in step 4, then **Copy token** on this phone | The token window with the 1.6.0 steps |
+| 7-9 | Admin phone | Join `FitTap-Setup-XXXX` with the code; the page opens (or `http://192.168.4.1`) | Parts 1 Scanner token, 2 Wi-Fi, 3 Finish |
+| 10a | Admin phone | Part 1: paste, **Save token** | "Token saved", OLED "Token / Saved" |
+| 10b | Admin phone; the owner types the password | Part 2: the gym Wi-Fi, its password, **Connect** | OLED "Wi-Fi OK / Saved / Restarting...", then "Ready"; Admin > Scanners: Online, 1.6.0 |
+| 11 | - | "Not active / Check FitTap Admin": the scanner is still in stock or its token was rotated: move it to the gym, or rotate and paste again (hold the button 5 s). "Token / Wrong token": the pasted token is not this scanner's | - |
 
 **Wi-Fi with only an iPhone** (the owner has no router, or as a backup):
 - Settings > Personal Hotspot: **Maximize Compatibility on** (this makes it 2.4 GHz), **Allow Others to Join on**. Keep the phone charging at the front desk.
@@ -1280,6 +1311,11 @@ One line per decision, grouped by part.
 - Scanner hardware, main build (2026-12-23): a 30-pin ESP32 expansion board with G, V and S pins (female-female wires, almost no soldering), not a breadboard or a perfboard; the perfboard stays a later option. Jumper on 3.3 V, never 5 V; the GPIO numbers and the code stay the same; the SFM-20B buzzer (red to S of 27, black to G of 27) sounds while GPIO 27 is HIGH.
 - Gym fees after the gym is made (2026-12-23, C9): admin only through admin_set_fees; the monthly fee counts from the next payment (payments keep their own amount); the setup fee can't change once it is paid; both fees above zero, like Approve.
 - Build check (2026-12-23): no hand-made file groups in vite.config.ts besides "icons" (the "parts" group made files import each other in a circle and the live site was blank); `npm run check:build` before every merge and `npm run check:build -- --live` after every deploy, because `npm run dev` does not split files like the real build.
+- One program for every scanner (2026-12-23, firmware 1.6.0, branch one-program-many-scanners): the token is pasted on the FitTap-Setup page and kept in flash; never over Bluetooth, never shown or printed; `SCANNER_TOKEN` in secrets.h is an optional fallback, `CHECKIN_URL` stays there. No database change.
+- 1.6.0 token trial (2026-12-23): the new and the old token are both kept until the server accepts one (200); the new one is tried first, then right away the old one; the accepted one stays, the other is deleted; both 401 = both kept, "Not active / Check FitTap Admin", again every 2 minutes; no answer or 500 changes nothing; flash writes ordered so a power cut never loses a token.
+- 1.6.0 no token (2026-12-23): setup mode with the page only, no 5-minute limit, no early exit (else a restart loop with a new FitTap-Setup code each time). Token and Wi-Fi are saved separately; after the Wi-Fi is saved the scanner restarts only if it has a token; "Finish" restarts it.
+- 1.6.0 new token accepted (2026-12-23): forget the website Wi-Fi list (version 0) before marking it accepted, because list versions count per gym; the network set on the scanner stays.
+- 1.6.0 token box (2026-12-23): remove spaces, line breaks and invisible spaces, make capitals small, then exactly 48 characters 0-9/a-f (the server makes 24 random bytes as hex). Big OLED lines at most 10 letters ("Setup mode", "Checking"); the Wi-Fi test result shows on the OLED too.
 
 ### 11.2 Roadmap items (docs/roadmap.md)
 
@@ -1521,7 +1557,7 @@ Install Node.js LTS, Git, VS Code, Docker Desktop. `git clone https://github.com
 | "Stopped / Scanner revoked" | Wrong, rotated or revoked token | Rotate in Admin > Scanners, update `secrets.h`, upload |
 | `npm is not recognized`, `ENOSPC`, Docker API not reachable | No Node.js; disk full; Docker engine stopped | Install Node LTS; free space (`Get-PSDrive C`); open Docker Desktop and wait for "Engine running" (else `wsl --shutdown`) |
 
-More scanner problems: `docs/hardware-test-guide.md` Part F.
+More scanner problems: `docs/hardware-test-guide.md` Part G.
 
 ## 15. Limits and costs
 

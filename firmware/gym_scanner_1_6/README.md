@@ -1,15 +1,59 @@
-# FitTap scanner firmware 1.5.0 (Wi-Fi setup)
+# FitTap scanner firmware 1.6.0 (one program for every scanner)
 
-Version 1.4.0 in `../gym_scanner/` stays the working fallback. This version
-adds Wi-Fi setup without a laptop (roadmap #34, #35, #36). **Test steps:
-[docs/hardware-test-guide.md](../../docs/hardware-test-guide.md), Part C.**
+Versions 1.4.0 (`../gym_scanner/`) and 1.5.0 (`../gym_scanner_1_5/`) stay the
+working fallbacks. 1.6.0 is 1.5.0 (Wi-Fi setup, roadmap #34, #35, #36) plus:
+the scanner token is pasted on the FitTap-Setup page and kept in flash, so the
+same program goes on every scanner. **Not tested on a real board yet. Test
+steps: [docs/hardware-test-guide.md](../../docs/hardware-test-guide.md),
+Part F (after 1.4.0 in Part B and 1.5.0 in Parts C to E).**
+
+## The token (new in 1.6.0)
+
+- **Where it comes from:** FitTap Admin › Scanners › Register scanner (or
+  Rotate token) shows it once. On the scanner's FitTap-Setup page, part 1
+  "Scanner token", paste it and tap Save token. Only through the page, never
+  over Bluetooth. `SCANNER_TOKEN` in `secrets.h` is an optional fallback for
+  the old way; `CHECKIN_URL` stays in `secrets.h`.
+- **The box:** spaces, line breaks and the invisible spaces phones add are
+  removed, capitals become small letters, then it must be exactly 48
+  characters of 0-9 and a-f; otherwise the page says why (too short, too
+  long, character N not allowed).
+- **Never shown:** not on the page (the box is always empty), not on the
+  screen, not in the Serial Monitor (only "Token: none / in flash / in flash,
+  on trial / built in").
+- **No token:** setup mode with the page only, **no 5-minute limit and no
+  early exit** (otherwise it would restart in a loop with a new FitTap-Setup
+  code each time). The screen says "No token yet".
+- **Token and Wi-Fi are saved separately:** a wrong Wi-Fi password never
+  loses the token; a new token does not need the Wi-Fi password again
+  (Finish). After the Wi-Fi is saved the scanner restarts only if it has a
+  token. **Finish** restarts it.
+- **Trial:** a new token is kept together with the old one until the server
+  accepts one (200). The new one is tried first, then right away the old one.
+  The accepted one stays, the other is deleted. Both refused (401): both kept,
+  screen "Not active / Check FitTap Admin", tried again every 2 minutes (a
+  scanner in stock is refused until it is moved to a gym). No answer or a 500
+  changes nothing. Every flash write is ordered so a power cut never loses a
+  token.
+- **New gym:** when a new token is accepted, the website's Wi-Fi list is
+  forgotten (version 0), because list numbers count per gym; the network set
+  on the scanner itself stays.
+- **Screens:** "Token / Wrong token" (the new token was refused, the old one
+  is back) for 1 minute; "Stopped / Scanner revoked / Hold button 5 s".
+- **The rules** are in `token_rules.h` (plain C++), tested on a PC by
+  `../tests/token_rules_test.cpp` (62 checks, including a power cut between
+  every saving step and two scanners with different tokens). Build and run
+  from the `firmware` folder with any C++17 compiler, for example
+  `g++ -std=c++17 -o token_rules_test tests/token_rules_test.cpp`.
 
 ## Files
 
 | File | What it is |
 |---|---|
-| `gym_scanner_1_5.ino` | Normal mode: taps (same flow as 1.4.0), networks in order, heartbeat with Wi-Fi status, setup button, memory log |
-| `setup_mode.h` | Setup mode: "FitTap-Setup-XXXX" Wi-Fi with a setup page (#36) and Bluetooth (#34) |
+| `gym_scanner_1_6.ino` | Normal mode: taps (same flow as 1.4.0), networks in order, heartbeat with Wi-Fi status, the token trial, setup button, memory log |
+| `setup_mode.h` | Setup mode: "FitTap-Setup-XXXX" Wi-Fi with a setup page (token, Wi-Fi #36, Finish) and Bluetooth (#34, Wi-Fi only) |
+| `token_rules.h` | The token and setup-mode rules (plain C++, tested on a PC) |
+| `token_store.h` | The token in flash (Preferences), never printed |
 | `wifi_store.h` | Networks and the boot mode in flash (Preferences) |
 | `ca_roots.h` | Public root certificates for HTTPS (same as 1.4.0) |
 | `secrets.example.h` | Copy to `secrets.h` (never committed) |
@@ -37,7 +81,8 @@ adds Wi-Fi setup without a laptop (roadmap #34, #35, #36). **Test steps:
   - no network worked for 2 minutes after starting, or
   - the setup button (GPIO 4 to GND) is held for 5 seconds.
 
-  It ends after a network is saved, after 5 minutes, or when a saved network is visible again and nobody is connected.
+  It ends after a network is saved (with a token), on Finish, after 5 minutes, or when a saved network is visible again and nobody is connected. Without a token none of these apply except Finish (which needs a token).
+- **No token at all:** setup mode at once (page only, no time limit).
 - **Memory:** in normal mode, Bluetooth memory is released at start. `[heap]`
   lines in the Serial Monitor show free / minimum / largest block. Bluetooth
   and the setup page run together only if the minimum stays above 40 KB.
@@ -61,7 +106,7 @@ The same as `src/lib/wifiSetup.ts` (the website):
 
 ## Compile results
 
-**Compiled on 2026-12-15 without errors.** Not tested on a real board yet.
+**Compiled on 2026-12-23 without errors.** Not tested on a real board yet.
 There is one harmless warning: `NimBLEService::start()` is deprecated. It does
 nothing in NimBLE-Arduino 2.6; the Bluetooth service starts by itself when
 advertising starts.
@@ -76,7 +121,7 @@ arduino-cli config set board_manager.additional_urls https://espressif.github.io
 arduino-cli core update-index
 arduino-cli core install esp32:esp32
 arduino-cli lib install "Adafruit PN532" "Adafruit SSD1306" "Adafruit GFX Library" "ArduinoJson" "NimBLE-Arduino"
-arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs firmware/gym_scanner_1_5
+arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs firmware/gym_scanner_1_6
 ```
 
 (`secrets.h` must exist in the folder first: copy `secrets.example.h`.)
@@ -85,10 +130,15 @@ write N and X here and in docs/schema-todo.md. X should stay under 85%.
 
 | Date | Build | Sketch size | % of 1.9 MB | Global variables | Core / NimBLE versions |
 |---|---|---|---|---|---|
-| 2026-12-15 | real (Bluetooth on) | 1,462,693 bytes | 74% | 65,260 bytes (19%) | esp32 4.0.0 / NimBLE 2.6.0 |
-| 2026-12-15 | Wokwi (FITTAP_NO_BLE) | 1,189,333 bytes | 60% | 55,176 bytes (16%) | esp32 4.0.0 |
-| 2026-12-15 | real + FITTAP_TEST_HANG (testing only) | 1,462,881 bytes | 74% | 65,260 bytes (19%) | esp32 4.0.0 / NimBLE 2.6.0 |
+| 2026-12-23 | 1.6.0 real (Bluetooth on) | 1,469,833 bytes | 74% | 65,372 bytes (19%) | esp32 4.0.0 / NimBLE 2.6.0 |
+| 2026-12-23 | 1.6.0 Wokwi (SIMULATED_READER, FITTAP_NO_BLE) | 1,197,401 bytes | 60% | 55,624 bytes (16%) | esp32 4.0.0 |
+| 2026-12-15 | 1.5.0 real, for comparison | 1,462,693 bytes | 74% | 65,260 bytes (19%) | esp32 4.0.0 / NimBLE 2.6.0 |
+
+The `!` test commands (`!token`, `!tokeninfo`, `!tokenclear`, `!nets`, ...)
+are only in the Wokwi build: on 2026-12-23 the real .bin contained none of
+them (searched for "!token", "!nets", "!hang"), the Wokwi .bin did.
 
 Other libraries: Adafruit PN532 1.3.4, Adafruit SSD1306 2.5.18, Adafruit GFX
-2.0.1, Adafruit BusIO 1.17.4, ArduinoJson 7.4.3. Firmware 1.4.0 also compiles
-with these versions.
+2.0.1, Adafruit BusIO 1.17.4, ArduinoJson 7.4.3. Firmware 1.4.0 and 1.5.0 also
+compile with these versions (2026-12-23: 1.4.0 88% of its 1.3 MB default
+scheme, 1.5.0 74%).
