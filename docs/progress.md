@@ -3,32 +3,38 @@
 Build history. For the current status and what to do next, read
 [HANDOVER.md](HANDOVER.md) first.
 
+## Release and small fixes (2026-12-23)
+
+- [x] Release: `redesign-and-notices` and `move-scanner` merged into `main` (`--no-ff`) and live on fit-tap.vercel.app. Migration `20261224000000_move_scanner` pushed live after a backup and a dry run.
+- [x] Move scanner Wi-Fi fix, fees at Approve > A new gym, picture viewer (branch `move-scanner`). Rules check 0 of 260, browser 75 of 75 at 390 px and 1280 px.
+- [x] Branch `small-fixes`: New ticket numbering; Change fees on the gym's page (C9, migration `20261225000000_gym_fees`, rules check 0 of 271, browser 14 of 14 at both sizes); hardware docs moved to the 30-pin ESP32 expansion board; live-status lines updated.
+
 ## Card sharing protection and Text member (2026-12-22, branch `redesign-and-notices`)
 
-- [x] Commits on the branch: `3c4af1b` (M7 docs), `dd1d99b` (S13, S14, parts PDF), `4bbfaa8` (redesign step 1: Check-ins). Pushed to the branch for a Vercel preview, not merged.
-- [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (**not pushed live**), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
-- [x] #14 Text member with consent (S16): migration `20261223010000_text_reminders.sql` (**not pushed live**), consent checkbox, owner template, privacy notice draft4.
+- [x] Commits on the branch: `3c4af1b` (M7 docs), `dd1d99b` (S13, S14, parts PDF), `4bbfaa8` (redesign step 1: Check-ins). Pushed to the branch for a Vercel preview; merged into `main` and live 2026-12-23.
+- [x] #40 card sharing protection (S15): migration `20261223000000_repeat_taps.sql` (pushed live 2026-12-22), bigger photos and repeat-tap notes on Check-ins, Allow anyway, Settings, Reports > Repeat taps. No firmware change.
+- [x] #14 Text member with consent (S16): migration `20261223010000_text_reminders.sql` (pushed live 2026-12-22), consent checkbox, owner template, privacy notice draft4.
 - [x] Backup `2026-12-22_1200`; restore test 67 of 67; rules check on the local copy 0 of 153 failed; browser 30 of 30 (sample data, 390 px).
 - [x] Perf fix 5, sign-in page and fewer files (commits `fa07ab4`, `91dfce6`; website only): the Supabase library downloads only with a saved login (or when "Continue with Google" is tapped); preconnect to the Supabase address; the gym frame and home screen start loading together; icons in one file and small display parts in another. Lighthouse mobile: sign-in 97 (LCP 2.1 s, 155 KB), Check-ins on sample data 92-93 (LCP 2.7-2.8 s); the old build re-measured the same day scored 91 and 86-89. After-tests: tap to row 0.36 s median; page switch at phone speed 0.45-1.26 s medians (Renew still over 1 s); search at phone speed worst 476-557 ms. Sign-in check 7 of 7 (`scripts/perf/signin-local.mjs`), View as gym 12 of 12, 17 screens the same as the old build. Report: docs/perf-report.md "After the fixes".
 - [x] Perf fix 4: Members list draws the first 50 matches, "Show 50 more" adds 50; a new search, filter or sort starts again at 50. Search at phone speed: worst 3.8 s -> 0.47-0.50 s (3 runs), median 0.22-0.30 s. Browser 8 of 8 on the local copy (1,000 members).
-- [x] Perf fix 3: index `payment(membership_id)`; cash closing and CSV export use time ranges (migration `20261223100000`, not pushed live). Same rows on all 90 days; cash day 8-17 -> 4-16 ms, CSV check-ins 333-544 -> 292-314 ms. Rules check 0 of 232.
-- [x] Perf fix 2, Check-ins live (Realtime; migration `20261223090000`, not pushed live): tap to row 12 s -> 0.34 s median (max 0.69 s); fallback with Realtime stopped 6.1 s median (max 8.6 s); RLS test passed (another gym's tap never arrives).
-- [x] Perf fix 1, light loading (migration `20261223080000`, not pushed live): first screen at phone speed 10.1 s -> 2.8 s, 14.1 MB -> 1.6 MB. Same numbers as before on 17 screens (compared old and new build on the local copy; the old Reports lost 2 check-ins to a paging bug, fixed). Saves 15 of 15, View as gym 12 of 12, rules check 0 of 231 (11 new).
-- [x] Test gyms (`gym.is_test`, migration `20261223070000`, not pushed live): left out of income, counts, alerts and access notices. Rules check 0 of 220, browser 15 of 15.
+- [x] Perf fix 3: index `payment(membership_id)`; cash closing and CSV export use time ranges (migration `20261223100000`, pushed live 2026-12-22). Same rows on all 90 days; cash day 8-17 -> 4-16 ms, CSV check-ins 333-544 -> 292-314 ms. Rules check 0 of 232.
+- [x] Perf fix 2, Check-ins live (Realtime; migration `20261223090000`, pushed live 2026-12-22): tap to row 12 s -> 0.34 s median (max 0.69 s); fallback with Realtime stopped 6.1 s median (max 8.6 s); RLS test passed (another gym's tap never arrives).
+- [x] Perf fix 1, light loading (migration `20261223080000`, pushed live 2026-12-22): first screen at phone speed 10.1 s -> 2.8 s, 14.1 MB -> 1.6 MB. Same numbers as before on 17 screens (compared old and new build on the local copy; the old Reports lost 2 check-ins to a paging bug, fixed). Saves 15 of 15, View as gym 12 of 12, rules check 0 of 231 (11 new).
+- [x] Test gyms (`gym.is_test`, migration `20261223070000`, pushed live 2026-12-22): left out of income, counts, alerts and access notices. Rules check 0 of 220, browser 15 of 15.
 - [x] S22 Sentry error alerts (errors only, scrubbed reports, friendly error screen, admin "Send test error", Sentry on /privacy). Browser 14 of 14 on sample data.
 - [x] Performance tests (local): `docs/perf-report.md`, scripts in `scripts/perf/`. Live tests 1-3 not run (no test gym/scanner on live).
 - [x] #25 multi-branch: plan written (`docs/multi-branch-plan.md`), moved to Wave 3. Not built.
-- [x] S21 peak hours heatmap (weekday x hour, 30/90 days, busiest/quietest in words; migration `20261223060000_peak_hours.sql`, not pushed live). Rules check 0 of 212, browser 11 of 11.
-- [x] S20 / #23 CSV export: free date range, members file, confirm step, database-built files with logging (migration `20261223050000_csv_export.sql`, not pushed live). Rules check 0 of 205, browser 21 of 21.
-- [x] S19 / #42 admin income dashboard + "Mark gym as lost" (migration `20261223040000_admin_income.sql`, not pushed live): totals in `admin_income_summary()`, admin-only `gym_loss`. Rules check 0 of 194, browser 21 of 21.
-- [x] S18 / #41 daily cash closing (migration `20261223030000_cash_closing.sql`, not pushed live): report by method, type and staff worked out in the database, cash count with difference, "changed after closing". Rules check 0 of 180.
-- [x] S17: scanner badge on Check-ins, Pay now + Contact support on the access banner, FitTap's own QR codes in Admin > Settings (migration `20261223020000_platform_qr.sql`, not pushed live). Rules check 0 of 162; browser 13 of 13.
+- [x] S21 peak hours heatmap (weekday x hour, 30/90 days, busiest/quietest in words; migration `20261223060000_peak_hours.sql`, pushed live 2026-12-22). Rules check 0 of 212, browser 11 of 11.
+- [x] S20 / #23 CSV export: free date range, members file, confirm step, database-built files with logging (migration `20261223050000_csv_export.sql`, pushed live 2026-12-22). Rules check 0 of 205, browser 21 of 21.
+- [x] S19 / #42 admin income dashboard + "Mark gym as lost" (migration `20261223040000_admin_income.sql`, pushed live 2026-12-22): totals in `admin_income_summary()`, admin-only `gym_loss`. Rules check 0 of 194, browser 21 of 21.
+- [x] S18 / #41 daily cash closing (migration `20261223030000_cash_closing.sql`, pushed live 2026-12-22): report by method, type and staff worked out in the database, cash count with difference, "changed after closing". Rules check 0 of 180.
+- [x] S17: scanner badge on Check-ins, Pay now + Contact support on the access banner, FitTap's own QR codes in Admin > Settings (migration `20261223020000_platform_qr.sql`, pushed live 2026-12-22). Rules check 0 of 162; browser 13 of 13.
 
 ## Photos, parts list, access notice (2026-12-22)
 
 - [x] S13: picture uploads fixed for iPhone in all 5 places (one reader with a fallback, HEIC where the phone can open it, "Choose from photos", plain error + "Reason:"). Sample data: 18 of 18 browser checks. Not tested on a real phone yet.
 - [x] `docs/FitTap-Parts-Where-To-Buy.md` + PDF, and the phone-size `docs/FitTap-Hardware-Phone.md` + PDF (`d46605c`).
-- [x] S14: "Access ending soon" notice: migration `20261222000000_access_notice.sql` (**not pushed live**), admin button on the gym list and gym page, bell + home-screen banner for owners. Backup `2026-12-22_1124`; restore test 67 of 67; rules check on the local copy 0 of 118 failed; banner rule 8 of 8; browser 15 of 15. Owner email waits for a domain (M9).
+- [x] S14: "Access ending soon" notice: migration `20261222000000_access_notice.sql` (pushed live 2026-12-22), admin button on the gym list and gym page, bell + home-screen banner for owners. Backup `2026-12-22_1124`; restore test 67 of 67; rules check on the local copy 0 of 118 failed; banner rule 8 of 8; browser 15 of 15. Owner email waits for a domain (M9).
 - [x] `docs/design-spec.md` for the redesign.
 
 ## Handover (2026-12-15)

@@ -72,6 +72,10 @@ export default function NewTicketPage() {
     })
   }
 
+  // Number only the parts that are shown: "How urgent is it?" appears after a
+  // topic is picked.
+  const titleNumber = category ? 3 : 2
+
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <Link to="/support" className="inline-flex min-h-11 items-center gap-2 self-start text-sm font-semibold text-primary">
@@ -140,7 +144,7 @@ export default function NewTicketPage() {
         )}
 
         <Field
-          label="3. Short title"
+          label={`${titleNumber}. Short title`}
           maxLength={MAX_TITLE}
           value={title}
           onChange={(e) => setTitle(e.target.value)}

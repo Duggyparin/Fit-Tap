@@ -21,18 +21,45 @@ Background reading if something is unclear:
 
 ## What you need
 
-- ESP32 DevKit (ESP32-WROOM-32, 30 or 38 pins), PN532 NFC module (red
-  board), 0.96" SSD1306 OLED (I2C, 4 pins), green and red LED, 2 × 220 Ω
-  resistors, active buzzer, **1 push button** (for the setup button),
-  breadboard, jumper wires, a USB **data** cable.
-- 2 or 3 test cards (NTAG215 or MIFARE, 13.56 MHz).
+- **Main build (2026-12-23): a 30-pin ESP32 expansion board**, not a
+  breadboard. Parts: ESP32 DevKit V1 30-pin (ESP32-WROOM-32, USB-C), 30-pin
+  expansion board with G, V and S pins, PN532 NFC module V3 (red, pins
+  soldered on), 0.96" SSD1306 OLED (128x64, I2C, 4 pins), SFM-20B buzzer,
+  PBS-33B 12 mm push button (the setup button), green and red LED with
+  2 × 220 Ω resistors, female-female wires, a USB-C **data** cable.
+  Shopping and building: [FitTap-Hardware-Phone.md](FitTap-Hardware-Phone.md).
+  The perfboard version is an option for later.
+- 2 or 3 test cards (NTAG215, 13.56 MHz).
 - A Windows PC with Arduino IDE 2, and the FitTap website open as admin.
 - An Android phone and/or an iPhone (for the hotspot and setup tests).
+- A multimeter (DC volts and the beep test).
+
+### Before you power it
+
+- The expansion board's jumper is on **3.3 V, never 5 V**. Measure a V and a
+  G pin with the USB cable in: about 3.3 V.
+- The ESP32 sits in the expansion board with `3V3` on `3V3`.
+- The PN532's two switches are on **SPI**.
+- Only one power source: the ESP32's USB-C. The expansion board's own power
+  socket stays empty.
 
 ### Wiring (same for 1.4.0 and 1.5.0, plus the button for 1.5.0)
 
-| From | To ESP32 | Note |
+The GPIO numbers are the same as in the firmware. Signal goes to pin **S**
+of that number on the expansion board, power to **V**, ground to **G**.
+
+| Part pin | Expansion board pin | Note |
 |---|---|---|
+| PN532 SCK / MISO / MOSI / SS | S of 18 / S of 19 / S of 23 / S of 5 | switches on **SPI** |
+| PN532 VCC / GND | V / G (for example of 5) | V = **3.3 V** (jumper) |
+| OLED SDA / SCL | S of 21 / S of 22 | address 0x3C |
+| OLED VCC / GND | V of 21 / G of 21 | read the printed names: some OLEDs swap them |
+| Green LED | S of 25 -> 220 Ω -> long leg; short leg -> G of 25 | |
+| Red LED | S of 26 -> 220 Ω -> long leg; short leg -> G of 26 | |
+| Buzzer SFM-20B | **red -> S of 27, black -> G of 27** | sounds while GPIO 27 is HIGH: no code change |
+| **Setup button** (1.5.0) | S of 4 and G of 4 | no resistor needed (internal pull-up) |
+
+---|---|---|
 | PN532 VCC / GND | 3V3 / GND | **3.3 V, never 5 V** |
 | PN532 SCK / MISO / MOSI / SS | GPIO 18 / 19 / 23 / 5 | PN532 switches set to **SPI** (see the board's printed table) |
 | OLED VCC / GND | 3V3 / GND | |
@@ -369,8 +396,10 @@ the last 30 lines) for Part G.
 | No COM port in Arduino IDE | USB driver missing, or a charge-only cable | Install the CP210x or CH340 driver (search the chip name printed near the USB port); try another cable |
 | `Failed to connect to ESP32` / stuck on "Connecting…" | the board is not in upload mode | Hold **BOOT** while the upload starts |
 | `Sketch too big` (1.5.0) | wrong partition scheme | Tools › Partition Scheme › **Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)** |
-| `PN532 not found` | SPI switches or a wire | Set the PN532 switches to SPI; check SCK 18, MISO 19, MOSI 23, SS 5 and 3.3 V with the multimeter's beep |
-| OLED stays black | wrong address or SDA/SCL swapped | Swap 21/22; some boards use 0x3D (change `0x3C` in the code) |
+| `PN532 not found` | SPI switches, a wire or its soldered pins | Set the PN532 switches to SPI; check the wires on S of 18, 19, 23 and 5, and 3.3 V between V and G; look at the solder joints on its pins |
+| OLED stays black | wrong address, SDA/SCL swapped, or VCC/GND swapped | Swap the wires on S of 21 and S of 22; check VCC and GND against the OLED's printed names; some boards use 0x3D (change `0x3C` in the code) |
+| Reader or screen broke, or gets hot | the expansion board's jumper was on 5 V | Unplug at once; set the jumper to 3.3 V; measure V to G (about 3.3) before plugging parts back in |
+| No beep | buzzer wires swapped, or not on 27 | Red on S of 27, black on G of 27; the SFM-20B only sounds one way round |
 | `Wi-Fi: "<name>" did not work (reason 201)` | network not found | It's 5 GHz, off, or too far. Use 2.4 GHz (Part D settings) |
 | `... (reason 202)` or `(reason 15)` | wrong password (or WPA3-only) | Fix the password; set the hotspot to WPA2 |
 | `HTTPS failed` + `TLS: ...X509 - Certificate verification failed` | the server's certificate is not trusted by `ca_roots.h` | Note the TLS line; the certificate authority must be added to `ca_roots.h` (ask Copilot with the line) |

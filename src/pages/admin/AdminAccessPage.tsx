@@ -125,7 +125,7 @@ function ApproveDialog({
   const [newGym, setNewGym] = useState(true)
   const [gymName, setGymName] = useState('')
   const [city, setCity] = useState('')
-  // The fees can't be changed after the gym is made, so they are set here.
+  // The fees start with the defaults; they can be changed later on the gym's page.
   const [fee, setFee] = useState(String(DEFAULT_MONTHLY_FEE_CENTAVOS / 100))
   const [setupFee, setSetupFee] = useState(String(DEFAULT_SETUP_FEE_CENTAVOS / 100))
   const [gymId, setGymId] = useState(gyms[0]?.gym.gym_id ?? '')
@@ -218,8 +218,8 @@ function ApproveDialog({
               error={tried ? errors.setupFee : null}
             />
             <p className="text-sm text-ink-muted">
-              The gym starts on trial. Check both fees now: they cannot be changed after the gym is
-              made.
+              The gym starts on trial. You can change the fees later on the gym’s page (the setup
+              fee only until it is paid).
             </p>
           </>
         ) : gyms.length === 0 ? (

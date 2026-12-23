@@ -524,6 +524,35 @@ export async function setBilling(gymId: string, cycle: BillingCycle, discountPer
   )
 }
 
+// The monthly fee counts from the next payment (payments already made keep
+// their amount); the setup fee can't change once it is paid. Same checks as
+// admin_set_fees(). Nothing changed: nothing is saved.
+export async function setFees(gymId: string, monthlyCentavos: number, setupCentavos: number) {
+  if (!(monthlyCentavos > 0) || !(setupCentavos > 0)) throw friendly('bad_fee')
+  if (LIVE) {
+    await save('admin_set_fees', {
+      p_gym_id: gymId,
+      p_monthly_centavos: monthlyCentavos,
+      p_setup_centavos: setupCentavos,
+    }, ['gym', 'admin'])
+    return
+  }
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym) throw friendly('gym_not_found')
+  if (gym.setup_fee_paid_at && setupCentavos !== gym.setup_fee_centavos) throw friendly('setup_fee_paid')
+  const parts = [
+    monthlyCentavos !== gym.monthly_fee_centavos &&
+      `Monthly fee ${formatPeso(gym.monthly_fee_centavos)} to ${formatPeso(monthlyCentavos)} (from the next payment)`,
+    setupCentavos !== gym.setup_fee_centavos &&
+      `Setup fee ${formatPeso(gym.setup_fee_centavos)} to ${formatPeso(setupCentavos)}`,
+  ].filter((p): p is string => Boolean(p))
+  if (parts.length === 0) return
+  commit(
+    { gyms: changeGym(gymId, { monthly_fee_centavos: monthlyCentavos, setup_fee_centavos: setupCentavos }) },
+    entry('fees_changed', gymId, parts.join('; ')),
+  )
+}
+
 // FitTap's own GCash/Maya QR code (Admin > Settings). Same flow as a gym's
 // code: a new file in payment-qr/platform/, then the database, then the old
 // file is removed. image null = remove.
@@ -935,7 +964,7 @@ export async function approveAccess(
 }
 
 // Approves a new owner together with their own new gym (trial, monthly
-// billing). The fees are set here: they can't be changed after the gym is made.
+// billing) and its fees. The fees can be changed later on the gym's page.
 export async function approveOwnerWithNewGym(
   userId: string,
   gymName: string,

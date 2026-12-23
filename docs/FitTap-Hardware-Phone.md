@@ -1,8 +1,13 @@
 # FitTap scanner: hardware on your phone
 
-For shopping and building. Made from HANDOVER.md section D4 and
-FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
-(1.4.0 and 1.5.0).
+For shopping and building. Made from FitTap-Parts-Where-To-Buy.md. The pins
+come from the firmware code (1.4.0 and 1.5.0); they did not change.
+
+**The main build (2026-12-23): a 30-pin ESP32 expansion board.** The ESP32
+plugs into the expansion board, and every part goes onto the board's pins
+with female-female wires. No breadboard. The only soldering: the PN532's
+pins, and the wires of the button and the buzzer. A soldered perfboard
+version stays an option for later (FitTap-Complete.md 9.3).
 
 - Prices are **estimates**, not checked. Call or message the store first.
 - Quantities are for **1 scanner + 1 spare + a few extras**.
@@ -13,181 +18,61 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
 
 ### Order on Shopee
 
-- [ ] **ESP32 DevKit V1, 30-pin (ESP32-WROOM-32)**  
+- [ ] **ESP32 DevKit V1, 30-pin, ESP32-WROOM-32, USB-C**  
   Qty: 3  
-  Price: ₱250-400 each (estimate)  
-  Where: Shopee  
-  Notes: the classic ESP32, not S2, S3 or C3. Check its USB plug.
+  Price: ₱250-450 each (estimate)  
+  Notes: the classic ESP32, not S2, S3 or C3. Must be **30-pin**.
+
+- [ ] **ESP32 expansion board, 30-pin, G V S pins, 3.3 V / 5 V jumper**  
+  Qty: 2  
+  Price: ₱150-300 each (estimate, unverified)  
+  Notes: must be for the **30-pin** ESP32.
 
 - [ ] **PN532 NFC module V3 (red)**  
   Qty: 2  
   Price: ₱250-450 each (estimate)  
-  Where: Shopee  
-  Notes: not an RC522.
+  Notes: not an RC522. You solder its pins on yourself.
 
-- [ ] **OLED 0.96", SSD1306, I2C, 4 pins**  
+- [ ] **OLED 0.96", SSD1306, 128x64, I2C, 4 pins**  
   Qty: 2  
   Price: ₱150-250 each (estimate)  
-  Where: Either  
-  Notes: 4 pins, not 7. Some boards swap GND and VCC: read the printed names before wiring.
-
-- [ ] **WS2812 LED ring, 24 LEDs, 5 V**  
-  Qty: 2  
-  Price: ₱150-300 each (estimate)  
-  Where: Shopee  
-  Notes: for later. Measure its outer size.
-
-- [ ] **Level shifter 74AHCT125**  
-  Qty: 2  
-  Price: ₱30-80 each (estimate)  
-  Where: Shopee  
-  Notes: for the ring's data wire.
-
-- [ ] **Active buzzer module, 3 pins, "high level trigger"**  
-  Qty: 2  
-  Price: ₱30-60 each (estimate)  
-  Where: Either  
-  Notes: the firmware turns it on with HIGH. A "low level trigger" module beeps all the time.
-
-- [ ] **Panel-mount USB-C socket**  
-  Qty: 2  
-  Price: ₱50-150 each (estimate)  
-  Where: Shopee  
-  Notes: with 5.1 kΩ CC resistors.
+  Notes: 4 pins, not 7. Some boards swap GND and VCC: read the printed names.
 
 - [ ] **NFC cards NTAG215, 13.56 MHz**  
   Qty: 10-20  
   Price: ₱15-35 each (estimate)  
-  Where: Shopee  
   Notes: not 125 kHz cards.
-
-- [ ] **M2 and M3 standoff kit (screws, nuts)**  
-  Qty: 1 kit  
-  Price: ₱150-350 (estimate)  
-  Where: Either  
-  Notes: plastic ones near the antenna.
 
 ### Try a local store first
 
-- [ ] **LED 5 mm, green**  
-  Qty: 5  
-  Price: ₱2-5 each (estimate)  
-  Where: Local
+- [ ] **Buzzer SFM-20B** (2 wires, continuous tone)  
+  Qty: 2 · ₱30-80 each (estimate, unverified) · Either
 
-- [ ] **LED 5 mm, red**  
-  Qty: 5  
-  Price: ₱2-5 each (estimate)  
-  Where: Local
+- [ ] **Push button PBS-33B, 12 mm**  
+  Qty: 2 · ₱15-40 each (estimate, unverified) · Local
 
-- [ ] **Resistor 220 Ω**  
-  Qty: 10  
-  Price: ₱1-3 each (estimate)  
-  Where: Local  
-  Notes: one for each LED.
+- [ ] **LED 5 mm green** (5) and **red** (5) · ₱2-5 each · Local
 
-- [ ] **Resistor 330 to 470 Ω**  
-  Qty: 5  
-  Price: ₱1-3 each (estimate)  
-  Where: Local  
-  Notes: for the ring's data wire.
+- [ ] **Resistor 220 Ω** · 10 · ₱1-3 each · Local
 
-- [ ] **Capacitor 1000 µF, 10 V or more**  
-  Qty: 3  
-  Price: ₱10-25 each (estimate)  
-  Where: Local
+- [ ] **Jumper wires, female-female, 20 cm** · 1 pack of 40 · ₱60-150 · Either
 
-- [ ] **Push button, momentary, panel-mount**  
-  Qty: 2  
-  Price: ₱20-60 each (estimate)  
-  Where: Either  
-  Notes: the setup button.
+- [ ] **5 V 2 A adapter with a USB-C data cable** · 2 · ₱150-350 each · Either  
+  Notes: the same cable uploads from the PC, so not charge-only.
 
-- [ ] **5 V 2 A adapter with a USB-C cable**  
-  Qty: 2  
-  Price: ₱150-350 each (estimate)  
-  Where: Either
+- [ ] **Plastic project box, about 158 × 90 × 60 mm** · 2 · ₱120-300 each (estimate) · Either
 
-- [ ] **USB data cable for the ESP32**  
-  Qty: 1  
-  Price: ₱80-200 (estimate)  
-  Where: Local  
-  Notes: same plug as your ESP32. Not charge-only.
+- [ ] **Heat-shrink tube set** · 1 · ₱60-150 · Either
 
-- [ ] **Breadboard, half size or larger**  
-  Qty: 2  
-  Price: ₱60-150 each (estimate)  
-  Where: Either  
-  Notes: two side by side; the ESP32 is too wide for one.
+- [ ] **M3 screws, plastic standoffs, double-sided foam tape** · 1 set · ₱100-250 · Either
 
-- [ ] **Jumper wires, male-male**  
-  Qty: 1 set  
-  Price: ₱60-120 (estimate)  
-  Where: Either
-
-- [ ] **Jumper wires, male-female**  
-  Qty: 1 set  
-  Price: ₱60-120 (estimate)  
-  Where: Either
-
-- [ ] **Jumper wires, female-female**  
-  Qty: 1 set  
-  Price: ₱60-120 (estimate)  
-  Where: Either
-
-- [ ] **Perfboard, about 5 × 7 cm**  
-  Qty: 3  
-  Price: ₱20-50 each (estimate)  
-  Where: Either
-
-- [ ] **Pin headers (strip)**  
-  Qty: 2 strips  
-  Price: ₱15-40 each (estimate)  
-  Where: Either
-
-- [ ] **Female header socket, 15 pins**  
-  Qty: 4 (2 per board)  
-  Price: ₱15-40 each (estimate, unverified)  
-  Where: Either  
-  Notes: the ESP32 plugs into them, so it can be taken out.
-
-- [ ] **2-pin screw terminal (5 mm)**  
-  Qty: 2  
-  Price: ₱5-20 each (estimate, unverified)  
-  Where: Either  
-  Notes: power input on the perfboard.
-
-- [ ] **Wire: thin for signals, 22 AWG for 5 V and GND**  
-  Qty: 1 set  
-  Price: ₱100-250 (estimate)  
-  Where: Local  
-  Notes: red = 5 V, black = GND.
-
-- [ ] **Heat-shrink tube set**  
-  Qty: 1 set  
-  Price: ₱60-150 (estimate)  
-  Where: Either
-
-- [ ] **Rubber feet or bumpers**  
-  Qty: 1 pack  
-  Price: ₱30-80 (estimate)  
-  Where: Local
-
-- [ ] **ABS project box, about 150 × 90 × 50 mm**  
-  Qty: 1  
-  Price: ₱80-250 (estimate)  
-  Where: Either  
-  Notes: a 100 × 60 × 25 mm box is too low.
-
-- [ ] **Cable clips, mounting tape or wall screws**  
-  Qty: 1 set  
-  Price: ₱50-150 (estimate)  
-  Where: Local
+- [ ] **Cable clips, mounting tape or wall screws** · 1 set · ₱50-150 · Local
 
 ### Estimated total
 
-- Shopee parts: about ₱2,500 to ₱4,700
-- Local parts: about ₱1,200 to ₱2,800
-- **All parts: about ₱3,700 to ₱7,500** (estimate)
+- Shopee parts: about ₱1,900 to ₱3,700
+- Local parts: about ₱900 to ₱2,300
+- **All parts: about ₱2,800 to ₱6,000** (estimate)
 - Tools (next section): about ₱1,200 to ₱3,500 more
 
 ## Shopee search names
@@ -195,156 +80,166 @@ FitTap-Parts-Where-To-Buy.md. The pins come from the firmware code
 Copy one line at a time.
 
 ```
-ESP32 DevKit V1 30 pin CP2102
+ESP32 DevKit V1 30 pin Type-C
+ESP32 30 pin expansion board GVS
 PN532 NFC module V3
-0.96 OLED SSD1306 I2C 4 pin
-WS2812 24 LED ring
-74AHCT125
-active buzzer module 3 pin high level trigger
-female header 15 pin 2.54
-2 pin screw terminal 5mm
-ABS project box 150x90x50
-USB-C panel mount female 5.1k
+0.96 OLED SSD1306 128x64 I2C 4 pin
+SFM-20B buzzer
+PBS-33B push button 12mm
+female to female jumper wire 20cm 40pcs
+ABS project box 158x90x60
 NTAG215 cards 13.56MHz
-M2 M3 nylon standoff kit
 ```
 
 Before you pay, check:
 
-- The ESP32 says **ESP32-WROOM-32** and **30 pin**.
+- The ESP32 says **ESP32-WROOM-32**, **30 pin** and **Type-C**.
+- The expansion board says **30 pin** and has **G V S** rows and a **3.3V / 5V** jumper.
 - The cards say **13.56 MHz** and **NTAG215**.
 - The OLED has **4 pins**. Read the order of GND and VCC on the board.
-- The buzzer says **high level trigger**.
 - The adapter says **5 V 2 A**.
 - The seller ships from the Philippines and has a good rating.
 
 ## Tools
 
-- [ ] **Soldering iron with stand**: ₱300-900 (estimate), Either
-- [ ] **Solder wire, thin (0.8 mm)**: ₱80-200 (estimate), Either
-- [ ] **Multimeter**: ₱300-900 (estimate), Either. Important: it must have the "beep" test.
-- [ ] **Flush cutter**: ₱80-250 (estimate), Either
-- [ ] **Wire stripper**: ₱100-300 (estimate), Either
-- [ ] **Small screwdriver set**: ₱100-300 (estimate), Local
-- [ ] **Safety glasses**: ₱50-150 (estimate), Local
-- [ ] **Hot glue gun and sticks**: ₱100-250 (estimate), Local
-- [ ] **Desoldering pump**: ₱80-200 (estimate), Either
+- [ ] **Soldering iron with stand**: ₱300-900 (estimate)
+- [ ] **Solder wire, thin (0.8 mm)**: ₱80-200 (estimate)
+- [ ] **Multimeter**: ₱300-900 (estimate). Important: "beep" test and DC volts.
+- [ ] **Flush cutter**: ₱80-250 (estimate)
+- [ ] **Wire stripper**: ₱100-300 (estimate)
+- [ ] **Small screwdriver set**: ₱100-300 (estimate)
+- [ ] **Drill with 5 mm and 12 mm bits** (or a step bit): borrow
+- [ ] **Safety glasses**: ₱50-150 (estimate)
+- [ ] **Hot glue gun and sticks**: ₱100-250 (estimate)
+- [ ] **Desoldering pump**: ₱80-200 (estimate)
+
+## How the expansion board works
+
+- The ESP32 plugs into the two long sockets in the middle. **Match the
+  printed names**: the ESP32's `3V3` pin must sit on the board's `3V3`, and
+  `VIN` on `VIN`. Turned the wrong way round, it can break.
+- Next to the sockets, every GPIO has a row of three pins, marked with its
+  number (for example `27`, or `D27` / `IO27`):
+  - **S** = signal (the GPIO itself)
+  - **V** = power
+  - **G** = ground
+- **The jumper chooses the voltage on all the V pins. Set it to 3.3 V, never
+  5 V.** The reader and the screen take only 3.3 V. Check with the
+  multimeter (DC volts) between a V and a G pin: about 3.3.
+- All V pins are joined, and all G pins are joined. So "V" or "G" can be the
+  pin next to the part's signal pin, whatever its number.
 
 ## Wiring
 
-"Part pin -> ESP32 pin". From the firmware code, unless it says **check**.
+"Part pin -> expansion board pin". The GPIO numbers are the same as in the
+firmware. Signal goes to **S** of that number, power to **V**, ground to
+**G**.
 
 ### PN532 NFC reader (SPI)
 
-First set its 2 small switches to **SPI**.
+First **solder its pins** (the 8-pin row: SCK, MISO, MOSI, SS, VCC, GND,
+IRQ, RSTO; IRQ and RSTO stay unused). Then set its 2 small switches to
+**SPI** (the board has a small printed table; for SPI it is usually
+switch 1 OFF, switch 2 ON).
 
-- VCC -> 3V3 (**never 5 V**)
-- GND -> GND
-- SCK -> GPIO 18
-- MISO -> GPIO 19
-- MOSI -> GPIO 23
-- SS -> GPIO 5
+- SCK -> S of 18
+- MISO -> S of 19
+- MOSI -> S of 23
+- SS -> S of 5
+- VCC -> V (for example V of 5) (**3.3 V jumper**)
+- GND -> G (for example G of 5)
 
 ### OLED screen (I2C, address 0x3C)
 
-- VCC -> 3V3
-- GND -> GND
-- SDA -> GPIO 21 (the ESP32's standard I2C pin)
-- SCL -> GPIO 22 (the ESP32's standard I2C pin)
+- SDA -> S of 21
+- SCL -> S of 22
+- VCC -> V of 21
+- GND -> G of 21
 
-### LEDs (now: 2 LEDs)
+### LEDs
 
-- Green LED long leg -> 220 Ω resistor -> GPIO 25
-- Red LED long leg -> 220 Ω resistor -> GPIO 26
-- Both short legs -> GND
+Each LED uses 3 female-female wires, with the resistor between two of them
+(push the resistor's legs into the wire ends):
 
-### LED ring (later, no code yet)
+- Green: S of 25 -> wire -> 220 Ω resistor -> wire -> green LED **long** leg.
+  Green LED **short** leg -> wire -> G of 25.
+- Red: S of 26 -> wire -> 220 Ω resistor -> wire -> red LED **long** leg.
+  Red LED **short** leg -> wire -> G of 26.
+- Wrap each resistor and bare leg in heat-shrink or tape, so nothing touches.
 
-- Ring 5V -> 5 V supply (**not** the 3V3 pin)
-- Ring GND -> GND
-- Ring DIN -> resistor -> level shifter -> GPIO 25: **check** (a proposal, not in any code yet)
-- Capacitor 1000 µF across the ring's 5 V and GND: long leg (+) to 5 V
+### Buzzer SFM-20B
 
-### Buzzer module
+- **Red -> S of 27**
+- **Black -> G of 27**
+- The buzzer sounds while GPIO 27 is HIGH. That is what the firmware
+  already does, so the code does not change.
+- Its wires are bare: cut one female-female wire in half, solder each half
+  to a buzzer wire, and cover the joints with heat-shrink.
+- It is quieter at 3.3 V than at 12 V. That is fine for a desk; check that
+  it is loud enough at the door (unverified).
 
-- Signal -> GPIO 27
-- VCC -> 3V3
-- GND -> GND
+### Setup button PBS-33B (firmware 1.5.0)
 
-### Setup button (firmware 1.5.0 only)
-
-- One leg -> GPIO 4
-- Other leg -> GND
-- No resistor needed: the code uses the internal pull-up.
+- One lug -> S of 4
+- Other lug -> G of 4
+- No resistor: the code uses the internal pull-up.
+- Solder half a female-female wire to each lug, with heat-shrink.
 
 ### Power
 
-- While testing: power comes from the PC's USB cable.
-- In the box: 5 V adapter -> ESP32 **VIN / 5V** pin, and a separate wire pair to the ring's 5 V.
-- Connect **all GND** together.
-- Never connect the PC's USB **and** the 5 V adapter at the same time.
+- **While testing:** the PC's USB cable in the ESP32's USB-C port.
+- **At the gym:** the 5 V 2 A adapter with a USB-C cable, in the same
+  ESP32 USB-C port.
+- **Leave the expansion board's own power socket empty.** Never plug in two
+  power sources at the same time.
+
+### LED ring (later, no code yet)
+
+- Needs new firmware code and 5 V. A proposal only: FitTap-Complete.md 9.6.
 
 ## Building steps
 
-### A. Breadboard test
+### A. First test on the desk
 
-1. Unplug the USB cable.
-2. Put two breadboards side by side and put the ESP32 across them (it is too wide for one).
-3. Connect the green LED with its resistor (GPIO 25).
-4. Plug in the USB cable.
-5. Upload a "blink" test and check that the LED blinks.
-6. Unplug the USB cable.
-7. Connect the red LED with its resistor (GPIO 26).
-8. Connect the OLED (4 wires).
-9. Plug in and check that the screen turns on.
-10. Unplug the USB cable.
-11. Set the PN532 switches to SPI.
-12. Connect the PN532 (6 wires).
-13. Connect the buzzer (3 wires).
-14. Plug in and upload firmware **1.4.0**.
-15. Tap a card and check: screen, LED and beep.
-16. Do Part B of the hardware test guide.
-17. Unplug, then add the setup button (GPIO 4 and GND).
-18. Upload **1.5.0** and do Parts C, D and E of the test guide.
+1. Unplug everything. Set the expansion board's jumper to **3.3 V**.
+2. Plug the ESP32 into the expansion board (`3V3` on `3V3`).
+3. Plug the USB cable into the ESP32 and the PC. Measure a V and a G pin:
+   about 3.3 V. Unplug.
+4. Connect the green LED with its resistor (S and G of 25).
+5. Plug in, upload a "blink" test (GPIO 25), check that the LED blinks.
+   Unplug.
+6. Connect the red LED (26), the OLED (4 wires) and the buzzer (27).
+7. Solder the PN532's pins, set its switches to SPI, connect it (6 wires).
+8. Plug in and upload firmware **1.4.0**. Tap a card: screen, LED and beep.
+9. Do Part B of the hardware test guide.
+10. Unplug, connect the setup button (S and G of 4).
+11. Upload **1.5.0** and do Parts C, D and E of the test guide.
 
-### B. Solder on perfboard
-
-1. Draw on paper where each part goes.
-2. Solder two female 15-pin sockets for the ESP32, so it can be removed, and the 2-pin screw terminal for power.
-3. Solder pin headers for the PN532 and the OLED.
-4. Solder one wire at a time, following the wiring list.
-5. Use red wire for 5 V and black wire for GND.
-6. Put heat-shrink on every bare joint.
-7. With the power **off**, check each connection with the multimeter's beep.
-8. Check that 3V3 and GND do **not** beep together.
-9. Put the parts in their headers.
-10. Plug in and test again: tap a card.
-
-### C. Put it in the case
+### B. Put it in the box (158 × 90 × 60 mm)
 
 1. Measure the real parts before drilling.
-2. Mark where the screen, the USB-C socket and the button go.
-3. Cut or drill the holes.
-4. Fix the PN532 right under the lid, with plastic standoffs.
-5. Fix the perfboard with standoffs.
-6. Mount the USB-C socket and the button.
-7. Tie the wires with clips or a dab of hot glue.
-8. Close the lid.
-9. Tap a card through the closed lid and check that it reads.
-10. Add the rubber feet.
-11. Run the durability checks in HANDOVER.md, D4.
-12. Build the spare the same way.
+2. Lid: the PN532 goes right under the lid (cards are read through it); a
+   window for the screen; two 5 mm holes for the LEDs; a 12 mm hole for the
+   button.
+3. Side: a hole for the USB-C cable, and a few small holes near the buzzer
+   for the sound.
+4. Fix the expansion board with standoffs or foam tape. Keep the ESP32's
+   antenna end (the end without the USB port) away from metal.
+5. Fix the PN532 under the lid with plastic standoffs or foam tape.
+6. Push the LEDs and the button through their holes; a dab of hot glue holds
+   the LEDs.
+7. Check every wire is still on its pin (same list as above).
+8. Close the lid, plug in, and tap a card through the closed lid.
+9. Build the spare the same way.
 
 ## Safety and common mistakes
 
 - **Unplug before you change any wire.** Every time.
-- **PN532 and OLED take 3.3 V (3V3), never 5 V.** 5 V can break them.
-- **The LED ring takes 5 V**, from the adapter, not from the 3V3 pin.
-- **Capacitor direction matters.** The long leg (+) goes to 5 V. The stripe (−) goes to GND. Backwards, it can pop.
-- **LED direction matters.** The long leg goes toward the GPIO pin.
+- **The jumper must be on 3.3 V.** On 5 V, the reader and the screen can break.
+- **Match `3V3` to `3V3`** when you plug the ESP32 into the expansion board.
+- **LED direction matters.** The long leg goes toward S (through the resistor).
 - **Set the PN532 switches to SPI** before you connect it, or it will not be found.
-- **Connect all GND together.**
-- **Never use the PC's USB and the 5 V adapter at the same time.**
+- **Never plug in two power sources.** Only the ESP32's USB-C.
 - **A charge-only USB cable cannot upload.** If the PC does not see the board, try another cable.
 - **Use 13.56 MHz NTAG215 cards.** 125 kHz cards will not read.
 - **Soldering iron:** always back in its stand. Wear safety glasses. Work with air flow.

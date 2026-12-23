@@ -76,6 +76,8 @@ const MESSAGES: Record<string, string> = {
   bad_quantity: 'Order between 10 and 5,000 cards.',
   bad_kind: 'Choose plain or printed cards.',
   bad_price: 'Enter a price above zero.',
+  bad_fee: 'Enter both fees above zero.',
+  setup_fee_paid: 'The setup fee is already paid, so it can no longer change.',
   bad_status: 'That status cannot be set here.',
   order_not_cancellable: 'This order can no longer be cancelled. Contact FitTap.',
   order_not_payable: 'This order is not waiting for payment.',

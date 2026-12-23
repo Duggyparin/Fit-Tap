@@ -34,6 +34,7 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   batch_registered: 'Batch registered',
   batch_status_changed: 'Order status changed',
   billing_changed: 'Billing changed',
+  fees_changed: 'Fees changed',
   access_approved: 'Access approved',
   access_rejected: 'Access declined',
   platform_qr_changed: 'FitTap QR code changed',

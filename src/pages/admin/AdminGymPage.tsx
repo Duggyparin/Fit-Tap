@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import AccessNoticeButton from '../../components/admin/AccessNoticeButton'
 import BillingDialog from '../../components/admin/BillingDialog'
+import FeesDialog from '../../components/admin/FeesDialog'
 import GymLossPanel from '../../components/admin/GymLossPanel'
 import TestGymPanel from '../../components/admin/TestGymPanel'
 import GymPaymentDialog from '../../components/admin/GymPaymentDialog'
@@ -30,7 +31,7 @@ export default function AdminGymPage() {
   const online = useOnline()
   const navigate = useNavigate()
   const view = useAction()
-  const [dialog, setDialog] = useState<'pay' | 'setup' | 'billing' | 'suspend' | 'reactivate' | null>(null)
+  const [dialog, setDialog] = useState<'pay' | 'setup' | 'billing' | 'fees' | 'suspend' | 'reactivate' | null>(null)
 
   if (!detail) {
     return (
@@ -146,6 +147,9 @@ export default function AdminGymPage() {
             <Button variant="secondary" onClick={() => setDialog('billing')} disabled={!online}>
               Change billing cycle
             </Button>
+            <Button variant="secondary" onClick={() => setDialog('fees')} disabled={!online}>
+              Change fees
+            </Button>
             {gym.status === 'suspended' ? (
               <Button
                 variant="secondary"
@@ -217,6 +221,7 @@ export default function AdminGymPage() {
         />
       )}
       {dialog === 'billing' && <BillingDialog gym={gym} onClose={close} />}
+      {dialog === 'fees' && <FeesDialog gym={gym} onClose={close} />}
       {dialog === 'suspend' && (
         <ConfirmDialog
           title="Suspend gym?"
