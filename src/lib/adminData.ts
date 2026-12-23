@@ -50,8 +50,6 @@ import {
   daysLeftText,
   daysOverdue,
   DEFAULT_ANNUAL_DISCOUNT,
-  DEFAULT_MONTHLY_FEE_CENTAVOS,
-  DEFAULT_SETUP_FEE_CENTAVOS,
   ONBOARDING_STUCK_DAYS,
   type OnboardingStep,
   onboardingSteps,
@@ -936,20 +934,22 @@ export async function approveAccess(
   }, ['people', 'gym'])
 }
 
-// Approves a new owner together with their own new gym (trial, default fees;
-// the fees and billing can be changed on the gym's page).
+// Approves a new owner together with their own new gym (trial, monthly
+// billing). The fees are set here: they can't be changed after the gym is made.
 export async function approveOwnerWithNewGym(
   userId: string,
   gymName: string,
   city: string,
   ownerName: string,
+  monthlyCentavos: number,
+  setupCentavos: number,
 ) {
   if (!LIVE) throw friendly('not_allowed')
   const gymId = await call<string>('admin_add_gym', {
     p_name: gymName.trim(),
     p_city: city.trim(),
-    p_monthly_centavos: DEFAULT_MONTHLY_FEE_CENTAVOS,
-    p_setup_centavos: DEFAULT_SETUP_FEE_CENTAVOS,
+    p_monthly_centavos: monthlyCentavos,
+    p_setup_centavos: setupCentavos,
     p_billing_cycle: 'monthly',
     p_discount_percent: DEFAULT_ANNUAL_DISCOUNT,
   })
@@ -963,7 +963,7 @@ export async function approveOwnerWithNewGym(
   } catch (problem) {
     await loadAll() // show the new gym
     throw new FriendlyError(
-      `${gymName.trim()} was added, but the approval failed: ${messageFor(problem)} Choose “Existing gym” and approve again.`,
+      `${gymName.trim()} was added, but the approval failed: ${messageFor(problem)} Choose “A gym already in FitTap” and approve again.`,
     )
   }
 }
