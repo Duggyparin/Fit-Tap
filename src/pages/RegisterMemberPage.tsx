@@ -31,6 +31,7 @@ export default function RegisterMemberPage() {
   const [email, setEmail] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
   const [consent, setConsent] = useState(false)
+  const [textConsent, setTextConsent] = useState(false) // optional, unticked (#14)
   const [planId, setPlanId] = useState(
     () => {
       const active = plans.filter((p) => p.is_active)
@@ -72,7 +73,15 @@ export default function RegisterMemberPage() {
       return
     }
     void register.run(async () => {
-      const id = await registerMember({ fullName, phone, email, photoUrl: photo!, planId, payment })
+      const id = await registerMember({
+        fullName,
+        phone,
+        email,
+        photoUrl: photo!,
+        planId,
+        payment,
+        textConsent,
+      })
       // replace: "Back" should not return to a form that was already saved.
       navigate(thenLinkCard ? `/members/${id}/link-card` : `/members/${id}`, { replace: true })
     })
@@ -191,6 +200,20 @@ export default function RegisterMemberPage() {
                 <p className="mt-1.5 text-sm font-medium">⚠ {errors.consent}</p>
               )}
             </div>
+
+            <label className="flex min-h-12 items-start gap-3 rounded-xl border border-line bg-card p-4">
+              <input
+                type="checkbox"
+                checked={textConsent}
+                onChange={(e) => setTextConsent(e.target.checked)}
+                className="mt-0.5 size-5 shrink-0 accent-primary"
+              />
+              <span className="text-sm">
+                <span className="font-semibold">May we text you reminders?</span> Optional. The gym
+                may text the member about their membership (for example before it ends), from the
+                gym’s own phone.
+              </span>
+            </label>
           </div>
         </div>
 

@@ -9,7 +9,8 @@ import { SUPPORT_EMAIL } from './config'
 import { todayInManila } from './format'
 import { addMonth } from './platform'
 
-export const PRIVACY_VERSION = '2026-12-draft3' // draft3: real support email (2026-12-15)
+// draft3: real support email (2026-12-15). draft4: text reminders (2026-12-23).
+export const PRIVACY_VERSION = '2026-12-draft4'
 export const PRIVACY_STATUS = 'DRAFT - to be reviewed'
 export const RETENTION_MONTHS = 12 // after the last membership ends
 
@@ -29,11 +30,15 @@ export function privacyNotice(
     },
     {
       title: 'What is stored',
-      text: 'Your name, phone number, email address (if you give one), photo, NFC card number, memberships, payment records and check-in times.',
+      text: 'Your name, phone number, email address (if you give one), photo, NFC card number, memberships, payment records, check-in times, and whether you agreed to text reminders.',
     },
     {
       title: 'Why',
       text: 'To manage your membership, check you in at the door, confirm that the person using a card is you, and keep payment and attendance records.',
+    },
+    {
+      title: 'Text reminders',
+      text: 'Only if you agree: the gym may text you about your membership, for example before it ends. The text comes from the phone of the gym’s owner or staff; FitTap does not send texts and does not keep the messages, only who tapped “Text” and when. You can say no, or stop at any time, by telling the front desk.',
     },
     {
       title: 'Who can see it',
@@ -61,7 +66,7 @@ export function privacyNotice(
 // The public privacy policy of the website (/privacy): for owners, staff and
 // anyone who signs in with Google. DRAFT, not yet checked by a lawyer. Keep it
 // true: when FitTap stores or shares something new, change it here too.
-export const SITE_PRIVACY_UPDATED = 'December 15, 2026'
+export const SITE_PRIVACY_UPDATED = 'December 23, 2026'
 
 export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
   return [
@@ -90,6 +95,7 @@ export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
       title: 'What gyms store about their members',
       text: [
         'Name, phone number, email address (if given), photo, card number, memberships, payment records and check-in times. The gym uses these to manage memberships and to confirm who is at the door.',
+        'If a member agrees to text reminders, the gym stores that choice. The gym texts from its own phone; FitTap sends no texts and keeps no message text, only who tapped “Text” and when.',
         'The gym is responsible for this data, and FitTap handles it for the gym. Members should ask their gym first about their data.',
       ],
     },
@@ -97,7 +103,10 @@ export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
       title: 'Who can see the data',
       text: [
         'Each gym sees only its own data. FitTap sees it when that is needed to run or support the system.',
-        'We use these companies to run FitTap: Supabase (database, login and pictures, stored in India), Vercel (this website), Google (sign-in) and Resend (notification emails). Phone notifications also pass through the notification service of your browser or phone. This means data is processed outside the Philippines.',
+        // LAWYER REVIEW (M16): Sentry (USA) added 2026-12-22, a transfer of
+        // technical data to the USA. Check the wording and the cross-border rules.
+        'We use these companies to run FitTap: Supabase (database, login and pictures, stored in India), Vercel (this website), Google (sign-in), Resend (notification emails) and Sentry (error reports, USA). Phone notifications also pass through the notification service of your browser or phone. This means data is processed outside the Philippines.',
+        'When this website hits an error, it sends Sentry a technical report: what went wrong, on which screen, your role, the browser and phone type, and a code for the gym that does not show which gym it is. Names, phone numbers, email addresses and other personal details are removed before the report is sent.',
         'We do not sell personal data.',
       ],
     },
@@ -113,7 +122,7 @@ export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
     {
       title: 'Cookies',
       text: [
-        'FitTap keeps you logged in by saving your login in your browser. FitTap has no advertising and no visitor tracking.',
+        'FitTap keeps you logged in by saving your login in your browser. FitTap has no advertising and no visitor tracking. Error reports (see above) are sent only when something breaks.',
       ],
     },
     {

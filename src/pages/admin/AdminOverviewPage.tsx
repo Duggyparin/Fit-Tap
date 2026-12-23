@@ -19,7 +19,7 @@ import Panel from '../../components/Panel'
 import StatusBadge from '../../components/StatusBadge'
 import { useOverview, useSupportCounts, type Alert } from '../../lib/adminData'
 import { formatDate, todayInManila } from '../../lib/format'
-import { GYM_STATUS } from '../../lib/status'
+import { GYM_STATUS, LOST_STATUS } from '../../lib/status'
 
 const ALERT_ICON: Record<Alert['kind'], typeof Bell> = {
   scanner: WifiOff,
@@ -85,14 +85,24 @@ export default function AdminOverviewPage() {
       </div>
 
       <Panel title="Gyms by status">
-        <ul className="grid grid-cols-3 divide-x divide-line">
+        <ul className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
           {(['active', 'trial', 'suspended'] as const).map((status) => (
             <li key={status} className="flex flex-col items-center gap-2 p-4">
               <span className="text-3xl font-bold text-navy">{overview.byStatus[status]}</span>
               <StatusBadge {...GYM_STATUS[status]} />
             </li>
           ))}
+          <li className="flex flex-col items-center gap-2 p-4">
+            <span className="text-3xl font-bold text-navy">{overview.byStatus.lost}</span>
+            <StatusBadge {...LOST_STATUS} />
+          </li>
         </ul>
+        {overview.testGyms > 0 && (
+          <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">
+            {overview.testGyms === 1 ? '1 test gym is' : `${overview.testGyms} test gyms are`} not counted here or in
+            any total.
+          </p>
+        )}
       </Panel>
 
       <Panel title={`Alerts (${overview.alerts.length})`}>

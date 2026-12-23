@@ -7,7 +7,11 @@
 
 import { useSyncExternalStore } from 'react'
 import * as mock from '../mock'
+import type { CashClosing } from './cash'
 import type {
+  GymStat,
+  GymAccessNotice,
+  GymLoss,
   AccessRequest,
   AppNotification,
   CardBatchEvent,
@@ -97,6 +101,15 @@ const sampleDb = {
   noAccountReason: null as NoAccountReason | null,
   currentUserId: startingUser(),
   viewGymId: null as string | null, // set while the admin uses "View as gym"
+  // LIVE: the gym whose rows (members, check-ins, ...) are loaded; screens
+  // wait while it differs from the open gym. Sample mode has every gym.
+  loadedGymId: null as string | null,
+  // Goes up after every save, so screens that fetch from the database
+  // (reports, history, activity) fetch again.
+  saveCount: 0,
+  // Numbers per gym counted in the database (admin Overview, gym list,
+  // "First check-in"). LIVE only; sample mode counts the store.
+  gymStats: [] as GymStat[],
   gyms: [mock.gym, ...platform.gyms],
   settingsByGym: {} as Record<string, GymSettings>,
   appUsers: [...mock.appUsers, ...platform.users],
@@ -122,6 +135,12 @@ const sampleDb = {
   // The signed-in person's own notifications, newest first.
   notifications: sampleNotifications(),
   renewalReminders: [] as RenewalReminder[],
+  // "Access ending soon" notices from the platform admin.
+  accessNotices: [] as GymAccessNotice[],
+  // Daily cash closings (#41). Sample: yesterday was closed 50 pesos short.
+  cashClosings: mock.cashClosings as CashClosing[],
+  // Gyms that stopped using FitTap (#42, admin only).
+  gymLosses: platform.gymLosses as GymLoss[],
   cardBatchEvents: [] as CardBatchEvent[],
   // Scanner Wi-Fi networks of the gym(s) the user may see (#35).
   wifiNetworks: mock.wifiNetworks as GymWifiNetwork[],
@@ -168,6 +187,9 @@ export const EMPTY_DB: Db = {
   noAccountReason: null,
   currentUserId: '',
   viewGymId: null,
+  loadedGymId: null,
+  saveCount: 0,
+  gymStats: [],
   gyms: [],
   settingsByGym: {},
   appUsers: [],
@@ -189,6 +211,9 @@ export const EMPTY_DB: Db = {
   staffInvites: [],
   notifications: [],
   renewalReminders: [],
+  accessNotices: [],
+  cashClosings: [],
+  gymLosses: [],
   cardBatchEvents: [],
   wifiNetworks: [],
   tickets: [],

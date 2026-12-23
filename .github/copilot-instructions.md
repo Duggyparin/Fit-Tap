@@ -5,11 +5,21 @@ Philippines. Members tap an NFC card; a scanner (ESP32 + PN532) asks the server
 if they may enter. Owners and staff use a mobile-first website. The platform
 admin (the project owner) runs gyms, scanners, card orders and support.
 
-Read first: `docs/HANDOVER.md` (status, gaps, commands). Then, when needed:
+Read first: `docs/FitTap-Complete.md` (the whole project in one file; the same
+text as `docs/FitTap-Complete.pdf`), or `docs/HANDOVER.md` (status, gaps,
+commands). Then, when needed:
 `docs/roadmap.md` (plan; "Decided" items are fixed), `docs/decisions.md` (why),
 `docs/remaining-tasks.md` (to-do), `docs/schema-todo.md` (database, website and
 firmware status), `docs/go-live.md` (setup), `docs/testing-schema.md` (checks),
 `docs/hardware-test-guide.md` (scanner).
+
+## Status (2026-12-22)
+
+- Live database (Supabase): 28 migrations, the newest `20261223100000_payment_index_time_ranges.sql`. Rules check on live: 0 of 232 failed.
+- Live website (fit-tap.vercel.app) = branch `main`, the older website. Branch `redesign-and-notices` is the new website; it needs the live database (done) and waits for the phone test, then the merge.
+- Edge Functions live: checkin, invite-owner, send-email, storage-cleanup. `send-push` is written but not deployed.
+- No scanner is built yet. Firmware 1.4.0 works in Wokwi only.
+- Backups are by hand (`scripts/backup.ps1`); they miss the storage rules, the timers and the webhook (rebuild those from the migrations).
 
 ## Structure
 
@@ -21,7 +31,9 @@ firmware status), `docs/go-live.md` (setup), `docs/testing-schema.md` (checks),
 - `firmware/gym_scanner_1_5/`: 1.5.0, compiles (2026-12-15) but is not hardware-tested. Firmware work goes here.
 - `design/`: old design exports. Ignore.
 
-Commands: `npm run dev`, `npm run lint`, `npm run build`.
+Commands: `npm run dev`, `npm run lint`, `npm run build`. Sample data without
+touching live: `$env:VITE_USE_SAMPLE_DATA = 'true'; npm run dev`. Rebuild the
+handover PDF: `node scripts/build-pdf.mjs docs/FitTap-Complete.md`.
 
 ## Fixed decisions (ask before changing)
 
@@ -42,7 +54,7 @@ Commands: `npm run dev`, `npm run lint`, `npm run build`.
 - Every new table: RLS on, then `revoke all ... from anon, authenticated` and grant only what is needed.
 - Functions: `security definer`, `set search_path = ''`, check the caller's role, revoke execute, then grant.
 - A new `scanner` column the website loads must be in the column grant, or the login breaks.
-- Never edit a migration that is already live. Add a new one numbered after `20261214050000`.
+- Never edit a migration that is already live. Add a new one numbered after `20261223100000` (for example `20261224000000_<what_it_does>.sql`).
 - Never log member details or passwords.
 - `setInsecure()`, `TEST_SKIP_CERT_CHECK` and `SIMULATED_READER` are for the Wokwi simulator only.
 

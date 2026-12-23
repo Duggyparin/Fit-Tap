@@ -1,6 +1,7 @@
 import { useGymActivity } from '../lib/data'
 import { formatDate, formatTime } from '../lib/format'
 import type { GymAuditAction } from '../types'
+import Button from './Button'
 import Panel from './Panel'
 
 const ACTION: Record<GymAuditAction, string> = {
@@ -23,16 +24,24 @@ const ACTION: Record<GymAuditAction, string> = {
   wifi_local_forgotten: 'Scanner told to forget a network',
   ticket_created: 'Support ticket created',
   ticket_closed: 'Support ticket closed',
+  repeat_tap_allowed: 'Repeat tap allowed anyway',
+  repeat_tap_settings: 'Card sharing setting changed',
+  text_consent_on: 'Member agreed to text reminders',
+  text_consent_off: 'Member stopped text reminders',
+  text_template_changed: 'Reminder text changed',
+  cash_closed: 'Cash counted (day closed)',
+  data_exported: 'Data exported (CSV)',
 }
 
 // What the owner, staff or the system changed in this gym, newest first.
 export default function ActivityLog() {
-  const entries = useGymActivity().data
+  const log = useGymActivity()
+  const entries = log.data
 
   return (
     <Panel title="Activity log">
       {entries.length === 0 ? (
-        <p className="p-4 text-sm text-ink-muted">Nothing recorded yet.</p>
+        <p className="p-4 text-sm text-ink-muted">{log.isLoading ? 'Loading…' : 'Nothing recorded yet.'}</p>
       ) : (
         <ol className="divide-y divide-line">
           {entries.map((e) => (
@@ -45,6 +54,13 @@ export default function ActivityLog() {
             </li>
           ))}
         </ol>
+      )}
+      {log.hasMore && (
+        <div className="border-t border-line p-3">
+          <Button variant="secondary" onClick={log.showMore} className="w-full">
+            Show more
+          </Button>
+        </div>
       )}
     </Panel>
   )

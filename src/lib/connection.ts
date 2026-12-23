@@ -6,7 +6,7 @@
 // answer proves three things at once: the URL is right, the key was accepted,
 // and the database is protecting its data. No data is read or changed.
 
-import { LIVE, supabase } from './supabase'
+import { LIVE, isSupabaseConfigured, loadSupabase } from './supabase'
 
 export type ConnectionStatus =
   | 'checking'
@@ -18,9 +18,10 @@ export type ConnectionStatus =
   | 'unexpected' // logged-out visitors could read data: should never happen
 
 export async function checkConnection(): Promise<ConnectionStatus> {
-  if (!supabase) return 'not_configured'
+  if (!isSupabaseConfigured) return 'not_configured'
   if (!LIVE) return 'sample'
   try {
+    const supabase = await loadSupabase()
     const { error, status } = await supabase.from('gym').select('gym_id').limit(1)
     if (!error) return 'unexpected'
     if (error.code === '42501') return 'connected'

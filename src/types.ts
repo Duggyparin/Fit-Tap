@@ -28,7 +28,11 @@ export type MembershipStatus = 'active' | 'frozen' | 'cancelled'
 export type PaymentMethod = 'cash' | 'gcash' | 'maya' | 'other'
 
 // What happened on a check-in.
-export type CheckinResult = 'allowed' | 'expired' | 'frozen' | 'unknown' | 'disabled'
+// 'repeat': refused as a repeat tap in Block mode (#40).
+export type CheckinResult = 'allowed' | 'expired' | 'frozen' | 'unknown' | 'disabled' | 'repeat'
+
+// Card sharing protection (#40): what a second tap soon after a check-in does.
+export type RepeatTapMode = 'off' | 'flag' | 'block'
 // online/offline = tapped on a scanner; manual = checked in by staff.
 export type CheckinSource = 'online' | 'offline' | 'manual'
 
@@ -59,6 +63,11 @@ export type AuditAction =
   | 'payment_recorded'
   | 'gym_suspended'
   | 'gym_reactivated'
+  | 'gym_marked_lost'
+  | 'data_exported'
+  | 'gym_lost_undone'
+  | 'gym_marked_test'
+  | 'gym_test_undone'
   | 'view_as_started'
   | 'scanner_registered'
   | 'token_rotated'
@@ -70,10 +79,12 @@ export type AuditAction =
   | 'access_approved'
   | 'access_rejected'
   | 'payment_details_changed'
+  | 'platform_qr_changed'
   | 'contact_details_changed'
   | 'ticket_status_changed'
   | 'spare_scanner_sent'
   | 'notify_email_changed'
+  | 'access_notice_sent'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
@@ -99,6 +110,13 @@ export type GymAuditAction =
   | 'wifi_local_forgotten'
   | 'ticket_created'
   | 'ticket_closed'
+  | 'repeat_tap_allowed'
+  | 'repeat_tap_settings'
+  | 'text_consent_on'
+  | 'text_consent_off'
+  | 'text_template_changed'
+  | 'cash_closed'
+  | 'data_exported'
 
 // ---------- Tables ----------
 
@@ -120,6 +138,24 @@ export interface Gym {
   setup_fee_centavos: number // one-time
   setup_fee_paid_at: Timestamp | null
   wifi_version?: number // goes up on every change of the scanner Wi-Fi list (#35)
+  // Card sharing protection (#40). Optional: missing until the migration is live.
+  repeat_tap_mode?: RepeatTapMode
+  repeat_tap_minutes?: number
+  // Text reminders (#14): null = the default text.
+  text_template?: string | null
+  // Test or demo gym: counts nowhere (income, counts, alerts, notices).
+  // Optional: missing until migration 20261223070000 is live.
+  is_test?: boolean
+}
+
+// Numbers per gym from the database function gym_stats() (light loading).
+export interface GymStat {
+  gym_id: Uuid
+  member_count: number
+  active_members: number
+  checkins_today: number // unique members allowed in today (Manila)
+  last_checkin_at: Timestamp | null
+  has_allowed: boolean // at least one allowed check-in ever
 }
 
 export interface GymPayment {
@@ -185,6 +221,29 @@ export interface RenewalReminder {
   gym_id: Uuid
   member_id: Uuid
   membership_end: DateString | null
+  sent_by: Uuid | null
+  sent_at: Timestamp
+}
+
+// "Access ending soon": sent by the platform admin to a gym's owners, at most
+// once per gym per Manila day. The owner's dashboard banner reads it.
+// A gym that stopped using FitTap (#42). Admin only: owners never see it.
+export interface GymLoss {
+  gym_id: Uuid
+  left_on: DateString
+  reason: string
+  marked_by: Uuid | null
+  marked_at: Timestamp
+}
+
+export interface GymAccessNotice {
+  notice_id: Uuid
+  gym_id: Uuid
+  end_date: DateString // the gym's next_due_date when it was sent
+  days_left: number // on the day it was sent (negative: already ended)
+  title: string
+  body: string
+  sent_day: DateString
   sent_by: Uuid | null
   sent_at: Timestamp
 }
@@ -357,6 +416,7 @@ export interface Member {
   consent_at: Timestamp
   consent_version: string | null // the privacy notice version they accepted
   anonymized_at: Timestamp | null // personal details removed
+  text_consent_at?: Timestamp | null // agreed to text reminders (#14); null = no
   status: MemberStatus
   created_at: Timestamp
 }
@@ -426,7 +486,14 @@ export interface PlatformContact {
   tiktok_url: string
 }
 
-export type PlatformSettings = PlatformPaymentDetails & PlatformContact
+// FitTap's own GCash/Maya QR pictures (signed links; null = not added).
+// Only owners and the admin can open them.
+export interface PlatformQrCodes {
+  qr_gcash_url?: string | null
+  qr_maya_url?: string | null
+}
+
+export type PlatformSettings = PlatformPaymentDetails & PlatformContact & PlatformQrCodes
 
 // One step in a card order's timeline.
 export interface CardBatchEvent {
@@ -492,4 +559,8 @@ export interface Checkin {
   source: CheckinSource
   scanned_at: Timestamp // device time (or browser time for manual)
   synced_at: Timestamp | null // server time
+  // Card sharing protection (#40). Optional: missing until the migration is live.
+  repeat_minutes?: number | null // minutes since the last check-in (flagged or refused tap)
+  allowed_by?: Uuid | null // "Allow anyway": who let the member in
+  override_of?: Uuid | null // "Allow anyway": the refused tap
 }

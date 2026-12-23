@@ -8,6 +8,8 @@ import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import PrivacyNoticeDialog from '../components/PrivacyNoticeDialog'
 import QrSettings from '../components/QrSettings'
+import RepeatTapSettingsPanel from '../components/RepeatTapSettingsPanel'
+import TextTemplateSettings from '../components/TextTemplateSettings'
 import ScannerWifiSettings from '../components/wifi/ScannerWifiSettings'
 import { SUPPORT_EMAIL } from '../lib/config'
 import { EXPIRING_DAYS } from '../lib/constants'
@@ -144,6 +146,8 @@ export default function SettingsPage() {
       {isOwner && (
         <>
           <QrSettings disabled={!online || readOnly} />
+          <RepeatTapSettingsPanel disabled={!online || readOnly} />
+          <TextTemplateSettings disabled={!online || readOnly} />
           <ScannerWifiSettings disabled={!online || readOnly} />
           <ActivityLog />
         </>

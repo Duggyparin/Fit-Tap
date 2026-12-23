@@ -3,7 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import './index.css'
 import App from './App.tsx'
+import ErrorScreen from './components/ErrorScreen'
 import { startLive } from './lib/live'
+import { startMonitoring } from './lib/monitoring'
+
+// Error alerts (only when VITE_SENTRY_DSN is set; loads as its own file).
+startMonitoring()
 
 // LIVE mode: check the saved login and load the data (no effect on sample data).
 startLive()
@@ -26,7 +31,9 @@ window.addEventListener('vite:preloadError', (event) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ErrorScreen>
+        <App />
+      </ErrorScreen>
     </BrowserRouter>
   </StrictMode>,
 )

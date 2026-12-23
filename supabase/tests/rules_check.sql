@@ -921,6 +921,1072 @@ exception when others then
 end $$;
 reset role;
 
+-- ---------- "Access ending soon" notice (migration 20261222000000) ----------
+reset role;
+update public.gym set next_due_date = public.manila_today() + 5, billing_cycle = 'monthly', monthly_fee_centavos = 150000
+where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set next_due_date = null where gym_id = 'a0000000-0000-4000-8000-000000000002';
+insert into public.platform_setting (id) values (true) on conflict (id) do nothing;
+update public.platform_setting
+set gcash_number = '09171112222', gcash_name = 'FitTap Test', maya_number = '',
+    contact_phone = '09170000000', contact_email = 'help@example.com'
+where id;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Access notice: an owner cannot send one', false, 'it was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: an owner cannot send one', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Access notice: staff cannot send one', false, 'it was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: staff cannot send one', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v public.gym_access_notice;
+begin
+  v := public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values
+    ('Access notice: the admin sends one with the end date and days left',
+     v.end_date = public.manila_today() + 5 and v.days_left = 5 and v.body like '%(5 days left)%',
+     v.body),
+    ('Access notice: the message says the gym, the price, how to pay and the contact',
+     v.body like 'Test Gym A: FitTap access ends on %' and v.body like '%PHP 1,500.00%'
+       and v.body like '%GCash 0917 111 2222 (FitTap Test)%' and v.body like '%Support > Chat%'
+       and v.body like '%0917 000 0000 or help@example.com%',
+     v.body),
+    ('Access notice: no member data in the message',
+     v.body not like '%Alma%' and v.body not like '%Ben %' and v.body not like '%0917 000 0001%',
+     null);
+end $$;
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Access notice: only one per gym per day', false, 'a second one was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: only one per gym per day', sqlerrm = 'notice_sent_today', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000002');
+  insert into fittap_test.results values ('Access notice: a gym without an end date (trial) is refused', false, 'it was sent');
+exception when others then
+  insert into fittap_test.results values ('Access notice: a gym without an end date (trial) is refused', sqlerrm = 'no_end_date', sqlerrm);
+end $$;
+do $$
+begin
+  insert into public.gym_access_notice (gym_id, end_date, days_left, title, body)
+  values ('a0000000-0000-4000-8000-000000000002', current_date, 0, 'x', 'x');
+  insert into fittap_test.results values ('Access notice: the website cannot write notices directly', false, 'the row was added');
+exception when others then
+  insert into fittap_test.results values ('Access notice: the website cannot write notices directly', sqlstate = '42501', sqlerrm);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: the admin can read the notices', count(*) = 1, count(*) || ' visible'
+from public.gym_access_notice where gym_id = 'a0000000-0000-4000-8000-000000000001';
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: the owner can read their gym''s notice (for the banner)', count(*) = 1, count(*) || ' visible'
+from public.gym_access_notice;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: staff cannot read notices (billing is owner-only)', count(*) = 0, count(*) || ' visible'
+from public.gym_access_notice;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: another gym''s owner cannot read it', count(*) = 0, count(*) || ' visible'
+from public.gym_access_notice;
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: only the gym''s owner gets it in the bell (not staff, not other gyms)',
+       count(*) filter (where user_id = 'b0000000-0000-4000-8000-000000000001') = 1 and count(*) = 1,
+       count(*) || ' notifications'
+from public.notification where kind = 'access_ending';
+insert into fittap_test.results (name, passed, detail)
+select 'Access notice: it is written to the audit log by the admin',
+       count(*) = 1 and bool_and(actor_user_id = 'b0000000-0000-4000-8000-000000000005'),
+       string_agg(detail, ' | ')
+from public.audit_log where action = 'access_notice_sent' and gym_id = 'a0000000-0000-4000-8000-000000000001';
+
+-- ---------- Card sharing protection (#40, migration 20261223000000) ----------
+-- Eva (gym A, valid membership, card 04EEEEEEEEEEEE). Time is moved by
+-- shifting her saved taps back, because now() is fixed inside this test.
+reset role;
+insert into public.member (member_id, gym_id, member_number, full_name, phone, photo_url, consent_at, consent_version) values
+  ('d0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000001', 50, 'Eva Test', '0917 000 0005', 'a0000000-0000-4000-8000-000000000001/50.jpg', now(), 'test');
+insert into public.membership (membership_id, gym_id, member_id, plan_id, start_date, end_date, status) values
+  ('e0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001', public.manila_today() - 1, public.manila_today() + 28, 'active');
+insert into public.nfc_card (gym_id, member_id, card_uid, card_number, status) values
+  ('a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000005', '04EEEEEEEEEEEE', 'T-0050', 'active');
+-- Earlier tests leave a link request waiting on the test scanner; close it.
+update public.link_request set status = 'cancelled' where status = 'pending';
+
+insert into fittap_test.results (name, passed, detail)
+select 'Repeat taps: new gyms start with Flag only and 30 minutes',
+       bool_and(repeat_tap_mode = 'flag' and repeat_tap_minutes = 30), string_agg(repeat_tap_mode || ' ' || repeat_tap_minutes, ', ')
+from public.gym where gym_id in ('a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002');
+
+set local role service_role;
+do $$
+declare
+  v_hash  text := (select v from fittap_test.vars where k = 'hash_a');
+  v_reply jsonb;
+  v_rows  integer;
+  v_last  public.checkin;
+begin
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  select count(*) into v_rows from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005';
+  insert into fittap_test.results values ('Repeat taps: a first tap is allowed and saved, without a flag',
+    (v_reply ->> 'allowed')::boolean and v_rows = 1
+      and (select repeat_minutes from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005') is null,
+    v_reply::text || ' rows=' || v_rows);
+
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  select count(*) into v_rows from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005';
+  insert into fittap_test.results values ('Repeat taps: the same card within 10 seconds is the same tap (not saved again)',
+    (v_reply ->> 'allowed')::boolean and v_rows = 1, v_reply::text || ' rows=' || v_rows);
+end $$;
+
+reset role;
+update public.checkin set scanned_at = scanned_at - interval '60 seconds' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_rows  integer := (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005');
+begin
+  insert into fittap_test.results values ('Repeat taps: under 2 minutes is "already checked in": green, not saved, no flag',
+    (v_reply ->> 'allowed')::boolean and v_reply ->> 'reason' = 'ok' and v_rows = 1, v_reply::text || ' rows=' || v_rows);
+end $$;
+
+reset role;
+update public.checkin set scanned_at = scanned_at - interval '11 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_last  public.checkin;
+begin
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Flag only lets a tap after 12 minutes in, flagged "12 min"',
+    (v_reply ->> 'allowed')::boolean and v_last.result = 'allowed' and v_last.repeat_minutes = 12,
+    v_reply::text || ' result=' || v_last.result || ' minutes=' || coalesce(v_last.repeat_minutes::text, 'null'));
+end $$;
+
+-- Off: a normal check-in.
+reset role;
+update public.gym set repeat_tap_mode = 'off' where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.checkin set scanned_at = scanned_at - interval '5 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_last  public.checkin;
+begin
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Off saves a normal check-in without a flag',
+    (v_reply ->> 'allowed')::boolean and v_last.repeat_minutes is null and v_last.scanned_at = now(), v_reply::text);
+end $$;
+
+
+-- Block: refused with reason "repeat"; the same card again within 10 s stays refused.
+reset role;
+update public.gym set repeat_tap_mode = 'block' where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.checkin set scanned_at = scanned_at - interval '20 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_hash  text := (select v from fittap_test.vars where k = 'hash_a');
+  v_reply jsonb;
+  v_last  public.checkin;
+  v_rows  integer;
+begin
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Block refuses a tap after 20 minutes (reason repeat, saved as repeat)',
+    not (v_reply ->> 'allowed')::boolean and v_reply ->> 'reason' = 'repeat' and v_last.result = 'repeat'
+      and v_last.repeat_minutes = 20, v_reply::text);
+  insert into fittap_test.vars values ('repeat_tap', v_last.checkin_id::text);
+
+  select count(*) into v_rows from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005';
+  v_reply := public.scanner_tap(v_hash, '04EEEEEEEEEEEE');
+  insert into fittap_test.results values ('Repeat taps: Block: the same card within 10 seconds stays refused, not saved again',
+    v_reply ->> 'reason' = 'repeat'
+      and (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005') = v_rows,
+    v_reply::text);
+end $$;
+
+-- "Allow anyway"
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  perform public.allow_repeat_tap((select v from fittap_test.vars where k = 'repeat_tap')::uuid);
+  insert into fittap_test.results values ('Repeat taps: another gym''s owner cannot "Allow anyway"', false, 'it was allowed');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: another gym''s owner cannot "Allow anyway"', sqlerrm = 'checkin_not_found', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_in public.checkin;
+begin
+  v_in := public.allow_repeat_tap((select v from fittap_test.vars where k = 'repeat_tap')::uuid);
+  insert into fittap_test.results values ('Repeat taps: staff can "Allow anyway": a check-in that records who allowed it',
+    v_in.result = 'allowed' and v_in.source = 'manual'
+      and v_in.allowed_by = 'b0000000-0000-4000-8000-000000000002'
+      and v_in.override_of = (select v from fittap_test.vars where k = 'repeat_tap')::uuid,
+    v_in.result || ' ' || v_in.source);
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: staff can "Allow anyway": a check-in that records who allowed it', false, sqlerrm);
+end $$;
+do $$
+begin
+  perform public.allow_repeat_tap((select v from fittap_test.vars where k = 'repeat_tap')::uuid);
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" works only once per tap', false, 'allowed twice');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" works only once per tap', sqlerrm = 'already_allowed', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.allow_repeat_tap((select checkin_id from public.checkin
+    where member_id = 'd0000000-0000-4000-8000-000000000005' and result = 'allowed' and source = 'online' limit 1));
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" refuses a tap that was not refused', false, 'it ran');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: "Allow anyway" refuses a tap that was not refused', sqlerrm = 'checkin_not_found', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_repeat_tap_settings('off', 30);
+  insert into fittap_test.results values ('Repeat taps: staff cannot change the setting (owner only)', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: staff cannot change the setting (owner only)', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  update public.checkin set repeat_minutes = 0 where member_id = 'd0000000-0000-4000-8000-000000000005';
+  insert into fittap_test.results values ('Repeat taps: the browser cannot change check-ins directly', false, 'the update was accepted');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: the browser cannot change check-ins directly', sqlstate = '42501', sqlerrm);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Repeat taps: staff can read the flag for the live Check-ins screen', count(*) >= 2, count(*) || ' visible'
+from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' and repeat_minutes is not null;
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Repeat taps: "Allow anyway" is in the gym log with the member number, not the name',
+       count(*) = 1 and bool_and(detail like 'Member #50,%' and detail not like '%Eva%'), string_agg(detail, ' | ')
+from public.gym_audit_log where action = 'repeat_tap_allowed';
+
+-- Right after "Allow anyway", the card is green ("already checked in", not saved).
+update public.checkin set scanned_at = now() - interval '30 seconds'
+where checkin_id = (select v from fittap_test.vars where k = 'repeat_tap')::uuid;
+set local role service_role;
+do $$
+declare
+  v_rows  integer := (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005');
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+begin
+  insert into fittap_test.results values ('Repeat taps: right after "Allow anyway" the card is green (already checked in)',
+    (v_reply ->> 'allowed')::boolean
+      and (select count(*) from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005') = v_rows,
+    v_reply::text);
+end $$;
+
+-- After the window: normal again.
+reset role;
+update public.checkin set scanned_at = scanned_at - interval '45 minutes' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+  v_last  public.checkin;
+begin
+  select * into v_last from public.checkin where member_id = 'd0000000-0000-4000-8000-000000000005' order by scanned_at desc limit 1;
+  insert into fittap_test.results values ('Repeat taps: Block lets a tap after the 30-minute window in, without a flag',
+    (v_reply ->> 'allowed')::boolean and v_last.repeat_minutes is null and v_last.scanned_at = now(), v_reply::text);
+end $$;
+
+-- An ended membership gets the normal "expired", never "repeat".
+reset role;
+update public.membership set start_date = public.manila_today() - 30, end_date = public.manila_today() - 1
+where membership_id = 'e0000000-0000-4000-8000-000000000005';
+update public.checkin set scanned_at = scanned_at - interval '15 seconds' where member_id = 'd0000000-0000-4000-8000-000000000005';
+set local role service_role;
+do $$
+declare
+  v_reply jsonb := public.scanner_tap((select v from fittap_test.vars where k = 'hash_a'), '04EEEEEEEEEEEE');
+begin
+  insert into fittap_test.results values ('Repeat taps: an ended membership is "expired", never "repeat"',
+    v_reply ->> 'reason' = 'expired', v_reply::text);
+end $$;
+
+-- Owner settings.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.save_repeat_tap_settings('lock', 30);
+  insert into fittap_test.results values ('Repeat taps: an unknown mode is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: an unknown mode is refused', sqlerrm = 'bad_repeat_mode', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_repeat_tap_settings('flag', 3);
+  insert into fittap_test.results values ('Repeat taps: a window under 5 minutes is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Repeat taps: a window under 5 minutes is refused', sqlerrm = 'bad_repeat_minutes', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_repeat_tap_settings('flag', 45);
+  insert into fittap_test.results values ('Repeat taps: the owner saves Flag only, 45 minutes',
+    (select repeat_tap_mode = 'flag' and repeat_tap_minutes = 45 from public.gym
+     where gym_id = 'a0000000-0000-4000-8000-000000000001'), null);
+end $$;
+reset role;
+
+-- ---------- Text member with consent (#14, migration 20261223010000) ----------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Texts: members start without consent', bool_and(text_consent_at is null), count(*) || ' members'
+from public.member where member_id in ('d0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002');
+do $$
+begin
+  perform public.record_reminder('d0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Texts: a tap is refused for a member who did not agree', false, 'it was recorded');
+exception when others then
+  insert into fittap_test.results values ('Texts: a tap is refused for a member who did not agree', sqlerrm = 'no_text_consent', sqlerrm);
+end $$;
+do $$
+declare
+  v_yes uuid;
+  v_no  uuid;
+begin
+  v_yes := public.register_member('Texty Yes', '0917 000 0011', null,
+    'a0000000-0000-4000-8000-000000000001/y.jpg', 'test', 'c0000000-0000-4000-8000-000000000001', 'cash', null, true);
+  v_no := public.register_member('Texty No', '0917 000 0012', null,
+    'a0000000-0000-4000-8000-000000000001/n.jpg', 'test', 'c0000000-0000-4000-8000-000000000001', 'cash', null);
+  insert into fittap_test.results values ('Texts: registration saves the consent only when ticked',
+    (select text_consent_at is not null from public.member where member_id = v_yes)
+      and (select text_consent_at is null from public.member where member_id = v_no), null);
+  insert into fittap_test.vars values ('texty_yes', v_yes::text);
+end $$;
+do $$
+begin
+  update public.member set text_consent_at = now() where member_id = 'd0000000-0000-4000-8000-000000000001';
+  insert into fittap_test.results values ('Texts: the browser cannot set the consent directly', false, 'the update was accepted');
+exception when others then
+  insert into fittap_test.results values ('Texts: the browser cannot set the consent directly', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_reminder public.renewal_reminder;
+begin
+  perform public.set_text_consent('d0000000-0000-4000-8000-000000000001', true);
+  v_reminder := public.record_reminder('d0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Texts: staff tick the consent, then a tap is recorded (who and which member)',
+    v_reminder.sent_by = 'b0000000-0000-4000-8000-000000000002'
+      and v_reminder.member_id = 'd0000000-0000-4000-8000-000000000001', null);
+end $$;
+do $$
+begin
+  perform public.save_text_template('Hi <first name>, <gym name> ends <date>.');
+  insert into fittap_test.results values ('Texts: staff cannot change the template (owner only)', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Texts: staff cannot change the template (owner only)', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  perform public.set_text_consent('d0000000-0000-4000-8000-000000000001', false);
+  insert into fittap_test.results values ('Texts: another gym''s owner cannot change the consent', false, 'it was changed');
+exception when others then
+  insert into fittap_test.results values ('Texts: another gym''s owner cannot change the consent', sqlerrm = 'member_not_found', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.save_text_template('Hi <first name>, see you at the gym!');
+  insert into fittap_test.results values ('Texts: a template without <gym name> and <date> is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Texts: a template without <gym name> and <date> is refused', sqlerrm = 'template_placeholders', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_text_template('<first name> <gym name> <date> ' || repeat('x', 300));
+  insert into fittap_test.results values ('Texts: a template over 300 characters is refused', false, 'saved');
+exception when others then
+  insert into fittap_test.results values ('Texts: a template over 300 characters is refused', sqlerrm = 'template_too_long', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.save_text_template('Hi <first name>, your <gym name> membership ends on <date>. Salamat!');
+  insert into fittap_test.results values ('Texts: the owner saves a template with the 3 placeholders',
+    (select text_template like 'Hi <first name>%' from public.gym where gym_id = 'a0000000-0000-4000-8000-000000000001'), null);
+  perform public.save_text_template('  ');
+  insert into fittap_test.results values ('Texts: an empty template means the default text',
+    (select text_template is null from public.gym where gym_id = 'a0000000-0000-4000-8000-000000000001'), null);
+end $$;
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Texts: consent changes are in the gym log with the member number, not the name',
+       count(*) = 1 and bool_and(detail = 'Member #1'), string_agg(action || ': ' || detail, ' | ')
+from public.gym_audit_log where action in ('text_consent_on', 'text_consent_off');
+
+update public.member set anonymized_at = now(), full_name = 'Former member', phone = null
+where member_id = (select v from fittap_test.vars where k = 'texty_yes')::uuid;
+insert into fittap_test.results (name, passed, detail)
+select 'Texts: anonymizing a member removes the consent', text_consent_at is null, coalesce(text_consent_at::text, 'removed')
+from public.member where member_id = (select v from fittap_test.vars where k = 'texty_yes')::uuid;
+
+-- ---------- FitTap's own QR codes (migration 20261223020000) ----------
+reset role;
+insert into storage.objects (bucket_id, name) values
+  ('payment-qr', 'platform/fittap-test-gcash.png'),
+  ('payment-qr', 'a0000000-0000-4000-8000-000000000002/fittap-test-gym-b.png');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: an owner can open FitTap''s QR codes (for Pay now)', count(*) = 1, count(*) || ' visible'
+from storage.objects where bucket_id = 'payment-qr' and name = 'platform/fittap-test-gcash.png';
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: an owner still cannot open another gym''s QR', count(*) = 0, count(*) || ' visible'
+from storage.objects where bucket_id = 'payment-qr' and name like 'a0000000-0000-4000-8000-000000000002/%';
+do $$
+begin
+  insert into storage.objects (bucket_id, name) values ('payment-qr', 'platform/fake.png');
+  insert into fittap_test.results values ('FitTap QR: an owner cannot upload into FitTap''s folder', false, 'the upload was accepted');
+exception when others then
+  insert into fittap_test.results values ('FitTap QR: an owner cannot upload into FitTap''s folder', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_set_platform_qr('gcash', 'platform/fittap-test-gcash.png');
+  insert into fittap_test.results values ('FitTap QR: an owner cannot set FitTap''s QR', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('FitTap QR: an owner cannot set FitTap''s QR', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: staff cannot open FitTap''s QR codes (paying is the owner''s job)', count(*) = 0, count(*) || ' visible'
+from storage.objects where bucket_id = 'payment-qr' and name like 'platform/%';
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_set_platform_qr('gcash', 'a0000000-0000-4000-8000-000000000001/x.png');
+  insert into fittap_test.results values ('FitTap QR: a path outside platform/ is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('FitTap QR: a path outside platform/ is refused', sqlerrm = 'bad_path', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_set_platform_qr('gcash', 'platform/fittap-test-gcash.png');
+  insert into fittap_test.results values ('FitTap QR: the admin sets the GCash QR',
+    (select qr_gcash_path = 'platform/fittap-test-gcash.png' from public.platform_setting), null);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'FitTap QR: the change is in the audit log', count(*) = 1, string_agg(detail, ' | ')
+from public.audit_log where action = 'platform_qr_changed';
+update storage.objects set created_at = now() - interval '2 days' where name like 'platform/fittap-test-%';
+do $$
+begin
+  perform public.queue_orphan_files();
+  insert into fittap_test.results values ('FitTap QR: the cleanup sweep keeps FitTap''s QR in use',
+    not exists (select 1 from public.storage_cleanup where path = 'platform/fittap-test-gcash.png'), null);
+end $$;
+
+-- ---------- Daily cash closing (#41, migration 20261223030000) ----------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb;
+begin
+  perform public.record_walk_in('Cash Guest', 5000, 'cash', null);
+  perform public.record_walk_in(null, 7000, 'gcash', 'REF-CASH-TEST');
+  v_r := public.cash_day_report(public.manila_today());
+  insert into fittap_test.results values ('Cash report: staff see only what they recorded, today',
+    not (v_r ->> 'full_view')::boolean
+      and jsonb_array_length(v_r -> 'items') >= 2
+      and not exists (select 1 from jsonb_array_elements(v_r -> 'items') i where i ->> 'recorded_by' <> 'Staff A'),
+    (v_r -> 'by_staff')::text);
+end $$;
+do $$
+begin
+  perform public.cash_day_report(public.manila_today() - 1);
+  insert into fittap_test.results values ('Cash report: staff cannot open an earlier day', false, 'it opened');
+exception when others then
+  insert into fittap_test.results values ('Cash report: staff cannot open an earlier day', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+declare
+  v_c public.cash_closing;
+begin
+  v_c := public.close_cash_day(public.manila_today(), 123400, 'Short by a bit');
+  insert into fittap_test.results values ('Cash closing: staff save the count; expected cash is worked out by the database',
+    v_c.counted_cash_centavos = 123400 and v_c.closed_by = 'b0000000-0000-4000-8000-000000000002'
+      and v_c.expected_cash_centavos = (
+        select sum(a) from (
+          select amount_centavos a from public.payment where gym_id = 'a0000000-0000-4000-8000-000000000001'
+            and method = 'cash' and (paid_at at time zone 'Asia/Manila')::date = public.manila_today()
+          union all
+          select amount_centavos from public.walk_in where gym_id = 'a0000000-0000-4000-8000-000000000001'
+            and method = 'cash' and (visited_at at time zone 'Asia/Manila')::date = public.manila_today()) t),
+    'expected ' || v_c.expected_cash_centavos);
+end $$;
+do $$
+begin
+  perform public.close_cash_day(public.manila_today() - 1, 0, '');
+  insert into fittap_test.results values ('Cash closing: staff cannot close an earlier day', false, 'it closed');
+exception when others then
+  insert into fittap_test.results values ('Cash closing: staff cannot close an earlier day', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.close_cash_day(public.manila_today(), -5, '');
+  insert into fittap_test.results values ('Cash closing: a negative count is refused', false, 'it closed');
+exception when others then
+  insert into fittap_test.results values ('Cash closing: a negative count is refused', sqlerrm = 'bad_amount', sqlerrm);
+end $$;
+do $$
+begin
+  insert into public.cash_closing (gym_id, day, expected_cash_centavos, counted_cash_centavos)
+  values ('a0000000-0000-4000-8000-000000000001', current_date - 3, 0, 0);
+  insert into fittap_test.results values ('Cash closing: the browser cannot write closings directly', false, 'the row was added');
+exception when others then
+  insert into fittap_test.results values ('Cash closing: the browser cannot write closings directly', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
+-- A walk-in saved after the day was closed.
+insert into public.walk_in (gym_id, guest_name, amount_centavos, method, visited_at, recorded_by)
+values ('a0000000-0000-4000-8000-000000000001', 'Late Guest', 3000, 'cash', now() + interval '1 second',
+        'b0000000-0000-4000-8000-000000000002');
+-- An earlier closing, to check who may read it.
+insert into public.cash_closing (gym_id, day, expected_cash_centavos, counted_cash_centavos, closed_by)
+values ('a0000000-0000-4000-8000-000000000001', public.manila_today() - 1, 1000, 1000, 'b0000000-0000-4000-8000-000000000001');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  v_r     jsonb := public.cash_day_report(public.manila_today());
+  v_items jsonb := v_r -> 'items';
+  v_sum   bigint;
+begin
+  select sum(x.value::bigint) into v_sum from jsonb_each_text(v_r -> 'by_method') x;
+  insert into fittap_test.results values ('Cash report: the owner sees everyone''s payments, with totals that add up',
+    (v_r ->> 'full_view')::boolean
+      and exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'recorded_by' = 'Owner A')
+      and exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'recorded_by' = 'Staff A')
+      and v_sum = (v_r ->> 'total_centavos')::bigint
+      and (select sum((s ->> 'total')::bigint) from jsonb_array_elements(v_r -> 'by_staff') s) = v_sum,
+    'total ' || (v_r ->> 'total_centavos') || ' ' || (v_r -> 'by_method')::text);
+  insert into fittap_test.results values ('Cash report: types are new member, renewal and walk-in',
+    exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'kind' = 'new' and i ->> 'name' = 'Daily Tester')
+      and exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'kind' = 'walk_in')
+      and not exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'kind' not in ('new', 'renewal', 'walk_in')),
+    (v_r -> 'by_kind')::text);
+  insert into fittap_test.results values ('Cash report: a payment added after closing is marked',
+    exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'name' = 'Late Guest' and (i ->> 'after_closing')::boolean)
+      and not exists (select 1 from jsonb_array_elements(v_items) i where i ->> 'name' = 'Cash Guest' and (i ->> 'after_closing')::boolean),
+    null);
+  insert into fittap_test.results values ('Cash report: shows the closing with the difference and who closed',
+    (v_r -> 'closing' ->> 'counted_cash_centavos')::int = 123400 and v_r -> 'closing' ->> 'closed_by' = 'Staff A'
+      and (v_r -> 'closing' ->> 'difference_centavos')::int
+          = 123400 - (v_r -> 'closing' ->> 'expected_cash_centavos')::int,
+    (v_r -> 'closing')::text);
+  insert into fittap_test.results values ('Cash report: the owner can open an earlier day',
+    (public.cash_day_report(public.manila_today() - 1) ->> 'day')::date = public.manila_today() - 1, null);
+end $$;
+do $$
+declare
+  v_c public.cash_closing;
+begin
+  v_c := public.close_cash_day(public.manila_today(), 130400, 'Recounted');
+  insert into fittap_test.results values ('Cash closing: a recount replaces the day''s closing (one per day)',
+    (select count(*) from public.cash_closing where gym_id = 'a0000000-0000-4000-8000-000000000001' and day = public.manila_today()) = 1
+      and v_c.closed_by = 'b0000000-0000-4000-8000-000000000001' and v_c.counted_cash_centavos = 130400, null);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: the owner reads earlier closings', count(*) = 2, count(*) || ' visible' from public.cash_closing;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: staff read only today''s closing', count(*) = 1 and bool_and(day = public.manila_today()), count(*) || ' visible'
+from public.cash_closing;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: another gym''s owner sees none of them', count(*) = 0, count(*) || ' visible' from public.cash_closing;
+do $$
+declare
+  v_r jsonb := public.cash_day_report(public.manila_today());
+begin
+  insert into fittap_test.results values ('Cash report: another gym''s owner gets only their own gym',
+    not exists (select 1 from jsonb_array_elements(v_r -> 'items') i where i ->> 'name' in ('Cash Guest', 'Late Guest', 'Daily Tester')),
+    null);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.cash_day_report(public.manila_today(), 'a0000000-0000-4000-8000-000000000001');
+begin
+  insert into fittap_test.results values ('Cash report: the admin can open a gym''s report (View as gym)',
+    (v_r ->> 'full_view')::boolean and jsonb_array_length(v_r -> 'items') >= 3, null);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Cash closing: each count is in the gym log, without names', count(*) = 2
+       and bool_and(detail like '%expected PHP%counted PHP%difference PHP%' and detail not like '%Guest%'),
+       string_agg(detail, ' | ')
+from public.gym_audit_log where action = 'cash_closed';
+
+-- ---------- Admin income and lost gyms (#42, migration 20261223040000) ----------
+update public.gym set next_due_date = public.manila_today() + 5, monthly_fee_centavos = 150000,
+  billing_cycle = 'annual', annual_discount_percent = 10
+where gym_id = 'a0000000-0000-4000-8000-000000000001';
+update public.gym set next_due_date = public.manila_today() - 40, monthly_fee_centavos = 100000, billing_cycle = 'monthly'
+where gym_id = 'a0000000-0000-4000-8000-000000000002';
+update public.gym set next_due_date = public.manila_today() - 20, monthly_fee_centavos = 100000, billing_cycle = 'monthly'
+where gym_id = 'a0000000-0000-4000-8000-000000000003';
+create temp table income_before as select null::jsonb as r;
+grant all on income_before to authenticated;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_income_summary();
+  insert into fittap_test.results values ('Income: an owner cannot open the admin income summary', false, 'it opened');
+exception when others then
+  insert into fittap_test.results values ('Income: an owner cannot open the admin income summary', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000001', public.manila_today(), 'test');
+  insert into fittap_test.results values ('Lost gym: an owner cannot mark a gym as lost', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: an owner cannot mark a gym as lost', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000003', public.manila_today() + 1, 'Closed');
+  insert into fittap_test.results values ('Lost gym: a date in the future is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: a date in the future is refused', sqlerrm = 'bad_day', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000003', public.manila_today(), '   ');
+  insert into fittap_test.results values ('Lost gym: a reason is required', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: a reason is required', sqlerrm = 'reason_required', sqlerrm);
+end $$;
+do $$
+declare
+  v_r jsonb;
+begin
+  perform public.admin_mark_gym_lost('a0000000-0000-4000-8000-000000000003', public.manila_today(), 'Gym closed for good');
+  v_r := public.admin_income_summary();
+  update income_before set r = v_r;
+  insert into income_before select v_r where not exists (select 1 from income_before);
+  insert into fittap_test.results values ('Income: a lost gym is listed with its reason and left out of overdue',
+    exists (select 1 from jsonb_array_elements(v_r -> 'lost') l
+            where l ->> 'gym_name' = 'Test Gym C' and l ->> 'reason' = 'Gym closed for good')
+      and not exists (select 1 from jsonb_array_elements(v_r -> 'overdue') o where o ->> 'gym_name' = 'Test Gym C')
+      and (v_r -> 'by_status' ->> 'lost')::int >= 1 and (v_r ->> 'lost_month')::int >= 1,
+    (v_r -> 'lost')::text);
+  insert into fittap_test.results values ('Income: overdue counts every missed month from the due date',
+    exists (select 1 from jsonb_array_elements(v_r -> 'overdue') o
+            where o ->> 'gym_name' = 'Test Gym B' and (o ->> 'missed_cycles')::int = 2
+              and (o ->> 'amount_centavos')::int = 200000 and (o ->> 'days_late')::int = 40),
+    (v_r -> 'overdue')::text);
+  insert into fittap_test.results values ('Income: due in the next 14 days, with the annual price',
+    exists (select 1 from jsonb_array_elements(v_r -> 'due_soon') d
+            where d ->> 'gym_name' = 'Test Gym A' and (d ->> 'amount_centavos')::int = 1620000),
+    (v_r -> 'due_soon')::text);
+  insert into fittap_test.results values ('Income: six months, the last one is this month''s collected',
+    jsonb_array_length(v_r -> 'months') = 6
+      and (v_r -> 'months' -> 5 ->> 'collected_centavos')::bigint = (v_r ->> 'collected_month_centavos')::bigint,
+    (v_r -> 'months')::text);
+end $$;
+reset role;
+insert into public.gym_payment (gym_id, kind, amount_centavos, method, covers_due_date)
+values ('a0000000-0000-4000-8000-000000000002', 'subscription', 77700, 'cash', date_trunc('month', public.manila_today())::date);
+set local role authenticated;
+do $$
+declare
+  v_old jsonb := (select r from income_before);
+  v_new jsonb := public.admin_income_summary();
+begin
+  insert into fittap_test.results values ('Income: a payment adds to collected and to expected this month',
+    (v_new ->> 'collected_month_centavos')::bigint - (v_old ->> 'collected_month_centavos')::bigint = 77700
+      and (v_new ->> 'expected_month_centavos')::bigint - (v_old ->> 'expected_month_centavos')::bigint = 77700,
+    (v_old ->> 'collected_month_centavos') || ' -> ' || (v_new ->> 'collected_month_centavos'));
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Lost gym: the gym''s own owner cannot read the reason', count(*) = 0, count(*) || ' visible' from public.gym_loss;
+do $$
+begin
+  insert into public.gym_loss (gym_id, left_on, reason) values ('a0000000-0000-4000-8000-000000000003', current_date, 'x');
+  insert into fittap_test.results values ('Lost gym: the browser cannot write lost gyms directly', false, 'the row was added');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: the browser cannot write lost gyms directly', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb;
+begin
+  perform public.admin_unmark_gym_lost('a0000000-0000-4000-8000-000000000003');
+  v_r := public.admin_income_summary();
+  insert into fittap_test.results values ('Lost gym: undo brings the gym back into overdue',
+    exists (select 1 from jsonb_array_elements(v_r -> 'overdue') o where o ->> 'gym_name' = 'Test Gym C')
+      and not exists (select 1 from jsonb_array_elements(v_r -> 'lost') l where l ->> 'gym_name' = 'Test Gym C'),
+    null);
+end $$;
+do $$
+begin
+  perform public.admin_unmark_gym_lost('a0000000-0000-4000-8000-000000000003');
+  insert into fittap_test.results values ('Lost gym: undo twice is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Lost gym: undo twice is refused', sqlerrm = 'not_lost', sqlerrm);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Lost gym: marking and undo are in the admin audit log', count(*) = 2
+       and bool_or(action = 'gym_marked_lost' and detail like 'Left on %: Gym closed for good'),
+       string_agg(action || ': ' || detail, ' | ')
+from public.audit_log where gym_id = 'a0000000-0000-4000-8000-000000000003' and action in ('gym_marked_lost', 'gym_lost_undone');
+
+-- ---------- CSV export (#23, migration 20261223050000) ----------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  v_p jsonb := public.export_gym_data('payments', public.manila_today() - 30, public.manila_today()) -> 'rows';
+  v_c jsonb := public.export_gym_data('checkins', public.manila_today() - 30, public.manila_today()) -> 'rows';
+  v_m jsonb := public.export_gym_data('members') -> 'rows';
+begin
+  insert into fittap_test.results values ('Export: the owner gets payments with memberships and walk-ins',
+    exists (select 1 from jsonb_array_elements(v_p) r where r ->> 'type' = 'membership')
+      and exists (select 1 from jsonb_array_elements(v_p) r where r ->> 'type' = 'walk_in')
+      and not exists (select 1 from jsonb_array_elements(v_p) r where r ->> 'name' = 'Dino Other'),
+    jsonb_array_length(v_p) || ' rows');
+  insert into fittap_test.results values ('Export: check-ins show the printed card number, never the chip UID',
+    jsonb_array_length(v_c) > 0
+      and exists (select 1 from jsonb_array_elements(v_c) r where r ->> 'card_number' like 'T-%')
+      and v_c::text not like '%04FA17AB0000B2%' and v_c::text not like '%04CCCCCCCCCCCC%'
+      and not exists (select 1 from jsonb_array_elements(v_c) r where r ? 'card_uid'),
+    jsonb_array_length(v_c) || ' rows');
+  insert into fittap_test.results values ('Export: members file has no photos and no anonymized members',
+    exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Alma Test' and r ->> 'phone' = '0917 000 0001')
+      and not exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Former member' or r ? 'photo_url')
+      and v_m::text not like '%.jpg%'
+      and not exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Dino Other'),
+    jsonb_array_length(v_m) || ' members');
+end $$;
+do $$
+begin
+  perform public.export_gym_data('payments', public.manila_today(), public.manila_today() + 1);
+  insert into fittap_test.results values ('Export: a range ending in the future is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: a range ending in the future is refused', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.export_gym_data('checkins', public.manila_today() - 400, public.manila_today());
+  insert into fittap_test.results values ('Export: more than a year at once is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: more than a year at once is refused', sqlerrm = 'range_too_long', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.export_gym_data('photos');
+  insert into fittap_test.results values ('Export: unknown file kinds are refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: unknown file kinds are refused', sqlerrm = 'bad_export_kind', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.export_gym_data('members');
+begin
+  insert into fittap_test.results values ('Export: the owner of a suspended gym can still export their own data',
+    v_r ->> 'kind' = 'members'
+      and exists (select 1 from public.gym_audit_log where action = 'data_exported' and gym_id = 'a0000000-0000-4000-8000-000000000003'),
+    null);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.export_gym_data('members');
+  insert into fittap_test.results values ('Export: staff cannot export', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: staff cannot export', sqlstate = '42501', sqlerrm);
+end $$;
+
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+begin
+  perform public.export_gym_data('members');
+  insert into fittap_test.results values ('Export: the admin must name the gym (View as gym)', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Export: the admin must name the gym (View as gym)', sqlerrm = 'gym_not_found', sqlerrm);
+end $$;
+do $$
+declare
+  v_m jsonb := public.export_gym_data('members', null, null, 'a0000000-0000-4000-8000-000000000002') -> 'rows';
+begin
+  insert into fittap_test.results values ('Export: the admin gets only the gym they view',
+    exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Dino Other')
+      and not exists (select 1 from jsonb_array_elements(v_m) r where r ->> 'name' = 'Alma Test'),
+    jsonb_array_length(v_m) || ' members');
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Export: owner exports are in the gym log, without names', count(*) = 3
+       and bool_and(detail like '%CSV:%' and detail not like '%Alma%'), string_agg(detail, ' | ')
+from public.gym_audit_log where action = 'data_exported' and gym_id = 'a0000000-0000-4000-8000-000000000001';
+insert into fittap_test.results (name, passed, detail)
+select 'Export: admin exports are in the admin audit log', count(*) = 1 and bool_and(detail like 'Members CSV: % member%'),
+       string_agg(detail, ' | ')
+from public.audit_log where action = 'data_exported' and gym_id = 'a0000000-0000-4000-8000-000000000002';
+
+-- ---------- Peak hours (migration 20261223060000) ----------
+-- Gym B gets 3 allowed check-ins on a known Manila weekday at 18:xx, one
+-- denied tap, and one 40 days ago (outside 30 days, inside 90).
+insert into public.checkin (gym_id, member_id, result, source, scanned_at) values
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 2)::timestamp + interval '18 hours 5 minutes') at time zone 'Asia/Manila'),
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 2)::timestamp + interval '18 hours 40 minutes') at time zone 'Asia/Manila'),
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 9)::timestamp + interval '18 hours 59 minutes') at time zone 'Asia/Manila'),
+  ('a0000000-0000-4000-8000-000000000002', 'd0000000-0000-4000-8000-000000000004', 'allowed', 'manual', ((public.manila_today() - 40)::timestamp + interval '7 hours') at time zone 'Asia/Manila');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+declare
+  v_30  jsonb := public.peak_hours(30);
+  v_90  jsonb := public.peak_hours(90);
+  v_dow int := extract(isodow from public.manila_today() - 2)::int;
+  v_dow9 int := extract(isodow from public.manila_today() - 9)::int;
+begin
+  insert into fittap_test.results values ('Peak hours: counts by Manila weekday and hour',
+    exists (select 1 from jsonb_array_elements(v_30 -> 'cells') c
+            where (c ->> 'weekday')::int = v_dow and (c ->> 'hour')::int = 18
+              and (c ->> 'count')::int = case when v_dow = v_dow9 then 3 else 2 end),
+    (v_30 -> 'cells')::text);
+  insert into fittap_test.results values ('Peak hours: 30 days leaves out older check-ins; 90 days has them',
+    not exists (select 1 from jsonb_array_elements(v_30 -> 'cells') c where (c ->> 'hour')::int = 7)
+      and exists (select 1 from jsonb_array_elements(v_90 -> 'cells') c where (c ->> 'hour')::int = 7),
+    null);
+  insert into fittap_test.results values ('Peak hours: only counts, no names or member ids',
+    v_90::text not like '%Dino%' and v_90::text not like '%d0000000%', null);
+end $$;
+do $$
+begin
+  perform public.peak_hours(7);
+  insert into fittap_test.results values ('Peak hours: only 30 or 90 days', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Peak hours: only 30 or 90 days', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+begin
+  perform public.peak_hours(30);
+  insert into fittap_test.results values ('Peak hours: staff cannot open it (Reports is owner only)', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Peak hours: staff cannot open it (Reports is owner only)', sqlstate = '42501', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.peak_hours(90);
+begin
+  insert into fittap_test.results values ('Peak hours: another gym''s check-ins are not counted',
+    (select coalesce(sum((c ->> 'count')::int), 0) from jsonb_array_elements(v_r -> 'cells') c)
+      = (select count(*) from public.checkin x where x.gym_id = 'a0000000-0000-4000-8000-000000000001'
+         and x.result = 'allowed' and (x.scanned_at at time zone 'Asia/Manila')::date > public.manila_today() - 90),
+    null);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_r jsonb := public.peak_hours(90, 'a0000000-0000-4000-8000-000000000002');
+begin
+  insert into fittap_test.results values ('Peak hours: the admin can open a gym (View as gym)',
+    exists (select 1 from jsonb_array_elements(v_r -> 'cells') c where (c ->> 'hour')::int = 18), null);
+end $$;
+reset role;
+
+-- ---------- Test gyms (migration 20261223070000) ----------
+update public.gym set next_due_date = public.manila_today() + 3 where gym_id = 'a0000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+do $$
+begin
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', true);
+  insert into fittap_test.results values ('Test gym: an owner cannot mark a gym as a test gym', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Test gym: an owner cannot mark a gym as a test gym', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  update public.gym set is_test = true where gym_id = 'a0000000-0000-4000-8000-000000000002';
+  insert into fittap_test.results values ('Test gym: the browser cannot set is_test directly',
+    not (select is_test from public.gym where gym_id = 'a0000000-0000-4000-8000-000000000002'), 'the flag changed');
+exception when others then
+  insert into fittap_test.results values ('Test gym: the browser cannot set is_test directly', sqlstate = '42501', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+do $$
+declare
+  v_before jsonb := public.admin_income_summary();
+  v_after  jsonb;
+  v_n      integer;
+begin
+  v_before := public.admin_income_summary();
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', true);
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000001', true);
+  v_after := public.admin_income_summary();
+  insert into fittap_test.results values ('Test gym: left out of overdue, due soon and the gym counts',
+    exists (select 1 from jsonb_array_elements(v_before -> 'overdue') o where o ->> 'gym_name' = 'Test Gym B')
+      and exists (select 1 from jsonb_array_elements(v_before -> 'due_soon') o where o ->> 'gym_name' = 'Test Gym A')
+      and not exists (select 1 from jsonb_array_elements(v_after -> 'overdue') o where o ->> 'gym_name' in ('Test Gym A', 'Test Gym B'))
+      and not exists (select 1 from jsonb_array_elements(v_after -> 'due_soon') o where o ->> 'gym_name' in ('Test Gym A', 'Test Gym B'))
+      and (v_after -> 'by_status' ->> 'active')::int = (v_before -> 'by_status' ->> 'active')::int - 2
+      and (v_after ->> 'overdue_centavos')::int < (v_before ->> 'overdue_centavos')::int
+      and (v_after ->> 'expected_month_centavos')::int <= (v_before ->> 'expected_month_centavos')::int,
+    (v_after -> 'by_status')::text);
+  select count(*) into v_n from public.audit_log where action = 'gym_marked_test' and gym_id = 'a0000000-0000-4000-8000-000000000002';
+  insert into fittap_test.results values ('Test gym: marking it is in the admin audit log', v_n = 1, v_n || ' entries');
+  begin
+    perform public.admin_send_access_notice('a0000000-0000-4000-8000-000000000001');
+    insert into fittap_test.results values ('Test gym: gets no access notice', false, 'it was sent');
+  exception when others then
+    insert into fittap_test.results values ('Test gym: gets no access notice', sqlerrm = 'test_gym', sqlerrm);
+  end;
+  begin
+    perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', true);
+    insert into fittap_test.results values ('Test gym: marking it twice says nothing changed', false, 'it worked');
+  exception when others then
+    insert into fittap_test.results values ('Test gym: marking it twice says nothing changed', sqlerrm = 'no_change', sqlerrm);
+  end;
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000002', false);
+  perform public.admin_set_gym_test('a0000000-0000-4000-8000-000000000001', false);
+  v_after := public.admin_income_summary();
+  insert into fittap_test.results values ('Test gym: undo counts the gym again',
+    exists (select 1 from jsonb_array_elements(v_after -> 'overdue') o where o ->> 'gym_name' = 'Test Gym B')
+      and (v_after -> 'by_status' ->> 'active')::int = (v_before -> 'by_status' ->> 'active')::int,
+    (v_after -> 'by_status')::text);
+end $$;
+reset role;
+
+-- ---------- Light loading (migration 20261223080000) ----------
+-- An old, finished membership of Alma (she also has a running one): not loaded.
+insert into public.membership (membership_id, gym_id, member_id, plan_id, start_date, end_date, status) values
+  ('e0000000-0000-4000-8000-0000000000a9', 'a0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001',
+   'c0000000-0000-4000-8000-000000000001', public.manila_today() - 130, public.manila_today() - 101, 'active');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into fittap_test.results
+select 'Light loading: the latest membership of an expired member is loaded',
+  exists (select 1 from public.loaded_memberships('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-000000000003'), null;
+insert into fittap_test.results
+select 'Light loading: a running membership is loaded, an old finished one is not',
+  exists (select 1 from public.loaded_memberships('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-000000000001')
+  and not exists (select 1 from public.loaded_memberships('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-0000000000a9'), null;
+insert into fittap_test.results
+select 'Light loading: an owner gets no memberships of another gym',
+  count(*) = 0, count(*) || ' rows' from public.loaded_memberships('a0000000-0000-4000-8000-000000000002');
+insert into fittap_test.results
+select 'Light loading: the owner gets the payments of the loaded memberships (also old ones)',
+  exists (select 1 from public.loaded_payments('a0000000-0000-4000-8000-000000000001') where membership_id = 'e0000000-0000-4000-8000-000000000003'), null;
+insert into fittap_test.results
+select 'Light loading: gym numbers only for the own gym',
+  count(*) = 1 and bool_and(gym_id = 'a0000000-0000-4000-8000-000000000001'), count(*) || ' gyms' from public.gym_stats();
+do $$
+declare
+  v jsonb := public.gym_report(public.manila_today() - 89, public.manila_today(), 'a0000000-0000-4000-8000-000000000002');
+begin
+  insert into fittap_test.results values ('Report: the owner gets totals and days of their own gym (another gym id is ignored)',
+    (v -> 'totals' ->> 'memberships')::bigint >= 200000 and jsonb_typeof(v -> 'days') = 'array', (v -> 'totals')::text);
+end $$;
+do $$
+begin
+  perform public.gym_report(public.manila_today(), public.manila_today() - 1);
+  insert into fittap_test.results values ('Report: a range that ends before it starts is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Report: a range that ends before it starts is refused', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.gym_report(public.manila_today() - 400, public.manila_today());
+  insert into fittap_test.results values ('Report: more than a year is refused', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Report: more than a year is refused', sqlerrm = 'bad_range', sqlerrm);
+end $$;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+insert into fittap_test.results
+select 'Light loading: staff get only today''s payments',
+  not exists (select 1 from public.loaded_payments('a0000000-0000-4000-8000-000000000001') where paid_at < now() - interval '1 day'), null;
+do $$
+begin
+  perform public.gym_report(public.manila_today() - 29, public.manila_today());
+  insert into fittap_test.results values ('Report: staff cannot open the income report', false, 'it opened');
+exception when others then
+  insert into fittap_test.results values ('Report: staff cannot open the income report', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+set local role anon;
+do $$
+begin
+  perform count(*) from public.loaded_memberships('a0000000-0000-4000-8000-000000000001');
+  insert into fittap_test.results values ('Light loading: not callable without login', false, 'it worked');
+exception when others then
+  insert into fittap_test.results values ('Light loading: not callable without login', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
+-- ---------- Payment index (migration 20261223100000) ----------
+insert into fittap_test.results
+select 'Index: payments by membership (member history, loaded payments, cash report)',
+  exists (select 1 from pg_indexes where schemaname = 'public' and tablename = 'payment' and indexname = 'payment_membership'), null;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

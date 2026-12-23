@@ -22,6 +22,7 @@ import MemberHistory from '../components/MemberHistory'
 import MemberPhoto from '../components/MemberPhoto'
 import ReminderButton from '../components/ReminderButton'
 import StatusBadge, { MembershipBadge } from '../components/StatusBadge'
+import TextConsentToggle from '../components/TextConsentToggle'
 import {
   anonymizeMember,
   freezableMembership,
@@ -123,6 +124,8 @@ export default function MemberProfilePage() {
                 />
               </dl>
 
+              <TextConsentToggle member={member} />
+
               <div className="flex flex-col gap-2">
                 <Button icon={CircleCheck} onClick={() => setCheckingIn(true)}>
                   Check in manually
@@ -138,10 +141,8 @@ export default function MemberProfilePage() {
                 >
                   {card ? 'Replace card' : 'Link card'}
                 </ButtonLink>
-                {/* Reminders make sense when the end is near or has passed. */}
-                {(record.status === 'expiring' || record.status === 'expired') && (
-                  <ReminderButton record={record} />
-                )}
+                {/* Text the member from this phone (#14): shows why when it cannot. */}
+                <ReminderButton record={record} />
                 {frozen ? (
                   <Button
                     variant="secondary"

@@ -1,4 +1,4 @@
-import { Ban, KeyRound, Plus, Star } from 'lucide-react'
+import { Ban, ChevronDown, ChevronUp, KeyRound, Plus, Star } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import TokenDialog from '../../components/admin/TokenDialog'
 import NoGymsNote from '../../components/admin/NoGymsNote'
@@ -33,6 +33,11 @@ type Open =
 
 export default function AdminScannersPage() {
   const scanners = useAdminScanners().data
+  // Revoked scanners can never work again: keep them out of the way, behind
+  // a button, so only the scanners that can be set up are in the list.
+  const working = scanners.filter((s) => s.scanner.status === 'active')
+  const revoked = scanners.filter((s) => s.scanner.status !== 'active')
+  const [showRevoked, setShowRevoked] = useState(false)
   const online = useOnline()
   const now = useNow(30_000)
   const [open, setOpen] = useState<Open>(null)
@@ -43,7 +48,7 @@ export default function AdminScannersPage() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
       <PageHeader
         title="Scanners"
-        subtitle={`${scanners.length} scanners across all gyms`}
+        subtitle={`${working.length} working across all gyms${revoked.length ? `, ${revoked.length} revoked` : ''}`}
         action={
           <Button icon={Plus} onClick={() => setOpen({ kind: 'register' })}>
             Register scanner
@@ -51,8 +56,13 @@ export default function AdminScannersPage() {
         }
       />
       <ErrorNote message={makeDefault.error} />
+      {working.length === 0 && (
+        <p className="rounded-xl border border-line bg-card p-4 text-sm text-ink-muted">
+          No working scanner. Use Register scanner to add one.
+        </p>
+      )}
       <ul className="grid gap-3 lg:grid-cols-2">
-        {scanners.map((item) => {
+        {(showRevoked ? [...working, ...revoked] : working).map((item) => {
           const { scanner, gymName } = item
           const usable =
             scanner.gym_id !== null &&
@@ -79,12 +89,18 @@ export default function AdminScannersPage() {
                   <dd className="font-medium">{scanner.firmware_version ?? 'Unknown'}</dd>
                 </div>
               </dl>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <StatusBadge {...HARDWARE_STATUS[scanner.hardware_status]} />
-                {scanner.is_default && (
-                  <span className="text-sm font-semibold">Default scanner</span>
-                )}
-              </div>
+              {scanner.status === 'active' ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <StatusBadge {...HARDWARE_STATUS[scanner.hardware_status]} />
+                  {scanner.is_default && (
+                    <span className="text-sm font-semibold">Default scanner</span>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-3 text-sm text-ink-muted">
+                  Revoked: its token no longer works. Kept for the history.
+                </p>
+              )}
               {scanner.gym_id !== null && scanner.status === 'active' && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {usable && !scanner.is_default && (
@@ -120,6 +136,16 @@ export default function AdminScannersPage() {
           )
         })}
       </ul>
+      {revoked.length > 0 && (
+        <Button
+          variant="secondary"
+          icon={showRevoked ? ChevronUp : ChevronDown}
+          onClick={() => setShowRevoked((v) => !v)}
+          className="self-start"
+        >
+          {showRevoked ? 'Hide revoked scanners' : `Show revoked scanners (${revoked.length})`}
+        </Button>
+      )}
 
       {open?.kind === 'register' && (
         <RegisterDialog

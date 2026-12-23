@@ -1,5 +1,6 @@
 import { History } from 'lucide-react'
 import { useState } from 'react'
+import Button from '../../components/Button'
 import EmptyState from '../../components/EmptyState'
 import PageHeader from '../../components/PageHeader'
 import SelectField from '../../components/SelectField'
@@ -8,7 +9,8 @@ import { ACTION_LABEL } from '../../lib/platform'
 import { formatDate, formatTime } from '../../lib/format'
 
 export default function AdminAuditPage() {
-  const log = useAuditLog().data
+  const audit = useAuditLog()
+  const log = audit.data
   const gyms = useAdminGyms().data
   const [gym, setGym] = useState('all')
   const [action, setAction] = useState('all')
@@ -18,7 +20,10 @@ export default function AdminAuditPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <PageHeader title="Audit log" subtitle={`${shown.length} of ${log.length} actions`} />
+      <PageHeader
+        title="Audit log"
+        subtitle={audit.isLoading ? 'Loading…' : `${shown.length} of the newest ${log.length} actions`}
+      />
       <div className="grid gap-3 lg:grid-cols-2">
         <SelectField
           label="Gym"
@@ -53,6 +58,11 @@ export default function AdminAuditPage() {
             </li>
           ))}
         </ol>
+      )}
+      {audit.hasMore && (
+        <Button variant="secondary" onClick={audit.showMore}>
+          Show 50 more
+        </Button>
       )}
     </div>
   )

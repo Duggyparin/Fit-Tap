@@ -9,6 +9,7 @@ import type {
   CardBatch,
   Checkin,
   Gym,
+  GymLoss,
   GymPayment,
   Member,
   Membership,
@@ -16,6 +17,7 @@ import type {
   Plan,
   Scanner,
 } from '../types'
+import { formatDate } from '../lib/format'
 import { PRIVACY_VERSION } from '../lib/privacy'
 import { ADMIN_ID } from './appUsers'
 import { GYM_ID } from './gym'
@@ -24,6 +26,8 @@ import { daysFromToday, minutesAgo, mockId, pesos, todayMinutesAgo } from './hel
 export const PULSE_ID = mockId(2) // trial, stuck in onboarding
 export const BARRIO_ID = mockId(3) // overdue, still in the grace period
 export const SUMMIT_ID = mockId(4) // suspended
+export const HARBOR_ID = mockId(5) // active, due in 6 days (#42 "due soon")
+export const RIVER_ID = mockId(6) // stopped using FitTap (lost, #42)
 
 const stamp = (daysAgo: number) => `${daysFromToday(-daysAgo)}T02:00:00.000Z`
 
@@ -61,6 +65,19 @@ export const gyms: Gym[] = [
   gym(PULSE_ID, 'Pulse Fitness', 'Iligan', 'trial', 12, 1000, null, 'monthly', false),
   gym(BARRIO_ID, 'Barrio Strength', 'Valencia', 'active', 95, 1200, -4),
   gym(SUMMIT_ID, 'Summit Gym', 'Malaybalay', 'suspended', 160, 1500, -41, 'annual'),
+  gym(HARBOR_ID, 'Harbor Fitness Hub', 'Cagayan de Oro', 'active', 70, 1200, 6),
+  gym(RIVER_ID, 'Riverside Gym', 'Ozamiz', 'suspended', 200, 1000, -50),
+]
+
+// Riverside closed; the admin marked it as lost (admin only, #42).
+export const gymLosses: GymLoss[] = [
+  {
+    gym_id: RIVER_ID,
+    left_on: daysFromToday(-12),
+    reason: 'Gym closed for good',
+    marked_by: ADMIN_ID,
+    marked_at: stamp(12),
+  },
 ]
 
 function owner(n: number, gym_id: string, name: string, email: string, accepted: boolean): AppUser {
@@ -80,6 +97,8 @@ export const users: AppUser[] = [
   owner(14, PULSE_ID, 'Lourdes Abella', 'pulse.owner@example.com', false),
   owner(15, BARRIO_ID, 'Dodong Lacson', 'barrio.owner@example.com', true),
   owner(16, SUMMIT_ID, 'Cherry Uy', 'summit.owner@example.com', true),
+  owner(17, HARBOR_ID, 'Ramon Dizon', 'harbor.owner@example.com', true),
+  owner(18, RIVER_ID, 'Nestor Lim', 'river.owner@example.com', true),
 ]
 
 const BARRIO_PLAN = mockId(37)
@@ -221,6 +240,12 @@ export const gymPayments: GymPayment[] = [
   paid(802, GYM_ID, 1500, 10),
   paid(803, BARRIO_ID, 1200, 35),
   paid(804, SUMMIT_ID, 1500, 72),
+  paid(805, HARBOR_ID, 1200, 24),
+  paid(806, HARBOR_ID, 1200, 54),
+  paid(807, RIVER_ID, 1000, 80),
+  paid(808, BARRIO_ID, 1200, 128),
+  paid(809, GYM_ID, 1500, 102),
+  paid(810, GYM_ID, 1500, 133),
 ]
 
 function audit(n: number, action: AuditAction, gym_id: string, detail: string, daysAgo: number): AuditEntry {
@@ -240,4 +265,5 @@ export const auditLog: AuditEntry[] = [
   audit(903, 'owner_invited', PULSE_ID, 'Invited pulse.owner@example.com', 12),
   audit(904, 'payment_recorded', GYM_ID, '₱1,500 by GCash', 10),
   audit(905, 'batch_registered', GYM_ID, '15 cards saved as stock', 90),
+  audit(906, 'gym_marked_lost', RIVER_ID, `Left on ${formatDate(daysFromToday(-12))}: Gym closed for good`, 12),
 ]

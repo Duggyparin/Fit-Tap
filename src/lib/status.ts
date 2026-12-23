@@ -20,6 +20,7 @@ import {
   Snowflake,
   Wifi,
   WifiOff,
+  FlaskConical,
   type LucideIcon,
 } from 'lucide-react'
 import type {
@@ -57,6 +58,7 @@ export const CHECKIN_STATUS: Record<CheckinResult, StatusLook> = {
   frozen: { tone: 'danger', icon: Snowflake, label: 'Frozen' },
   disabled: { tone: 'danger', icon: Ban, label: 'Card disabled' },
   unknown: { tone: 'muted', icon: CircleQuestionMark, label: 'Unknown card' },
+  repeat: { tone: 'danger', icon: CircleX, label: 'Repeat tap' },
 }
 
 export const NO_CARD_STATUS: StatusLook = { tone: 'muted', icon: CreditCard, label: 'No card' }
@@ -118,6 +120,12 @@ export const GYM_STATUS: Record<GymStatus, StatusLook> = {
   active: { tone: 'success', icon: CircleCheck, label: 'Active' },
   suspended: { tone: 'danger', icon: Ban, label: 'Suspended' },
 }
+
+// A gym that stopped using FitTap (#42), shown next to its status.
+export const LOST_STATUS: StatusLook = { tone: 'muted', icon: CircleSlash, label: 'Lost' }
+
+// A test or demo gym: counts nowhere.
+export const TEST_STATUS: StatusLook = { tone: 'warning', icon: FlaskConical, label: 'Test gym' }
 
 export const SUBSCRIPTION_STATUS: Record<SubscriptionState, StatusLook> = {
   trial: { tone: 'muted', icon: Clock, label: 'Not billed yet' },

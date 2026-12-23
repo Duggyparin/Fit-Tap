@@ -1,7 +1,6 @@
 import { Ban, Nfc } from 'lucide-react'
-import { Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
-import DevRoleSwitch from '../components/DevRoleSwitch'
 import ContactLink from '../components/ContactLink'
 import BottomNav from '../components/nav/BottomNav'
 import { forRole, gymActiveTab, SIDEBAR_ITEMS, TAB_ITEMS } from '../components/nav/navItems'
@@ -12,8 +11,11 @@ import PageLoading from '../components/PageLoading'
 import Icon from '../components/Icon'
 import NotificationBell from '../components/NotificationBell'
 import ViewAsBanner from '../components/ViewAsBanner'
-import { useGym, useIsOwner, useSupportChat, useTickets, useViewingGym } from '../lib/data'
+import { useGym, useGymReady, useIsOwner, useSupportChat, useTickets, useViewingGym } from '../lib/data'
 import { LIVE } from '../lib/supabase'
+
+// Sample mode only (role switch for testing); never in the first download.
+const DevRoleSwitch = lazy(() => import('../components/DevRoleSwitch'))
 
 // The frame around every signed-in page. Below lg: page + bottom tabs.
 // From lg: navy sidebar + top bar + page.
@@ -29,8 +31,13 @@ export default function AppShell() {
   // database refuses its saves too); its scanners keep working.
   const suspended = !viewing && gym.status === 'suspended'
   // Support stays usable while suspended (the gym may need to ask about it).
+  // Reports locks itself, except Export CSV: owners may take their own data.
   const inSupport = pathname === '/support' || pathname.startsWith('/support/')
-  const readOnly = viewing !== null || (suspended && !inSupport)
+  const ownLock = pathname === '/reports'
+  const readOnly = viewing !== null || (suspended && !inSupport && !ownLock)
+  // The gym's rows are still loading (View as gym just opened): wait, so the
+  // previous gym never shows.
+  const ready = useGymReady()
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
@@ -50,12 +57,16 @@ export default function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Stays visible while scrolling. */}
         <div className="sticky top-0 z-10">
-          {import.meta.env.DEV && !LIVE && <DevRoleSwitch />}
+          {import.meta.env.DEV && !LIVE && (
+            <Suspense fallback={null}>
+              <DevRoleSwitch />
+            </Suspense>
+          )}
           <TopBar />
           {/* Phones have no top bar: the gym's name and the bell. */}
-          <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-card px-4 lg:hidden">
-            <p className="truncate font-bold text-navy">{gym.gym_name}</p>
-            <NotificationBell />
+          <div className="flex min-h-14 items-center justify-between gap-3 bg-navy px-4 text-card lg:hidden">
+            <p className="truncate text-lg font-semibold">{gym.gym_name}</p>
+            <NotificationBell tone="dark" />
           </div>
           {viewing && <ViewAsBanner gym={viewing} />}
           {suspended && (
@@ -81,7 +92,9 @@ export default function AppShell() {
           {/* Read-only (View as gym, or suspended): a disabled fieldset turns
               off every button and field inside it. Links still work. */}
           <Suspense fallback={<PageLoading />}>
-            {readOnly ? (
+            {!ready ? (
+              <PageLoading />
+            ) : readOnly ? (
               <fieldset disabled className="min-w-0">
                 <Outlet />
               </fieldset>

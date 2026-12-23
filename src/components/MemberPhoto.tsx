@@ -6,6 +6,10 @@ const SIZE = {
   sm: { box: 'size-9 text-xs', icon: 18 },
   md: { box: 'size-12 text-sm', icon: 22 },
   lg: { box: 'size-32 text-4xl', icon: 48 },
+  // Check-ins (#40): bigger, so staff can compare the face at the door.
+  row: { box: 'size-16 text-lg', icon: 28 },
+  check: { box: 'size-28 text-3xl', icon: 44 },
+  xl: { box: 'size-40 text-5xl', icon: 56 },
 }
 
 // "Juan Dela Cruz" -> "JD"
@@ -40,7 +44,7 @@ export default function MemberPhoto({
     return <img src={member.photo_url} alt="" className={`${base} object-cover`} />
   }
   return (
-    <span className={`${base} bg-navy/10 text-navy`} aria-hidden="true">
+    <span className={`${base} bg-primary-soft text-primary-hover`} aria-hidden="true">
       {initials(member.full_name)}
     </span>
   )

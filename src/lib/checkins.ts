@@ -19,6 +19,7 @@ export const DENIAL_REASON: Record<CheckinResult, string | null> = {
   frozen: 'Membership frozen',
   disabled: 'Card disabled',
   unknown: 'Card not linked to a member',
+  repeat: 'Second tap soon after a check-in',
 }
 
 export interface CheckinSummary {

@@ -29,9 +29,67 @@ Part C must be done before a real gym pays you.
 
 ## Part A: this week, no hardware
 
+### Release of branch `redesign-and-notices`, in this order
+
+Database first, website last. Reason: the branch website calls
+`loaded_memberships()` and `loaded_payments()` with no fallback, so an owner
+login on the preview fails until the migrations are live. The live website
+(`main`) keeps working with the new database (step 3 checks it).
+
+- [x] **1. Push the 12 database migrations**
+      (`20261222000000_access_notice` to
+      `20261223100000_payment_index_time_ranges`); the website stays as it
+      is. Backup 2026-12-22 18:05 (1,561 KB). Dry run: exactly these 12.
+      Rehearsal on a local copy of that backup: all 12 applied, rules check
+      `0 of 232 failed`. **Pushed 2026-12-22 18:18**, all 12 applied without
+      errors; live is up to date (28 migrations).
+- [x] **2. Rules check on live**: `supabase/tests/rules_check.sql` in the
+      Supabase SQL Editor: **`0 of 232 failed`** (2026-12-22).
+- [x] **3. The old website still works**: signed in on fit-tap.vercel.app
+      (2026-12-22): Iron Public Town shows its 2 members, Check-ins opens.
+      Known until the merge: "Send reminder" on the old website shows
+      "Something went wrong" (the new database needs the member's text
+      consent, which only the new website can set); the SMS app still opens.
+- [x] **4. Two test gyms on live** (2026-12-22 18:54), both marked as test:
+      the empty "Gym" became "TEST - FitTap" (same owner account; 10 fake
+      members in every state, 3 plans, walk-ins, about 45 check-ins of
+      history, a repeat tap flagged and one refused) and "TEST - FitTap 2"
+      (no owner, 2 members). 12 fake photos in storage. "TEST scanner (no
+      device)": nobody has its token, so it can never tap; no firmware
+      version, so it never raises offline alerts. Iron Public Town was
+      checked before and after: unchanged.
+- [ ] **5. Phone test on the Vercel preview** of `redesign-and-notices`
+      (live database), with `docs/FitTap-Phone-Test.pdf`: photo uploads
+      (S13), card sharing protection and the Text button (S15, S16),
+      FitTap's GCash/Maya QR (S17), cash closing, admin Income, CSV export
+      and peak hours (S18-S21), Sentry alerts (S22) and the performance
+      fixes. No scanner yet: Manual check-in on the PC instead of a tap.
+      Preview: `https://fit-tap-git-redesign-and-notices-duggyparins-projects.vercel.app`
+      (Vercel login first). Add it to Supabase Redirect URLs first
+      (section 1 of the PDF).
+- [ ] **6. Merge** `redesign-and-notices` into `main` (you push).
+- [ ] **7. After the merge: live perf tests 1-3** with the test gym and a
+      test scanner. The "TEST scanner (no device)" has no known token: make
+      a new one in Admin > Scanners and put it straight into an environment
+      variable, never printed.
+
+### Other Part A items
+
+- [x] **Performance fixes 0-5** (docs/perf-report.md "After the fixes"),
+      on branch `redesign-and-notices`, not live yet.
+- [ ] **Decide the heartbeat interval before 10 gyms** (decisions.md; over
+      the free quota at 17 scanners).
+- [ ] **Maybe later: Renew at phone speed** (1.26 s, target 1 s): draw only
+      the first 50 members in its picker, like Members.
+- [ ] **Later, after the merge**: build multiple branches (#25) on a new
+      branch `multi-branch` from `main`. Plan: `docs/multi-branch-plan.md`
+      (it ends with 3 questions for you).
+- [ ] **Ask the privacy reviewer about text reminders** too (M16).
+- [ ] **Sentry error alerts (S22)**: make the email alert rule in Sentry (steps in HANDOVER.md S22); the test itself is in the phone test (step 5). Ask the privacy reviewer about Sentry (USA) too (M16).
+
 - [ ] **Copy `Documents\FitTap-backups`** to another device, and save your
       login recovery codes (M4).
-- [ ] **Check that a ticket email arrives** in your inbox (M7).
+- [x] **Check that a ticket email arrives** in your inbox (M7). Done 2026-12-15.
 - [ ] **Publish the Google sign-in app**, then test with a Google account that
       is not a test user (M5, go-live.md step 5).
 - [x] **Replace the placeholder support email** in `src/lib/config.ts` (M1),
@@ -41,6 +99,9 @@ Part C must be done before a real gym pays you.
 - [ ] **Full test run** on the live site, also on a phone (M2, go-live.md step 7).
 - [ ] **Create the Facebook page** and paste its link in Admin > Settings (S9).
 - [ ] **Back up every week**, and before every migration.
+- [ ] **Redesign the other screens**, one screen per commit, following
+      `docs/design-spec.md`. Only Check-ins has the new look so far (commit
+      `4bbfaa8`). List of screens: FitTap-Complete.md, 5.5 and task A15.
 
 ## Part B: the scanner (hardware)
 
@@ -48,7 +109,9 @@ Learn first with [iot-learning-guide.md](iot-learning-guide.md). The shopping
 list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 [hardware-test-guide.md](hardware-test-guide.md).
 
-- [ ] **Order the parts** for one scanner and one spare (M15).
+- [ ] **Order the parts** for one scanner and one spare (M15). Use
+      [FitTap-Parts-Where-To-Buy.pdf](FitTap-Parts-Where-To-Buy.pdf): what to
+      order on Shopee, what to try locally, and the exact names to search.
 - [ ] **Learn the basics**: Stages 0 to 3 of the learning guide.
 - [ ] **Install Arduino IDE** and press Verify on 1.4.0 and 1.5.0. Both already
       compile with arduino-cli (M11).
@@ -82,29 +145,35 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **Setup visit checklist and 1-hour training (#2)** (M20; draft in `docs/drafts/`).
 - [ ] **Support promise (#5)**: your reply time (M20).
 - [ ] **Owner guide (#4)**: short videos in Filipino or Bisaya (S1).
+- [ ] **Move scanners** between stock, gym and repair on the website (S4).
+      Moved here from Part D (2026-12-22): without it, every new gym needs the
+      laptop at the gym. Plan and two traps (`wifi_version` per gym,
+      `forget_local`): FitTap-Complete.md, 12.3 C8. Install steps: 9.7.
 
 ## Part D: after one gym is using it
 
 - [ ] **#21 Monthly summary** for the owner.
 - [ ] **#23 Full data export**, and deleting a gym's data.
 - [ ] **#24 Feedback** call with each owner, every 3 months.
-- [ ] **Move scanners** between stock, gym and repair on the website (S4).
 - [ ] **Automated tests and a GitHub check** on every push (S2).
 - [ ] **Deno checks** for the server functions (S3).
-- [ ] **Load only recent data**, so the website stays fast (S5).
+- [x] **Load only recent data**, so the website stays fast (S5). Done by performance fix 1 (2026-12-22; database live, website after the merge).
 - [ ] **Freeze rule mismatch** in `memberAccess()` (S6).
-- [ ] **Update old docs**: `README.md` and the hardware PDF (S11).
+- [ ] **Update old docs**: `README.md` (done 2026-12-22) and the hardware PDF (S11).
 
 ## Part E: later
 
-- [ ] **Supabase Pro** (US$25 a month) **before about 19 scanners**. Adds daily backups.
+- [ ] **Supabase Pro** (US$25 a month) **before 17 scanners**. Adds daily backups.
 - [ ] **#10 Offline mode** on the scanner. Worth moving up once the hardware works.
 - [ ] **Firmware updates over Wi-Fi** (OTA).
 - [ ] **#29** Owner "Report scanner lost or stolen".
 - [ ] **#33** Gyms pay their subscription in the website.
 - [ ] **#14 phase 2**: automatic renewal SMS.
 - [ ] **#20 Online payments** (blocked: needs business registration).
-- [ ] **Emails to gym owners**, once there is a domain.
+- [ ] **Emails to gym owners**, once there is a domain. First one: the
+      "access ending soon" notice (S14).
+- [ ] **Automatic access reminders** 7, 3 and 1 days before the end date (S14,
+      suggested, not decided).
 
 ## Ideas, not decided
 

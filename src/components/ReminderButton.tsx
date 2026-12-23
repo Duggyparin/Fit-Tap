@@ -4,14 +4,15 @@ import { buttonClasses } from '../lib/buttonStyles'
 import { recordReminder, useGym, useLastReminder, useViewingGym } from '../lib/data'
 import { formatAgo } from '../lib/format'
 import type { MemberRecord } from '../lib/members'
-import { reminderText, smsLink } from '../lib/reminders'
+import { reminderText, smsLink, textBlockedReason } from '../lib/reminders'
 import { useAction } from '../lib/useAction'
 import ErrorNote from './ErrorNote'
 import Icon from './Icon'
 
-// "Send reminder": opens the phone's Messages app with the member's number
-// and a ready text, and records who sent it, so it is not sent twice.
-// On a computer (no SMS app), "Copy text" copies the message instead.
+// "Text" (#14): opens the phone's Messages app with the member's number and
+// the gym's reminder text, and records who tapped it (not the text). Only
+// for members who agreed to text reminders and have a mobile number;
+// otherwise it says why. On a computer, "Copy text" copies the message.
 export default function ReminderButton({ record }: { record: MemberRecord }) {
   const gym = useGym().data
   const viewing = useViewingGym() !== null
@@ -20,9 +21,14 @@ export default function ReminderButton({ record }: { record: MemberRecord }) {
   const action = useAction()
   const [copied, setCopied] = useState(false)
 
-  if (viewing || !member.phone || member.anonymized_at) return null
+  if (viewing) return null
 
-  const text = reminderText(member.full_name, gym.gym_name, endDate)
+  const blocked = textBlockedReason(member, endDate)
+  if (blocked || !endDate) {
+    return <p className="text-xs text-ink-muted">Text button hidden: {blocked}</p>
+  }
+
+  const text = reminderText(gym.text_template, member.full_name, gym.gym_name, endDate)
 
   function copy() {
     navigator.clipboard
@@ -42,9 +48,10 @@ export default function ReminderButton({ record }: { record: MemberRecord }) {
           href={smsLink(member.phone, text)}
           onClick={() => void action.run(() => recordReminder(member.member_id))}
           className={buttonClasses('secondary')}
+          aria-label={`Text ${member.full_name}`}
         >
           <Icon icon={MessageSquare} size={18} />
-          {last?.forThisEnd ? 'Remind again' : 'Send reminder'}
+          {last?.forThisEnd ? 'Text again' : 'Text'}
         </a>
         <button
           type="button"
@@ -58,7 +65,7 @@ export default function ReminderButton({ record }: { record: MemberRecord }) {
       </div>
       {last && (
         <p className="text-xs text-ink-muted">
-          Reminded {formatAgo(last.reminder.sent_at)} by {last.senderName}
+          Texted {formatAgo(last.reminder.sent_at)} by {last.senderName}
         </p>
       )}
       <ErrorNote message={action.error} />

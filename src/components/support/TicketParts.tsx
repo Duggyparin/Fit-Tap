@@ -15,7 +15,15 @@ import {
   X,
 } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
-import { supportPhotoFromFile } from '../../lib/photo'
+import {
+  IMAGE_ACCEPT,
+  looksLikePicture,
+  pictureProblem,
+  supportPhotoFromFile,
+  type PictureProblemText,
+  type ReadMethod,
+} from '../../lib/photo'
+import PictureNote from '../PictureNote'
 import {
   ADMIN_STATUS_LABEL,
   durationWords,
@@ -73,20 +81,25 @@ export function PhotoPicker({
 }) {
   const id = useId()
   const [error, setError] = useState<string | null>(null)
+  const [problem, setProblem] = useState<PictureProblemText | null>(null)
+  const [method, setMethod] = useState<ReadMethod | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function add(files: FileList | null) {
     if (!files) return
     setError(null)
+    setProblem(null)
     setBusy(true)
     try {
       const room = MAX_PHOTOS - photos.length
-      const picked = [...files].filter((f) => f.type.startsWith('image/')).slice(0, room)
+      const picked = [...files].filter(looksLikePicture).slice(0, room)
       const made = await Promise.all(picked.map((f) => supportPhotoFromFile(f)))
-      onChange([...photos, ...made])
+      onChange([...photos, ...made.map((m) => m.url)])
+      setMethod(made.some((m) => m.method === 'fallback') ? 'fallback' : null)
       if (files.length > room) setError(`Add at most ${MAX_PHOTOS} photos.`)
-    } catch {
-      setError('That picture could not be read.')
+    } catch (e) {
+      setProblem(pictureProblem(e))
+      setMethod(null)
     } finally {
       setBusy(false)
     }
@@ -120,7 +133,7 @@ export function PhotoPicker({
             <input
               id={id}
               type="file"
-              accept="image/*"
+              accept={IMAGE_ACCEPT}
               multiple
               disabled={disabled || busy}
               className="sr-only"
@@ -136,6 +149,7 @@ export function PhotoPicker({
         Up to {MAX_PHOTOS} photos, for example the scanner’s screen. Please don’t send photos of members.
       </p>
       {error && <p className="text-sm font-medium">⚠ {error}</p>}
+      <PictureNote problem={problem} method={method} />
     </div>
   )
 }

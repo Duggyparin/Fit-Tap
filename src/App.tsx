@@ -5,15 +5,24 @@ import PageLoading from './components/PageLoading'
 import ProgressBar from './components/ProgressBar'
 import RequireOwner from './components/RequireOwner'
 import { RequireAdmin, RequireGym } from './components/RequireRole'
-import AppShell from './layouts/AppShell'
-import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import LogoutPage from './pages/LogoutPage'
 import NotFoundPage from './pages/NotFoundPage'
+import { hasSavedLogin, LIVE } from './lib/supabase'
 
 // Each screen's code downloads the first time it is opened, so phones only
-// load what they use. The login, the gym frame and the dashboard stay in the
-// first download; the whole admin area is separate.
+// load what they use. Only the login stays in the first download (perf fix
+// 5); the gym frame, the home screen and the whole admin area are separate.
+const loadAppShell = () => import('./layouts/AppShell')
+const loadHomePage = () => import('./pages/HomePage')
+const AppShell = lazy(loadAppShell)
+const HomePage = lazy(loadHomePage)
+// Signed in (or sample data): start the gym frame and the home screen now,
+// side by side with the start-up, not one after the other.
+if (!LIVE || hasSavedLogin()) {
+  void loadAppShell()
+  if (window.location.pathname === '/') void loadHomePage()
+}
 const AdminShell = lazy(() => import('./layouts/AdminShell'))
 const AdminAccessPage = lazy(() => import('./pages/admin/AdminAccessPage'))
 const AdminAuditPage = lazy(() => import('./pages/admin/AdminAuditPage'))
@@ -22,6 +31,7 @@ const AdminGymPage = lazy(() => import('./pages/admin/AdminGymPage'))
 const AdminGymsPage = lazy(() => import('./pages/admin/AdminGymsPage'))
 const AdminMorePage = lazy(() => import('./pages/admin/AdminMorePage'))
 const AdminOverviewPage = lazy(() => import('./pages/admin/AdminOverviewPage'))
+const AdminIncomePage = lazy(() => import('./pages/admin/AdminIncomePage'))
 const AdminOwnersPage = lazy(() => import('./pages/admin/AdminOwnersPage'))
 const AdminScannersPage = lazy(() => import('./pages/admin/AdminScannersPage'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
@@ -47,6 +57,7 @@ const ScannersPage = lazy(() => import('./pages/ScannersPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const StaffPage = lazy(() => import('./pages/StaffPage'))
 const WalkInPage = lazy(() => import('./pages/WalkInPage'))
+const CashClosingPage = lazy(() => import('./pages/CashClosingPage'))
 const WifiSetupPage = lazy(() => import('./pages/WifiSetupPage'))
 
 export default function App() {
@@ -68,6 +79,7 @@ export default function App() {
             <Route path="admin" element={<RequireAdmin />}>
               <Route element={<AdminShell />}>
                 <Route index element={<AdminOverviewPage />} />
+                <Route path="income" element={<AdminIncomePage />} />
                 <Route path="gyms" element={<AdminGymsPage />} />
                 <Route path="gyms/:id" element={<AdminGymPage />} />
                 <Route path="owners" element={<AdminOwnersPage />} />
@@ -96,6 +108,8 @@ export default function App() {
                 <Route path="members/:id/link-card" element={<LinkCardPage />} />
                 <Route path="renew" element={<RenewPage />} />
                 <Route path="walk-in" element={<WalkInPage />} />
+                {/* Owner and staff: staff see today and their own payments (#41). */}
+                <Route path="closing" element={<CashClosingPage />} />
 
                 <Route path="plans" element={<PlansPage />} />
                 <Route path="scanners" element={<ScannersPage />} />

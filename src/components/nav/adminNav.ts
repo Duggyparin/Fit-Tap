@@ -10,10 +10,12 @@ import {
   Store,
   UserCheck,
   UserRound,
+  Wallet,
 } from 'lucide-react'
 import type { NavItem } from './navItems'
 
 const overview: NavItem = { label: 'Overview', to: '/admin', icon: LayoutDashboard }
+const income: NavItem = { label: 'Income', to: '/admin/income', icon: Wallet }
 const gyms: NavItem = { label: 'Gyms', to: '/admin/gyms', icon: Store }
 const owners: NavItem = { label: 'Owners', to: '/admin/owners', icon: UserRound }
 const access: NavItem = { label: 'Access requests', to: '/admin/access', icon: UserCheck }
@@ -27,6 +29,7 @@ const more: NavItem = { label: 'More', to: '/admin/more', icon: Ellipsis }
 
 export const ADMIN_SIDEBAR_ITEMS: NavItem[] = [
   overview,
+  income,
   gyms,
   owners,
   access,
@@ -44,7 +47,7 @@ export const ADMIN_TAB_ITEMS: NavItem[] = [
   { ...orders, label: 'Orders' }, // shorter on the phone tab bar
   more,
 ]
-export const ADMIN_MORE_ITEMS: NavItem[] = [tickets, support, owners, access, audit, settings]
+export const ADMIN_MORE_ITEMS: NavItem[] = [income, tickets, support, owners, access, audit, settings]
 
 export function adminActiveTab(pathname: string): string | undefined {
   if (pathname === '/admin') return '/admin'

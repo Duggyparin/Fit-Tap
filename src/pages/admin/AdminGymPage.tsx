@@ -1,13 +1,17 @@
 import { ArrowLeft, Ban, Circle, CircleCheck, CreditCard, Eye, RotateCcw, Store } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import AccessNoticeButton from '../../components/admin/AccessNoticeButton'
 import BillingDialog from '../../components/admin/BillingDialog'
+import GymLossPanel from '../../components/admin/GymLossPanel'
+import TestGymPanel from '../../components/admin/TestGymPanel'
 import GymPaymentDialog from '../../components/admin/GymPaymentDialog'
 import Button from '../../components/Button'
 import ButtonLink from '../../components/ButtonLink'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import EmptyState from '../../components/EmptyState'
 import ErrorNote from '../../components/ErrorNote'
+import ExportPanel from '../../components/ExportPanel'
 import Icon from '../../components/Icon'
 import PageHeader from '../../components/PageHeader'
 import Panel from '../../components/Panel'
@@ -16,7 +20,7 @@ import { reactivateGym, startViewAs, suspendGym, useAdminGym } from '../../lib/a
 import { formatDate, formatPeso } from '../../lib/format'
 import { METHOD_LABEL } from '../../lib/payments'
 import { cyclePrice, GRACE_DAYS } from '../../lib/platform'
-import { GYM_STATUS, SUBSCRIPTION_STATUS } from '../../lib/status'
+import { GYM_STATUS, LOST_STATUS, SUBSCRIPTION_STATUS, TEST_STATUS } from '../../lib/status'
 import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
 
@@ -55,7 +59,13 @@ export default function AdminGymPage() {
       <PageHeader
         title={gym.gym_name}
         subtitle={`${gym.city} · ${owner ? `${owner.display_name} (${owner.email})` : 'No owner yet'}`}
-        action={<StatusBadge {...GYM_STATUS[gym.status]} />}
+        action={
+          <span className="flex flex-wrap justify-end gap-2">
+            <StatusBadge {...GYM_STATUS[gym.status]} />
+            {detail.loss && <StatusBadge {...LOST_STATUS} />}
+            {gym.is_test && <StatusBadge {...TEST_STATUS} />}
+          </span>
+        }
       />
 
       <Button
@@ -163,6 +173,18 @@ export default function AdminGymPage() {
               </>
             )}
           </div>
+          <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Access notice to the owner</h3>
+          <div className="px-4 pt-2 pb-4">
+            <AccessNoticeButton summary={detail} />
+          </div>
+          <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Lost customer</h3>
+          <div className="px-4 pt-2 pb-4">
+            <GymLossPanel gym={gym} loss={detail.loss} />
+          </div>
+          <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Test gym</h3>
+          <div className="px-4 pt-2 pb-4">
+            <TestGymPanel gym={gym} />
+          </div>
           <h3 className="border-t border-line px-4 pt-3 text-sm font-semibold">Payment history</h3>
           {payments.length === 0 ? (
             <p className="p-4 text-sm text-ink-muted">No payments yet.</p>
@@ -184,6 +206,8 @@ export default function AdminGymPage() {
           )}
         </Panel>
       </div>
+
+      <ExportPanel gymId={gym.gym_id} />
 
       {(dialog === 'pay' || dialog === 'setup') && (
         <GymPaymentDialog
