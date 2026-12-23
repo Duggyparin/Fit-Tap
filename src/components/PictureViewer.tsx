@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom'
 import Icon from './Icon'
 
 // Tap a picture to see it big and whole (never cropped): a member's photo or
-// a GCash/Maya QR code. One shared part for every such picture.
+// a GCash/Maya QR code. (A payment's receipt picture uses BigPicture through
+// ProofButton, which makes its private link only on tap.) One shared part for every such picture.
 //
 // The small picture is wrapped in a span with role="button", not a <button>:
 // read-only screens (View as gym, a suspended gym) switch off every button
@@ -57,21 +58,24 @@ export default function PictureViewer({
   )
 }
 
-function BigPicture({
+export function BigPicture({
   src,
   kind,
   title,
   detail,
+  lines = [],
   onClose,
 }: {
   src: string
-  kind: 'photo' | 'qr'
+  kind: 'photo' | 'qr' | 'receipt'
   title: string
   detail?: string
+  lines?: string[] // receipt: amount and method, date and time, who recorded it
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const name = kind === 'qr' ? `${title} QR code` : `Photo of ${title}`
+  const name =
+    kind === 'qr' ? `${title} QR code` : kind === 'receipt' ? `Receipt of ${title}` : `Photo of ${title}`
 
   // Like Modal: the browser's <dialog> keeps focus inside and closes on Esc.
   // It opens above any other open window (for example Manual check-in).
@@ -123,9 +127,16 @@ function BigPicture({
               data-picture
               src={src}
               alt={name}
-              className="block h-auto max-h-[calc(100dvh_-_9rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] w-full rounded-2xl object-contain"
+              className={`block h-auto ${kind === 'receipt' ? 'max-h-[calc(100dvh_-_14rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))] bg-white' : 'max-h-[calc(100dvh_-_9rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom))]'} w-full rounded-2xl object-contain`}
             />
-            <figcaption className="text-lg font-semibold text-card">{title}</figcaption>
+            <figcaption className="text-card">
+              <p className="text-lg font-semibold">{title}</p>
+              {lines.map((line) => (
+                <p key={line} className="text-sm">
+                  {line}
+                </p>
+              ))}
+            </figcaption>
           </figure>
         )}
       </div>

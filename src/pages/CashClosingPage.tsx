@@ -5,10 +5,13 @@ import Button from '../components/Button'
 import Card from '../components/Card'
 import ErrorNote from '../components/ErrorNote'
 import Field from '../components/Field'
+import FilterChips from '../components/FilterChips'
 import Icon from '../components/Icon'
 import KpiCard from '../components/KpiCard'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
+import ProofButton from '../components/ProofButton'
+import { receiptLines } from '../lib/proof'
 import { CASH_KIND_LABEL, parseCount, type CashDayReport, type CashKind } from '../lib/cash'
 import { closeCashDay, useCashDay, useIsOwner, useViewingGym } from '../lib/data'
 import { formatDate, formatPeso, formatTime, todayInManila } from '../lib/format'
@@ -19,6 +22,11 @@ import type { PaymentMethod } from '../types'
 
 const METHODS: PaymentMethod[] = ['cash', 'gcash', 'maya']
 const KINDS: CashKind[] = ['new', 'renewal', 'walk_in']
+type MethodFilter = 'all' | PaymentMethod
+const FILTERS: { value: MethodFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  ...METHODS.map((m) => ({ value: m as MethodFilter, label: METHOD_LABEL[m] })),
+]
 
 // "+₱20.00 over", "₱50.00 short", "Exact"
 function differenceText(centavos: number): string {
@@ -32,6 +40,7 @@ export default function CashClosingPage() {
   const isOwner = useIsOwner()
   const today = todayInManila()
   const [day, setDay] = useState(today)
+  const [filter, setFilter] = useState<MethodFilter>('all')
   const report = useCashDay(isOwner ? day : today)
   const r = report.data
 
@@ -100,11 +109,18 @@ export default function CashClosingPage() {
           <CashCount report={r} canClose={isOwner || r.day === today} />
 
           <Panel title={r.full_view ? 'Every payment' : 'Your payments'}>
+            {r.items.length > 0 && (
+              <div className="border-b border-line p-4">
+                <FilterChips label="Show payments by method" options={FILTERS} value={filter} onChange={setFilter} />
+              </div>
+            )}
             {r.items.length === 0 ? (
               <p className="p-4 text-sm text-ink-muted">No payments this day.</p>
+            ) : !r.items.some((i) => filter === 'all' || i.method === filter) ? (
+              <p className="p-4 text-sm text-ink-muted">No {METHOD_LABEL[filter as PaymentMethod]} payments this day.</p>
             ) : (
               <ul className="divide-y divide-line">
-                {r.items.map((i, n) => (
+                {r.items.map((i, n) => (filter !== 'all' && i.method !== filter) ? null : (
                   <li key={`${i.at}-${n}`} className="flex flex-col gap-1 px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
                       <span className="min-w-0 font-semibold break-words">{i.name}</span>
@@ -114,6 +130,15 @@ export default function CashClosingPage() {
                       {formatTime(i.at)} · {CASH_KIND_LABEL[i.kind].replace(/s$/, '')} · {METHOD_LABEL[i.method]}
                       {i.reference ? ` ${i.reference}` : ''} · {i.recorded_by}
                     </p>
+                    {(i.method === 'gcash' || i.method === 'maya') && (
+                    <span>
+                      <ProofButton
+                        proof={{ method: i.method, hasProof: i.has_proof, proofDeleted: i.proof_deleted, proofPath: i.proof_path }}
+                        title={i.name}
+                        lines={receiptLines({ amountCentavos: i.amount_centavos, method: i.method, at: i.at, recordedBy: i.recorded_by })}
+                      />
+                    </span>
+                    )}
                     {i.after_closing && (
                       <span>
                         <Badge tone="warning" icon={TriangleAlert}>

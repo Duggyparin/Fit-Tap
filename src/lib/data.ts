@@ -3,7 +3,7 @@
 // calls a database function (src/lib/live.ts) and throws if it is refused; in
 // sample mode they change the mock data in memory.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as mock from '../mock'
 import { randomCheckin } from '../mock/simulate'
 import type {
@@ -47,9 +47,9 @@ import { anonymizeMembers, memberNumber } from './anonymize'
 import { countBatch, NO_ORDER_DETAILS, type BatchCounts } from './batches'
 import { summarizeCheckins, type CheckinSummary } from './checkins'
 import { LINK_SECONDS, RECENT_TAPS_HOURS } from './constants'
-import { addDays, daysLeft, formatDate, todayInManila } from './format'
+import { addDays, daysLeft, formatDate, formatPeso, todayInManila } from './format'
 import { buildMemberRecord, canEnter, type MemberRecord } from './members'
-import { friendly, messageFor } from './errors'
+import { friendly, FriendlyError, messageFor } from './errors'
 import {
   call,
   loadLinkRequest,
@@ -59,6 +59,7 @@ import {
   loadParts,
   loadRepeatTaps,
   mergeLinkRequest,
+  paymentProofLink,
   photoPathOf,
   qrPathOf,
   removePicture,
@@ -66,7 +67,7 @@ import {
   uploadPicture,
 } from './live'
 import { endDateFor, latestRunning, memberAccess, renewalStartFor } from './membership'
-import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
+import { METHOD_LABEL, savedProof, savedReference, type MemberPaymentInput, type PaymentInput } from './payments'
 import { PRIVACY_VERSION, type PrivacyContact } from './privacy'
 import { missingPlaceholders, TEXT_TEMPLATE_MAX } from './reminders'
 import { sampleCashReport, type CashClosing, type CashDayReport } from './cash'
@@ -218,6 +219,58 @@ export function useIsOwner(): boolean {
   const all = useAll()
   const role = all.appUsers.find((u) => u.user_id === all.currentUserId)?.role
   return role === 'owner' || all.viewGymId !== null
+}
+
+// The signed-in user is this gym's own owner (not the admin viewing it).
+// Walk-in price button; receipt pictures of member payments (only the gym's
+// own owner opens them: not staff, not the admin, also not in View as gym).
+export function useIsRealOwner(): boolean {
+  const all = useAll()
+  const role = all.appUsers.find((u) => u.user_id === all.currentUserId)?.role
+  return role === 'owner' && all.viewGymId === null
+}
+
+export function useCanOpenProofs(): boolean {
+  return useIsRealOwner()
+}
+
+// The display name of a user of this gym ("Someone" when unknown).
+export function useUserName(): (userId: string | null) => string {
+  const users = useAll().appUsers
+  return useCallback(
+    (userId) => users.find((u) => u.user_id === userId)?.display_name ?? 'Someone',
+    [users],
+  )
+}
+
+// The picture to show, made only when the owner taps. LIVE: a link that
+// works for 5 minutes. Sample data keeps the picture itself.
+export async function openPaymentProof(path: string): Promise<string> {
+  if (!LIVE) return path
+  const link = await paymentProofLink(path)
+  if (!link) throw new FriendlyError('The picture could not be opened. Reload the page and try again.')
+  return link
+}
+
+// Testing only (npm run dev): sessionStorage 'fittap-dev-fail-upload' = '1'
+// makes the receipt upload fail, to see the message.
+function devUploadFails(): boolean {
+  return import.meta.env.DEV && sessionStorage.getItem('fittap-dev-fail-upload') === '1'
+}
+
+// Uploads the receipt picture (GCash/Maya only) before the payment is saved.
+// Returns its path (sample data: the picture itself), or null without one.
+async function uploadProof(payment: MemberPaymentInput): Promise<string | null> {
+  const picture = savedProof(payment)
+  if (!picture) return null
+  try {
+    if (devUploadFails()) throw new Error('test: upload switched off (fittap-dev-fail-upload)')
+    if (!LIVE) return picture
+    return await uploadPicture('member-payment-proofs', activeGymId(db), picture)
+  } catch (problem) {
+    console.warn('FitTap: receipt picture upload failed', messageFor(problem))
+    throw friendly('proof_upload_failed')
+  }
 }
 
 // ---------- Getting started (new owners) ----------
@@ -688,6 +741,7 @@ export function useCashDay(day: string): {
   const all = useAll()
   const data = useDb()
   const isOwner = useIsOwner()
+  const canOpenProofs = useCanOpenProofs()
   const viewing = useViewingGym()
   const [fetched, setFetched] = useState<{ key: string; report: CashDayReport | null; error: string | null } | null>(null)
   const key = `${day}|${viewing?.gym_id ?? ''}`
@@ -718,8 +772,9 @@ export function useCashDay(day: string): {
       walkIns: data.walkIns,
       closing: data.cashClosings.find((c) => c.day === day) ?? null,
       nameOf: (id) => data.appUsers.find((u) => u.user_id === id)?.display_name ?? 'Someone',
+      owner: canOpenProofs,
     })
-  }, [data, day, isOwner, all.currentUserId])
+  }, [data, day, isOwner, canOpenProofs, all.currentUserId])
 
   if (!LIVE) return { data: sample, isLoading: false, error: sample ? null : messageFor(friendly('not_allowed')) }
   const mineNow = fetched?.key === key ? fetched : null
@@ -751,6 +806,7 @@ export async function closeCashDay(day: string, countedCentavos: number, note: s
     walkIns: view.walkIns,
     closing: null,
     nameOf: () => '',
+    owner: false,
   }).expected_cash_centavos
   const gymId = activeGymId(db)
   const closing: CashClosing = {
@@ -853,6 +909,7 @@ export async function exportGymData(
         method: p.method,
         reference: p.reference_no,
         recorded_by: nameOf(p.recorded_by),
+        picture: p.proof_path ? 'yes' : 'no',
       }
     })
     const visits: PaymentExportRow[] = view.walkIns.filter((w) => within(w.visited_at)).map((w) => ({
@@ -865,6 +922,7 @@ export async function exportGymData(
       method: w.method,
       reference: w.reference_no,
       recorded_by: nameOf(w.recorded_by),
+      picture: w.proof_path ? 'yes' : 'no',
     }))
     rows = [...paid, ...visits].sort((a, b) => a.at.localeCompare(b.at))
   } else if (kind === 'checkins') {
@@ -1057,6 +1115,7 @@ function sale(
   start: string,
   payment: PaymentInput,
   amountCentavos: number,
+  proofPath: string | null = null,
 ) {
   const membership: Membership = {
     membership_id: newId(),
@@ -1074,6 +1133,7 @@ function sale(
     amount_centavos: amountCentavos,
     method: payment.method,
     reference_no: savedReference(payment),
+    proof_path: proofPath,
     paid_at: new Date().toISOString(),
     recorded_by: currentUserId(),
   }
@@ -1086,13 +1146,15 @@ export interface NewMember {
   email: string
   photoUrl: string
   planId: string
-  payment: PaymentInput
+  payment: MemberPaymentInput
   textConsent: boolean // "May we text you reminders?" (#14)
 }
 
 // Saves the member (with consent), their first membership starting today, and
 // the payment. Returns the new member's id.
 export async function registerMember(input: NewMember): Promise<string> {
+  // The receipt picture first: if it fails, nothing is saved.
+  const proofPath = await uploadProof(input.payment)
   if (LIVE) {
     // The photo goes to private storage first; the database keeps its path.
     const photoPath = await uploadPicture('member-photos', activeGymId(db), input.photoUrl)
@@ -1107,6 +1169,7 @@ export async function registerMember(input: NewMember): Promise<string> {
       p_reference_no: savedReference(input.payment),
       // Sent only when ticked, so this also works before the migration is live.
       ...(input.textConsent ? { p_text_consent: true } : {}),
+      ...(proofPath ? { p_proof_path: proofPath } : {}),
     }, ['members', 'memberships', 'gym'], (memberId) => memberId)
   }
 
@@ -1132,6 +1195,7 @@ export async function registerMember(input: NewMember): Promise<string> {
     todayInManila(),
     input.payment,
     plan.price_centavos,
+    proofPath,
   )
   update({
     members: [...db.members, member],
@@ -1858,9 +1922,10 @@ export function simulateLinkTap(requestId: string, result: LinkResult) {
 export async function renewMembership(
   memberId: string,
   planId: string,
-  payment: PaymentInput,
+  payment: MemberPaymentInput,
   amountCentavos: number,
 ): Promise<Membership> {
+  const proofPath = await uploadProof(payment)
   if (LIVE) {
     return save<Membership>('renew_membership', {
       p_member_id: memberId,
@@ -1868,13 +1933,14 @@ export async function renewMembership(
       p_amount_centavos: amountCentavos,
       p_method: payment.method,
       p_reference_no: savedReference(payment),
+      ...(proofPath ? { p_proof_path: proofPath } : {}),
     }, ['memberships'], memberId)
   }
   const plan = db.plans.find((p) => p.plan_id === planId)!
   const today = todayInManila()
   const own = db.memberships.filter((m) => m.member_id === memberId)
   const start = renewalStartFor(latestRunning(own, today), today)
-  const { membership, paid } = sale(memberId, plan, start, payment, amountCentavos)
+  const { membership, paid } = sale(memberId, plan, start, payment, amountCentavos, proofPath)
   update({
     memberships: [...db.memberships, membership],
     payments: [...db.payments, paid],
@@ -2104,14 +2170,16 @@ export function useTodayWalkIns(): Query<{ walkIns: WalkIn[]; totalCentavos: num
 export async function addWalkIn(input: {
   guestName: string
   amountCentavos: number
-  payment: PaymentInput
+  payment: MemberPaymentInput
 }): Promise<WalkIn> {
+  const proofPath = await uploadProof(input.payment)
   if (LIVE) {
     return save<WalkIn>('record_walk_in', {
       p_guest_name: input.guestName.trim() || null,
       p_amount_centavos: input.amountCentavos,
       p_method: input.payment.method,
       p_reference_no: savedReference(input.payment),
+      ...(proofPath ? { p_proof_path: proofPath } : {}),
     }, ['walkIns'])
   }
   const walkIn: WalkIn = {
@@ -2121,6 +2189,7 @@ export async function addWalkIn(input: {
     amount_centavos: input.amountCentavos,
     method: input.payment.method,
     reference_no: savedReference(input.payment),
+    proof_path: proofPath,
     visited_at: new Date().toISOString(), // always filled in automatically
     recorded_by: currentUserId(),
   }
@@ -2341,6 +2410,26 @@ export async function setStaffActive(userId: string, active: boolean) {
   update({
     appUsers: db.appUsers.map((u) => (u.user_id === userId ? { ...u, is_active: active } : u)),
     gymAuditLog: gymLog(active ? 'staff_enabled' : 'staff_disabled', staff.display_name),
+  })
+}
+
+// The walk-in price only (owner, from the Walk-in screen).
+export async function setWalkInPrice(centavos: number) {
+  if (!Number.isInteger(centavos) || centavos <= 0) throw friendly('bad_price')
+  if (LIVE) {
+    await save('set_walk_in_price', { p_centavos: centavos }, ['gym'])
+    return
+  }
+  if (!isRealOwner()) throw friendly('not_allowed')
+  const id = activeGymId(db)
+  const settings = db.settingsByGym[id] ?? DEFAULT_SETTINGS
+  if (settings.walkInCentavos === centavos) return
+  update({
+    settingsByGym: { ...db.settingsByGym, [id]: { ...settings, walkInCentavos: centavos } },
+    gymAuditLog: gymLog(
+      'walk_in_price_changed',
+      `${formatPeso(settings.walkInCentavos)} to ${formatPeso(centavos)}`,
+    ),
   })
 }
 

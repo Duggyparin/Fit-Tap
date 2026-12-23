@@ -2439,6 +2439,290 @@ select 'Fees: each change is in the audit log with the old and new amounts (2 li
   string_agg(a.detail, ' | ')
 from public.audit_log a where a.action = 'fees_changed';
 
+-- ---------- Walk-in price and receipt pictures (migration 20261226000000) ----------
+reset role;
+-- Finished uploads (files made by the browser). A = gym A, B = gym B.
+insert into storage.objects (bucket_id, name) values
+  ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000001/fittap-test-w1.jpg'),
+  ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000001/fittap-test-renew.jpg'),
+  ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000001/fittap-test-reg.jpg'),
+  ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000001/fittap-test-old.jpg'),
+  ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000001/fittap-test-unused.jpg'),
+  ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000002/fittap-test-b.jpg');
+
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the bucket is private, JPEG/PNG, 500 KB',
+  not b.public and b.file_size_limit = 512000 and b.allowed_mime_types @> array['image/jpeg', 'image/png']
+  and cardinality(b.allowed_mime_types) = 2, b.file_size_limit::text
+from storage.buckets b where b.id = 'member-payment-proofs';
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: one version of each payment function (old ones dropped)',
+  count(*) = 3, string_agg(p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', ' | ')
+from pg_proc p where p.pronamespace = 'public'::regnamespace
+  and p.proname in ('register_member', 'renew_membership', 'record_walk_in');
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: anon cannot run the new functions',
+  not has_function_privilege('anon', 'public.set_walk_in_price(integer)', 'execute')
+  and not has_function_privilege('anon', 'public.record_walk_in(text, integer, text, text, text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.delete_old_payment_proofs()', 'execute')
+  and not has_function_privilege('authenticated', 'public.checked_proof_path(text, uuid)', 'execute'), null;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+
+do $$
+declare
+  v_row public.walk_in;
+begin
+  v_row := public.record_walk_in('Pic Only', 10000, 'gcash', null,
+    'a0000000-0000-4000-8000-000000000001/fittap-test-w1.jpg');
+  insert into fittap_test.results values ('Receipts: GCash with a picture only is saved',
+    v_row.proof_path = 'a0000000-0000-4000-8000-000000000001/fittap-test-w1.jpg' and v_row.reference_no is null,
+    v_row.proof_path);
+end $$;
+do $$
+declare
+  v_row public.walk_in;
+begin
+  v_row := public.record_walk_in('Ref Only', 10000, 'maya', ' 1234 5678 ');
+  insert into fittap_test.results values ('Receipts: Maya with a reference number only is saved (old call still works)',
+    v_row.reference_no = '1234 5678' and v_row.proof_path is null, v_row.reference_no);
+end $$;
+do $$
+begin
+  perform public.record_walk_in('Neither', 10000, 'gcash', '  ', null);
+  insert into fittap_test.results values ('Receipts: GCash with neither is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Receipts: GCash with neither is refused',
+    sqlerrm = 'proof_or_reference_required', sqlerrm);
+end $$;
+do $$
+declare
+  v_row public.walk_in;
+begin
+  v_row := public.record_walk_in('Cash Guest', 10000, 'cash', null, null);
+  insert into fittap_test.results values ('Receipts: cash needs neither', v_row.walkin_id is not null, null);
+end $$;
+do $$
+begin
+  perform public.record_walk_in('Other gym', 10000, 'gcash', null,
+    'a0000000-0000-4000-8000-000000000002/fittap-test-b.jpg');
+  insert into fittap_test.results values ('Receipts: a picture of another gym is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Receipts: a picture of another gym is refused', sqlerrm = 'bad_proof_path', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.record_walk_in('Made up', 10000, 'gcash', null,
+    'a0000000-0000-4000-8000-000000000001/not-uploaded.jpg');
+  insert into fittap_test.results values ('Receipts: a picture that was never uploaded is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Receipts: a picture that was never uploaded is refused', sqlerrm = 'bad_proof_path', sqlerrm);
+end $$;
+do $$
+declare
+  v_ms public.membership;
+  v_p  public.payment;
+begin
+  v_ms := public.renew_membership('d0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+    100000, 'gcash', null, 'a0000000-0000-4000-8000-000000000001/fittap-test-renew.jpg');
+  select * into v_p from public.payment where membership_id = v_ms.membership_id;
+  insert into fittap_test.results values ('Receipts: a renewal with a picture only is saved',
+    v_p.proof_path = 'a0000000-0000-4000-8000-000000000001/fittap-test-renew.jpg', v_p.proof_path);
+end $$;
+do $$
+begin
+  perform public.renew_membership('d0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+    100000, 'maya', '', null);
+  insert into fittap_test.results values ('Receipts: a renewal with neither is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Receipts: a renewal with neither is refused',
+    sqlerrm = 'proof_or_reference_required', sqlerrm);
+end $$;
+do $$
+declare
+  v_member uuid;
+  v_p      public.payment;
+begin
+  v_member := public.register_member('Proof Tester', '0917 000 0077', null,
+    'a0000000-0000-4000-8000-000000000001/proof.jpg', 'test',
+    'c0000000-0000-4000-8000-000000000001', 'gcash', null, false,
+    'a0000000-0000-4000-8000-000000000001/fittap-test-reg.jpg');
+  insert into fittap_test.vars values ('proof_member', v_member::text);
+  select p.* into v_p from public.payment p join public.membership ms on ms.membership_id = p.membership_id
+  where ms.member_id = v_member;
+  insert into fittap_test.results values ('Receipts: a new member with a picture only is saved',
+    v_p.proof_path = 'a0000000-0000-4000-8000-000000000001/fittap-test-reg.jpg', v_p.proof_path);
+end $$;
+do $$
+begin
+  perform public.register_member('No Proof', '0917 000 0078', null,
+    'a0000000-0000-4000-8000-000000000001/np.jpg', 'test',
+    'c0000000-0000-4000-8000-000000000001', 'gcash', null, false, null);
+  insert into fittap_test.results values ('Receipts: a new member paid by GCash with neither is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Receipts: a new member paid by GCash with neither is refused',
+    sqlerrm = 'proof_or_reference_required', sqlerrm);
+end $$;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the owner can open their gym''s pictures', count(*) = 5, count(*) || ' visible'
+from storage.objects where bucket_id = 'member-payment-proofs';
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the owner''s cash report gives the picture path',
+  exists (select 1 from jsonb_array_elements(r -> 'items') i
+          where i ->> 'proof_path' = 'a0000000-0000-4000-8000-000000000001/fittap-test-w1.jpg'
+            and (i ->> 'has_proof')::boolean)
+  and exists (select 1 from jsonb_array_elements(r -> 'items') i
+              where i ->> 'name' = 'Ref Only' and not (i ->> 'has_proof')::boolean), null
+from (select public.cash_day_report(public.manila_today()) as r) x;
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the CSV export says Picture yes/no (never the path)',
+  exists (select 1 from jsonb_array_elements(r -> 'rows') i where i ->> 'name' = 'Pic Only' and i ->> 'picture' = 'yes')
+  and exists (select 1 from jsonb_array_elements(r -> 'rows') i where i ->> 'name' = 'Ref Only' and i ->> 'picture' = 'no')
+  and position('fittap-test-w1' in r::text) = 0, null
+from (select public.export_gym_data('payments', public.manila_today(), public.manila_today()) as r) x;
+
+-- Walk-in price.
+do $$
+begin
+  perform public.set_walk_in_price(0);
+  insert into fittap_test.results values ('Walk-in price: zero is refused', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Walk-in price: zero is refused', sqlerrm = 'bad_price', sqlerrm);
+end $$;
+select public.set_walk_in_price(15000);
+insert into fittap_test.results (name, passed, detail)
+select 'Walk-in price: the owner changes it', g.walk_in_default_centavos = 15000, g.walk_in_default_centavos::text
+from public.gym g where g.gym_id = 'a0000000-0000-4000-8000-000000000001';
+
+-- Staff A: uploads and saves, but cannot open; cannot change the price.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+do $$
+declare
+  v_row public.walk_in;
+begin
+  insert into storage.objects (bucket_id, name)
+  values ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000001/fittap-test-staff.jpg');
+  v_row := public.record_walk_in('Staff Pic', 10000, 'gcash', null,
+    'a0000000-0000-4000-8000-000000000001/fittap-test-staff.jpg');
+  insert into fittap_test.results values ('Receipts: staff can upload a picture and save the walk-in',
+    v_row.proof_path is not null, v_row.proof_path);
+exception when others then
+  insert into fittap_test.results values ('Receipts: staff can upload a picture and save the walk-in', false, sqlerrm);
+end $$;
+do $$
+begin
+  insert into storage.objects (bucket_id, name)
+  values ('member-payment-proofs', 'a0000000-0000-4000-8000-000000000002/fittap-test-staff-b.jpg');
+  insert into fittap_test.results values ('Receipts: staff cannot upload into another gym''s folder', false, 'the upload was accepted');
+exception when others then
+  insert into fittap_test.results values ('Receipts: staff cannot upload into another gym''s folder', sqlstate = '42501', sqlerrm);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: staff cannot open the pictures (not even their own upload)', count(*) = 0, count(*) || ' visible'
+from storage.objects where bucket_id = 'member-payment-proofs';
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: staff''s cash report says "picture added" without the path',
+  exists (select 1 from jsonb_array_elements(r -> 'items') i
+          where i ->> 'name' = 'Staff Pic' and (i ->> 'has_proof')::boolean and i -> 'proof_path' = 'null'::jsonb)
+  and position('fittap-test' in r::text) = 0, null
+from (select public.cash_day_report(public.manila_today()) as r) x;
+do $$
+begin
+  perform public.set_walk_in_price(20000);
+  insert into fittap_test.results values ('Walk-in price: staff cannot change it', false, 'it was saved');
+exception when others then
+  insert into fittap_test.results values ('Walk-in price: staff cannot change it', sqlstate = '42501', sqlerrm);
+end $$;
+
+-- Owner B, the admin (also in View as gym) and anon cannot open gym A's pictures.
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: another gym''s owner cannot open them', count(*) = 0, count(*) || ' visible'
+from storage.objects where bucket_id = 'member-payment-proofs' and name like 'a0000000-0000-4000-8000-000000000001/%';
+select set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the FitTap admin cannot open them', count(*) = 0, count(*) || ' visible'
+from storage.objects where bucket_id = 'member-payment-proofs';
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the admin''s View as gym cash report has no picture paths',
+  position('fittap-test' in r::text) = 0
+  and exists (select 1 from jsonb_array_elements(r -> 'items') i where (i ->> 'has_proof')::boolean), null
+from (select public.cash_day_report(public.manila_today(), 'a0000000-0000-4000-8000-000000000001') as r) x;
+reset role;
+set local role anon;
+do $$
+declare
+  v_n integer;
+begin
+  select count(*) into v_n from storage.objects where bucket_id = 'member-payment-proofs';
+  insert into fittap_test.results values ('Receipts: anon cannot open them', v_n = 0, v_n || ' visible');
+exception when others then
+  insert into fittap_test.results values ('Receipts: anon cannot open them', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+
+insert into fittap_test.results (name, passed, detail)
+select 'Walk-in price: the change is in the gym log (old to new)', count(*) = 1, string_agg(detail, ' | ')
+from public.gym_audit_log where action = 'walk_in_price_changed' and detail like '% to %';
+
+-- The table rule: GCash/Maya without number and without picture cannot exist.
+do $$
+begin
+  update public.walk_in set proof_path = null where guest_name = 'Pic Only';
+  insert into fittap_test.results values ('Receipts: the table refuses GCash without number and picture', false, 'it was changed');
+exception when others then
+  insert into fittap_test.results values ('Receipts: the table refuses GCash without number and picture', sqlstate = '23514', sqlerrm);
+end $$;
+
+-- 90 days: an old GCash payment with a picture and no number.
+insert into public.payment (gym_id, membership_id, amount_centavos, method, reference_no, proof_path, paid_at) values
+  ('a0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000003', 100000, 'gcash', null,
+   'a0000000-0000-4000-8000-000000000001/fittap-test-old.jpg', now() - interval '91 days');
+do $$
+declare
+  v_n integer;
+begin
+  v_n := public.delete_old_payment_proofs();
+  insert into fittap_test.results values ('Receipts 90 days: one old picture is deleted', v_n = 1, v_n::text);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts 90 days: the payment stays, marked "picture deleted" (no reference number)',
+  count(*) = 1 and bool_and(p.proof_path is null and p.proof_deleted_at is not null and p.reference_no is null), count(*)::text
+from public.payment p
+where p.membership_id = 'e0000000-0000-4000-8000-000000000003' and p.method = 'gcash';
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts 90 days: the file is on the cleanup list, newer pictures stay',
+  exists (select 1 from public.storage_cleanup c where c.bucket = 'member-payment-proofs'
+          and c.path = 'a0000000-0000-4000-8000-000000000001/fittap-test-old.jpg')
+  and exists (select 1 from public.walk_in w where w.proof_path = 'a0000000-0000-4000-8000-000000000001/fittap-test-w1.jpg'), null;
+
+-- Cleanup sweep: used pictures stay, the unused upload goes.
+update storage.objects set created_at = now() - interval '2 days'
+where bucket_id = 'member-payment-proofs' and name like '%fittap-test-%';
+select public.queue_orphan_files();
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the cleanup sweep keeps used pictures and lists the unused one',
+  bool_or(c.path like '%fittap-test-unused.jpg')
+  and not bool_or(c.path like '%fittap-test-w1.jpg' or c.path like '%fittap-test-renew.jpg'
+                  or c.path like '%fittap-test-reg.jpg' or c.path like '%fittap-test-staff.jpg'),
+  string_agg(c.path, ' | ')
+from public.storage_cleanup c where c.bucket = 'member-payment-proofs';
+
+-- Anonymizing a member deletes their receipt pictures.
+select public.anonymize_member_row((select v from fittap_test.vars where k = 'proof_member')::uuid, null, null);
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: anonymizing a member deletes their pictures (payment stays)',
+  count(*) = 1 and bool_and(p.proof_path is null and p.proof_deleted_at is not null)
+  and exists (select 1 from public.storage_cleanup c where c.bucket = 'member-payment-proofs'
+              and c.path = 'a0000000-0000-4000-8000-000000000001/fittap-test-reg.jpg'), count(*)::text
+from public.payment p join public.membership ms on ms.membership_id = p.membership_id
+where ms.member_id = (select v from fittap_test.vars where k = 'proof_member')::uuid;
+insert into fittap_test.results (name, passed, detail)
+select 'Receipts: the 90-day job runs every day', count(*) = 1, max(schedule)
+from cron.job where jobname = 'fittap-payment-proofs-90-days';
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare

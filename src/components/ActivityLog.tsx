@@ -31,6 +31,7 @@ const ACTION: Record<GymAuditAction, string> = {
   text_template_changed: 'Reminder text changed',
   cash_closed: 'Cash counted (day closed)',
   data_exported: 'Data exported (CSV)',
+  walk_in_price_changed: 'Walk-in price changed',
 }
 
 // What the owner, staff or the system changed in this gym, newest first.

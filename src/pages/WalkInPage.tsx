@@ -1,13 +1,24 @@
-import { CircleCheck, Clock, DoorOpen } from 'lucide-react'
+import { CircleCheck, Clock, DoorOpen, Pencil } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import Button from '../components/Button'
 import EmptyState from '../components/EmptyState'
 import Field from '../components/Field'
+import ErrorNote from '../components/ErrorNote'
 import Icon from '../components/Icon'
+import Modal from '../components/Modal'
 import PaymentFields from '../components/PaymentFields'
-import { addWalkIn, useSettings, useTodayWalkIns } from '../lib/data'
+import ProofButton from '../components/ProofButton'
+import { proofOf, receiptLines } from '../lib/proof'
+import {
+  addWalkIn,
+  setWalkInPrice,
+  useIsRealOwner,
+  useSettings,
+  useTodayWalkIns,
+  useUserName,
+} from '../lib/data'
 import { formatPeso, formatTime } from '../lib/format'
-import { METHOD_LABEL, NEW_PAYMENT, parsePesos, referenceError } from '../lib/payments'
+import { memberPaymentError, METHOD_LABEL, NEW_MEMBER_PAYMENT, parsePesos } from '../lib/payments'
 import { useNow } from '../lib/useNow'
 import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
@@ -18,11 +29,14 @@ export default function WalkInPage() {
   const now = useNow(5_000)
   const settings = useSettings().data
   const today = useTodayWalkIns().data
+  const isOwner = useIsRealOwner()
+  const nameOf = useUserName()
+  const [changingPrice, setChangingPrice] = useState(false)
 
   const [name, setName] = useState('')
   // null = use the gym's default price.
   const [typed, setTyped] = useState<string | null>(null)
-  const [payment, setPayment] = useState(NEW_PAYMENT)
+  const [payment, setPayment] = useState(NEW_MEMBER_PAYMENT)
   const [tried, setTried] = useState(false)
   const [last, setLast] = useState<WalkIn | null>(null)
   const record = useAction()
@@ -31,7 +45,7 @@ export default function WalkInPage() {
   const amount = parsePesos(amountText)
   const errors = {
     amount: amount === null ? 'Enter an amount above zero.' : null,
-    reference: referenceError(payment),
+    reference: memberPaymentError(payment),
   }
 
   function submit(event: FormEvent) {
@@ -43,7 +57,7 @@ export default function WalkInPage() {
       // Ready for the next guest.
       setName('')
       setTyped(null)
-      setPayment(NEW_PAYMENT)
+      setPayment(NEW_MEMBER_PAYMENT)
       setTried(false)
     })
   }
@@ -51,6 +65,26 @@ export default function WalkInPage() {
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
       <h1 className="text-2xl font-bold text-navy">Walk-in</h1>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card p-4">
+        <p className="text-lg">
+          Price: <strong className="tabular-nums">{formatPeso(settings.walkInCentavos)}</strong>
+        </p>
+        {isOwner && (
+          <Button variant="secondary" icon={Pencil} className="ml-auto" onClick={() => setChangingPrice(true)}>
+            Change price
+          </Button>
+        )}
+      </div>
+      {changingPrice && (
+        <PriceDialog
+          centavos={settings.walkInCentavos}
+          onClose={() => setChangingPrice(false)}
+          onSaved={() => {
+            setTyped(null) // the form shows the new price at once
+            setChangingPrice(false)
+          }}
+        />
+      )}
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <form onSubmit={submit} noValidate className="flex flex-col gap-4">
           <Field
@@ -70,9 +104,10 @@ export default function WalkInPage() {
           />
           <PaymentFields
             value={payment}
-            onChange={setPayment}
+            onChange={(value) => setPayment({ ...payment, ...value })}
             error={tried ? errors.reference : null}
             qrAmount={amount}
+            proof={{ value: payment.proof, onChange: (proof) => setPayment({ ...payment, proof }) }}
           />
           <p className="flex items-center gap-3 rounded-xl border border-line bg-card p-4 text-sm">
             <Icon icon={Clock} className="text-ink-muted" />
@@ -120,12 +155,22 @@ export default function WalkInPage() {
           ) : (
             <ul className="divide-y divide-line rounded-xl border border-line bg-card">
               {today.walkIns.map((w) => (
-                <li key={w.walkin_id} className="flex items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
+                <li key={w.walkin_id} className="flex items-start justify-between gap-3 p-4">
+                  <div className="flex min-w-0 flex-col items-start gap-1">
                     <p className="font-semibold">{w.guest_name ?? 'Walk-in guest'}</p>
                     <p className="text-sm text-ink-muted">
                       {formatTime(w.visited_at)} · {METHOD_LABEL[w.method]}
                     </p>
+                    <ProofButton
+                      proof={proofOf(w)}
+                      title={w.guest_name ?? 'Walk-in guest'}
+                      lines={receiptLines({
+                        amountCentavos: w.amount_centavos,
+                        method: w.method,
+                        at: w.visited_at,
+                        recordedBy: nameOf(w.recorded_by),
+                      })}
+                    />
                   </div>
                   <span className="font-semibold">{formatPeso(w.amount_centavos)}</span>
                 </li>
@@ -135,5 +180,56 @@ export default function WalkInPage() {
         </section>
       </div>
     </div>
+  )
+}
+
+// "Change price": the owner sets the walk-in price (also in Settings).
+function PriceDialog({
+  centavos,
+  onClose,
+  onSaved,
+}: {
+  centavos: number
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const online = useOnline()
+  const action = useAction()
+  const [text, setText] = useState(String(centavos / 100))
+  const [tried, setTried] = useState(false)
+  const value = parsePesos(text)
+  const error = value === null ? 'Enter a price above zero.' : null
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (value === null) return setTried(true)
+    void action.run(async () => {
+      await setWalkInPrice(value)
+      onSaved()
+    })
+  }
+
+  return (
+    <Modal title="Walk-in price" onClose={onClose}>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <Field
+          label="Walk-in price"
+          prefix="₱"
+          inputMode="decimal"
+          data-autofocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          error={tried ? error : null}
+          hint="Staff can still type another amount for one guest."
+        />
+        <ErrorNote message={action.error} />
+        <Button type="submit" loading={action.busy} disabled={!online || action.busy}>
+          {action.busy ? 'Saving…' : 'Save price'}
+        </Button>
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+      </form>
+    </Modal>
   )
 }
