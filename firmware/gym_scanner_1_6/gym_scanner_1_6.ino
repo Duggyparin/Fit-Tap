@@ -1,12 +1,24 @@
 // =====================================================================
-// FitTap Gym NFC Scanner - firmware 1.5.0 (online-only)
+// FitTap Gym NFC Scanner - firmware 1.6.0 (online-only)
 // ESP32 DevKit (classic ESP32-WROOM-32) + PN532 (SPI) + SSD1306 OLED +
 // LEDs + buzzer + setup button (GPIO 4 to GND).
 //
-// 1.4.0 (firmware/gym_scanner/) stays the working fallback; this folder is
-// the new version. Plan and decisions: docs/roadmap.md "Scanner Wi-Fi setup".
+// 1.4.0 (firmware/gym_scanner/) and 1.5.0 (firmware/gym_scanner_1_5/) stay
+// the working fallbacks; this folder is the new version.
 //
-// New in 1.5.0 (#34, #35, #36):
+// New in 1.6.0: one program for every scanner.
+// - The scanner token is pasted on the FitTap-Setup page and kept in flash
+//   (token_store.h, rules in token_rules.h). SCANNER_TOKEN in secrets.h is
+//   only an optional fallback; CHECKIN_URL stays in secrets.h.
+// - A new token is "on trial" and the old one is kept until the server
+//   accepts one: the new one is tried first, then right away the old one.
+//   The accepted one stays, the other is deleted. Both refused: both kept,
+//   "Not active / Check FitTap Admin", tried again every 2 minutes. A newly
+//   accepted token forgets the website's Wi-Fi list (version 0).
+// - No token at all: setup mode (page only), with no time limit.
+// - The token is never shown or printed, and never goes over Bluetooth.
+//
+// From 1.5.0 (#34, #35, #36):
 // - Wi-Fi networks are kept in flash, not in secrets.h: the "local" network
 //   set in setup mode (tried first), then up to 3 from the website (sent in
 //   the heartbeat reply), then the optional WIFI_SSID in secrets.h. Tried in
@@ -49,15 +61,16 @@
 #include "esp_bt.h"
 #include "esp_task_wdt.h"
 #include "esp_system.h"
-#include "secrets.h"     // CHECKIN_URL, SCANNER_TOKEN, optional WIFI_SSID/WIFI_PASS
+#include "secrets.h"     // CHECKIN_URL, optional SCANNER_TOKEN and WIFI_SSID/WIFI_PASS
 #include "ca_roots.h"    // CA_ROOTS: public root certificates
 #include "wifi_store.h"
+#include "token_store.h" // the token in flash (never printed)
 
 #ifdef FITTAP_TEST_HANG
 #warning "TESTING ONLY: FITTAP_TEST_HANG is on, this scanner will hang on purpose. Never use it at a gym."
 #endif
 
-const char *FIRMWARE_VERSION = "1.5.0";
+const char *FIRMWARE_VERSION = "1.6.0";
 
 // ---------- Pins ----------
 #define PN532_SS 5          // PN532 chip select (SCK 18, MISO 19, MOSI 23)
@@ -70,6 +83,7 @@ const int SETUP_BUTTON = 4; // to GND; internal pull-up, pressed = LOW
 // ---------- Settings ----------
 const unsigned long SAME_CARD_IGNORE_MS = 3000;    // ignore the same card for 3 s
 const unsigned long HEARTBEAT_MS        = 120000;  // "still here" every 2 minutes
+const unsigned long WRONG_TOKEN_SHOW_MS = 60000;   // "Wrong token" stays on the screen 1 minute
 const unsigned long QUIET_AFTER_TAP_MS  = 3000;    // no heartbeat right after a tap
 const uint16_t      READ_TIMEOUT_MS     = 200;     // how long to wait for a card
 const uint16_t      HTTP_TIMEOUT_MS     = 4000;    // how long to wait for the server
@@ -96,7 +110,10 @@ char          lastUid[21]     = "";
 unsigned long lastTapMs       = 0;
 unsigned long lastHeartbeatMs = 0;
 bool          heartbeatSent   = false;
-bool          revoked         = false;
+bool          revoked         = false;   // token refused (revoked, rotated or in stock)
+bool          notActive       = false;   // new (and old) token refused: both kept, keeps trying
+bool          wrongTokenShown = false;   // new token refused, back to the old one
+unsigned long wrongTokenMs    = 0;
 bool          linkWaiting     = false;
 char          linkName[24]    = "";
 bool          everConnected   = false;   // since this start
@@ -189,12 +206,15 @@ void showText(const char *line1, const char *line2) {
 void showIdle() {
   char line[32];
   if (!readerOk) showText("Reader", "not found");
-  else if (revoked) showText("Stopped", "Scanner revoked");
+  else if (revoked) showLines("Stopped", "Scanner revoked", "Hold button 5 s", "to set it up again");
+  else if (notActive) showLines("Not active", "Check FitTap Admin", "Trying every 2 min", "Hold button 5 s");
   else if (WiFi.status() != WL_CONNECTED) {
     if (tryingIndex >= 0) {
       snprintf(line, sizeof(line), "%.21s", candidates[tryingIndex].ssid);
       showText("Wi-Fi...", line);
     } else showText("Offline", "See front desk");
+  } else if (wrongTokenShown) {
+    showLines("Token", "Wrong token", "The old token is", "back in use");
   } else if (linkWaiting) {
     snprintf(line, sizeof(line), "Tap card for %s", linkName);
     showText("Link card", line);
@@ -242,7 +262,7 @@ bool setupButtonShortPress() {
 
 void enterSetupMode(const char *why) {
   Serial.printf("Entering Wi-Fi setup mode: %s\n", why);
-  showText("Wi-Fi setup", "Restarting...");
+  showText("Setup mode", "Restarting...");
   WifiStore::setBootMode(MODE_SETUP_BOTH);
   delay(500);
   ESP.restart();
@@ -339,7 +359,7 @@ int postJson(const JsonDocument &request, JsonDocument &reply) {
   http.setTimeout(HTTP_TIMEOUT_MS);
   if (!http.begin(client, CHECKIN_URL)) return 0;
   http.addHeader("Content-Type", "application/json");
-  http.addHeader("x-scanner-token", SCANNER_TOKEN);
+  http.addHeader("x-scanner-token", currentToken());   // never printed
   char body[384];
   serializeJson(request, body, sizeof(body));
   int code = http.POST((uint8_t *)body, strlen(body));
@@ -396,9 +416,26 @@ void sendHeartbeat() {
   int code = postJson(request, reply);
   logHeap("after https");
 
-  bool wasRevoked = revoked, wasWaiting = linkWaiting;
+  bool wasRevoked = revoked, wasWaiting = linkWaiting, wasNotActive = notActive;
+  // The token rules decide what the answer means for a token on trial. A
+  // newly accepted token forgets the website's Wi-Fi list first (version 0):
+  // list numbers count per gym, so the old gym's list must not stay.
+  tokenrules::Verdict verdict = tokenrules::onAnswer(tokenKv, tokenState, code, [] {
+    store.saveServer(0, nullptr, 0);
+  });
   if (code == 200) {
     revoked = false;
+    notActive = false;
+    if (verdict == tokenrules::V_CONFIRMED) {
+      Serial.println("Token: the new token is accepted; the old token and the website's Wi-Fi list are deleted");
+      wrongTokenShown = false;
+      buildCandidates();   // the network set on the scanner itself stays
+    } else if (verdict == tokenrules::V_WRONG_TOKEN) {
+      Serial.println("Token: the new token was refused, the old token is accepted and stays");
+      wrongTokenShown = true;
+      wrongTokenMs = millis();
+      showIdle();
+    }
     linkWaiting = reply["pending_link"] | false;
     strlcpy(linkName, reply["name"] | "", sizeof(linkName));
     Serial.println(linkWaiting ? "Heartbeat: ok (link request waiting)" : "Heartbeat: ok");
@@ -420,13 +457,25 @@ void sendHeartbeat() {
       }
     }
   } else if (code == 401) {
-    revoked = true;
     linkWaiting = false;
-    Serial.println("Heartbeat: token refused (wrong, rotated or revoked)");
+    if (verdict == tokenrules::V_TRY_OLD) {
+      // The new token was refused: ask again right away with the old one.
+      heartbeatSent = false;
+      Serial.println("Heartbeat: the new token was refused; trying the old token");
+    } else if (verdict == tokenrules::V_NOT_ACTIVE) {
+      // Both kept; the next heartbeat (2 minutes) tries the new one first again.
+      revoked = false;
+      notActive = true;
+      Serial.println("Heartbeat: token refused; not active yet (both tokens kept, trying again in 2 minutes)");
+    } else {
+      revoked = true;
+      notActive = false;
+      Serial.println("Heartbeat: token refused (wrong, rotated or revoked)");
+    }
   } else {
     Serial.printf("Heartbeat: no answer (%d)\n", code);
   }
-  if (revoked != wasRevoked || linkWaiting != wasWaiting) showIdle();
+  if (revoked != wasRevoked || linkWaiting != wasWaiting || notActive != wasNotActive) showIdle();
 }
 
 CheckResult checkOnline(const char *uid) {
@@ -473,7 +522,11 @@ const char *denyReason(const char *reason) {
 void handleResult(const CheckResult &r) {
   char line[32];
   if (!r.answered) {
-    if (r.httpCode == 401) { revoked = true; showText("Stopped", "Scanner revoked"); }
+    if (r.httpCode == 401) {
+      // Only the heartbeat decides about a token on trial: ask it now.
+      if (tokenState.trial) { heartbeatSent = false; showText("Stopped", "Checking token"); }
+      else { revoked = true; showText("Stopped", "Scanner revoked"); }
+    }
     else if (r.httpCode > 0) showText("Error", "See front desk");
     else showText("Offline", "See front desk");
     signal(false);
@@ -556,12 +609,37 @@ void checkReader() {
 //   !heap                  show free memory
 //   !reader                unplug / plug in the simulated card reader
 //   !hang                  hang on purpose (the watchdog must restart it)
+//   !token <token>         save a token, like the setup page (never printed back)
+//   !tokeninfo             where the token comes from and if it is on trial
+//   !tokenclear            delete the token in flash (then: setup mode)
+const char *TEST_HELP = "Commands: !nets !add ssid,pass !local ssid,pass !forget !clear !setup !heap !reader !hang "
+                        "!token <token> !tokeninfo !tokenclear";
+
 void testCommand(char *line) {
   char *arg = strchr(line, ' ');
   if (arg) *arg++ = 0;
+  if (!strcmp(line, "!token")) {
+    // The whole rest of the line, spaces included (they are cleaned away).
+    char msg[140];
+    bool changed = false;
+    tokenrules::pasteToken(tokenKv, tokenState, arg, BUILT_IN_TOKEN, changed, msg, sizeof(msg));
+    if (arg) memset(arg, 0, strlen(arg));   // wipe the typed line
+    Serial.printf("%s Token: %s\n", msg, tokenSource());   // never the token
+    if (changed) heartbeatSent = false;   // try it now
+    return;
+  }
   char *comma = arg ? strchr(arg, ',') : nullptr;
   if (comma) *comma++ = 0;
-  if (!strcmp(line, "!nets")) buildCandidates();
+  if (!strcmp(line, "!tokeninfo")) Serial.printf("Token: %s%s\n", tokenSource(), tokenState.old[0] ? ", old token kept" : "");
+  else if (!strcmp(line, "!tokenclear")) {
+    tokenKv.remove(tokenrules::KEY_TOKEN);
+    tokenKv.remove(tokenrules::KEY_OLD);
+    tokenKv.remove(tokenrules::KEY_TRIAL);
+    loadToken();
+    Serial.printf("Token in flash deleted. Token: %s\n", tokenSource());
+    if (!hasToken()) enterSetupMode("no token");
+  }
+  else if (!strcmp(line, "!nets")) buildCandidates();
   else if (!strcmp(line, "!heap")) logHeap("now");
   else if (!strcmp(line, "!hang")) hangForTest();
   else if (!strcmp(line, "!reader")) {
@@ -579,7 +657,7 @@ void testCommand(char *line) {
     WifiStore::copyNet(nets[n++], arg, comma ? comma : "");
     store.saveServer(store.version, nets, n);
     buildCandidates();
-  } else Serial.println("Commands: !nets !add ssid,pass !local ssid,pass !forget !clear !setup !heap !reader !hang");
+  } else Serial.println(TEST_HELP);
 }
 
 bool readCard(char *id, size_t size) {
@@ -639,6 +717,7 @@ void setup() {
   displayOk = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   if (!displayOk) Serial.println("OLED not found (optional, continuing)");
   store.load();
+  loadToken();
 
   WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) lastDisconnectReason = info.wifi_sta_disconnected.reason;
@@ -646,9 +725,15 @@ void setup() {
 
   BootMode mode = WifiStore::bootMode();
   Serial.printf("\nFitTap %s, boot mode %u\n", FIRMWARE_VERSION, mode);
+  Serial.printf("Token: %s\n", tokenSource());   // where it comes from, never the token
   logHeap("boot");
   if (esp_reset_reason() == ESP_RST_TASK_WDT) Serial.println("Restarted by the watchdog: the program was hanging.");
   startWatchdog();
+  // No token yet: setup mode (the page only; it has no time limit then).
+  if (mode == MODE_NORMAL && !hasToken()) {
+    Serial.println("No token yet: setup mode until a token is pasted on the setup page");
+    mode = MODE_SETUP_PAGE;
+  }
   if (mode != MODE_NORMAL) setupmode::run(mode);   // never returns
 
   // Normal mode: give the Bluetooth memory back (it cannot be used again
@@ -662,7 +747,7 @@ void setup() {
 
 #ifdef SIMULATED_READER
   Serial.println("TEST MODE: no NFC reader. Type a card ID (8, 14 or 20 hex characters) and press Enter.");
-  Serial.println("Test commands: !nets !add ssid,pass !local ssid,pass !forget !clear !setup !heap !reader !hang");
+  Serial.println(TEST_HELP);
 #endif
   readerOk = startReader();
   readerCheckedMs = millis();
@@ -695,6 +780,12 @@ void loop() {
   // Setup button held 5 seconds.
   if (setupButtonPressedFor(SETUP_HOLD_MS)) enterSetupMode("setup button");
 
+  // "Wrong token" has been on the screen long enough.
+  if (wrongTokenShown && millis() - wrongTokenMs >= WRONG_TOKEN_SHOW_MS) {
+    wrongTokenShown = false;
+    showIdle();
+  }
+
   bool due = !heartbeatSent || millis() - lastHeartbeatMs >= HEARTBEAT_MS;
   // No heartbeat without a working reader: "Online" must mean "can read cards".
   if (readerOk && due && millis() - lastTapMs >= QUIET_AFTER_TAP_MS && WiFi.status() == WL_CONNECTED) sendHeartbeat();
@@ -710,7 +801,7 @@ void loop() {
   lastTapMs = millis();
 
   Serial.printf("Card: %s\n", id);
-  showText("Checking...", "");
+  showText("Checking", "");
   CheckResult result = checkOnline(id);
   if (result.answered) lastHeartbeatMs = millis();
   handleResult(result);

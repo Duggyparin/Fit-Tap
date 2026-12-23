@@ -1,4 +1,4 @@
-// secrets.h for the Wokwi simulator ONLY (firmware 1.5.0). In Wokwi, create
+// secrets.h for the Wokwi simulator ONLY (firmware 1.6.0). In Wokwi, create
 // a file named secrets.h and paste this in. Never use this on a real scanner.
 #pragma once
 
@@ -12,6 +12,8 @@
 
 // A TEST scanner's token: register a scanner named "Wokwi test" in
 // FitTap Admin > Scanners, use its token here, and REVOKE it when you are done.
+// In 1.6.0 this is optional: leave it as it is (not a valid token) and type
+// "!token <token>" in the Serial Monitor instead, like the setup page.
 #define SCANNER_TOKEN "<token of the Wokwi test scanner>"
 
 // No NFC reader in Wokwi: type card IDs (and !commands) in the Serial Monitor.

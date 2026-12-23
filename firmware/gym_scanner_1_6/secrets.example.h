@@ -1,14 +1,18 @@
-// Firmware 1.5.0: copy this file to secrets.h (same folder) and fill it in.
+// Firmware 1.6.0: copy this file to secrets.h (same folder) and fill it in.
+// One secrets.h for every scanner: each scanner gets its own token on the
+// FitTap-Setup page, so the same program goes on every scanner.
 // secrets.h is in .gitignore: it is never uploaded to GitHub.
 #pragma once
 
 // Your Supabase project address + /functions/v1/checkin
 #define CHECKIN_URL   "https://<project-ref>.supabase.co/functions/v1/checkin"
-// The token shown ONCE in FitTap Admin > Scanners > Register scanner
-// (or Rotate token). Paste it exactly; it is about 48 letters and digits.
-#define SCANNER_TOKEN "<token from FitTap Admin>"
+// OPTIONAL in 1.6.0: leave it out. The token shown ONCE in FitTap Admin >
+// Scanners is pasted on the scanner's FitTap-Setup page instead and kept in
+// the scanner's flash. Only if you remove the "//" below does this token
+// work as a fallback, while the flash has no token (the old way, 1.5.0).
+// #define SCANNER_TOKEN "<token from FitTap Admin>"
 
-// OPTIONAL in 1.5.0: a first network, tried LAST (after the network set in
+// OPTIONAL: a first network, tried LAST (after the network set in
 // setup mode and the website's list). Leave these two lines out and the
 // scanner starts in Wi-Fi setup mode instead, where the owner picks the
 // network on the spot. 2.4 GHz networks only.
