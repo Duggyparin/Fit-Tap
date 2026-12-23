@@ -10,7 +10,7 @@ import { todayInManila } from './format'
 import { addMonth } from './platform'
 
 // draft3: real support email (2026-12-15). draft4: text reminders (2026-12-23).
-// draft5: receipt pictures of GCash/Maya payments (2026-12-26).
+// draft5: receipt pictures of GCash/Maya payments (2026-12-23).
 export const PRIVACY_VERSION = '2026-12-draft5'
 export const PRIVACY_STATUS = 'DRAFT - to be reviewed'
 export const RETENTION_MONTHS = 12 // after the last membership ends
@@ -67,7 +67,7 @@ export function privacyNotice(
 // The public privacy policy of the website (/privacy): for owners, staff and
 // anyone who signs in with Google. DRAFT, not yet checked by a lawyer. Keep it
 // true: when FitTap stores or shares something new, change it here too.
-export const SITE_PRIVACY_UPDATED = 'December 26, 2026'
+export const SITE_PRIVACY_UPDATED = 'December 23, 2026'
 
 export function sitePrivacyPolicy(): { title: string; text: string[] }[] {
   return [

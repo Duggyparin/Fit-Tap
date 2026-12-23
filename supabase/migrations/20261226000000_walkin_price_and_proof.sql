@@ -1,5 +1,5 @@
 -- =====================================================================
--- FitTap: walk-in price and proof of payment (2026-12-26).
+-- FitTap: walk-in price and proof of payment (built 2026-12-23).
 --
 -- 1. set_walk_in_price(): the owner changes only the walk-in price from the
 --    Walk-in screen (above zero), without touching the other settings.
