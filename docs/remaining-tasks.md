@@ -147,8 +147,13 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **Owner guide (#4)**: short videos in Filipino or Bisaya (S1).
 - [x] **Move scanners** between stock, gym and repair on the website (S4).
       Built 2026-12-23 on branch `move-scanner` (migration `20261224000000`,
-      rules check 0 of 256). Still to do: phone test, release, then one move on
+      rules check 0 of 260). Still to do: phone test, release, then one move on
       a real scanner (FitTap-Complete.md 12.3 C8, install steps 9.7).
+
+- [ ] **Change a gym's fees after the gym is made**: the admin cannot do it
+      today (only the billing cycle and the discount can change). Until then,
+      set both fees in Access requests > Approve > A new gym (or Admin > Gyms >
+      Add gym). FitTap-Complete.md 12.3 C9.
 
 ## Part D: after one gym is using it
 
