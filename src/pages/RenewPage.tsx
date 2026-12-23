@@ -15,7 +15,7 @@ import SuccessPanel from '../components/SuccessPanel'
 import { renewMembership, useMember, usePlans, type MemberDetail } from '../lib/data'
 import { formatDate, formatPeso, formatRange, todayInManila } from '../lib/format'
 import { endDateFor, latestRunning, renewalStartFor } from '../lib/membership'
-import { NEW_PAYMENT, parsePesos, referenceError } from '../lib/payments'
+import { memberPaymentError, NEW_MEMBER_PAYMENT, parsePesos } from '../lib/payments'
 import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 import type { Membership } from '../types'
@@ -67,7 +67,7 @@ function RenewForm({ record, onChange }: { record: MemberDetail; onChange: () =>
   const plan = plans.find((p) => p.plan_id === planId)
   // null = use the plan price; a string = staff typed another amount.
   const [typed, setTyped] = useState<string | null>(null)
-  const [payment, setPayment] = useState(NEW_PAYMENT)
+  const [payment, setPayment] = useState(NEW_MEMBER_PAYMENT)
   const [tried, setTried] = useState(false)
   const [saved, setSaved] = useState<Membership | null>(null)
   const renew = useAction()
@@ -99,7 +99,7 @@ function RenewForm({ record, onChange }: { record: MemberDetail; onChange: () =>
   const amount = parsePesos(amountText)
   const errors = {
     amount: amount === null ? 'Enter an amount above zero.' : null,
-    reference: referenceError(payment),
+    reference: memberPaymentError(payment),
   }
 
   function submit(event: FormEvent) {
@@ -164,9 +164,10 @@ function RenewForm({ record, onChange }: { record: MemberDetail; onChange: () =>
         />
         <PaymentFields
           value={payment}
-          onChange={setPayment}
+          onChange={(value) => setPayment({ ...payment, ...value })}
           error={tried ? errors.reference : null}
           qrAmount={amount}
+          proof={{ value: payment.proof, onChange: (proof) => setPayment({ ...payment, proof }) }}
         />
         {renew.error && (
           <p role="alert" className="rounded-xl border border-danger bg-card p-4 text-sm font-semibold">

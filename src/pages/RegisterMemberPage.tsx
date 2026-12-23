@@ -13,7 +13,7 @@ import { registerMember, useMembers, usePlans } from '../lib/data'
 import { formatDate, formatPeso, todayInManila } from '../lib/format'
 import { formatPhoneInput, isValidPhone } from '../lib/members'
 import { endDateFor } from '../lib/membership'
-import { NEW_PAYMENT, referenceError } from '../lib/payments'
+import { memberPaymentError, NEW_MEMBER_PAYMENT } from '../lib/payments'
 import { useAction } from '../lib/useAction'
 import { useOnline } from '../lib/useOnline'
 
@@ -38,7 +38,7 @@ export default function RegisterMemberPage() {
       return (active.find((p) => p.duration_days === 30) ?? active[0])?.plan_id ?? ''
     },
   )
-  const [payment, setPayment] = useState(NEW_PAYMENT)
+  const [payment, setPayment] = useState(NEW_MEMBER_PAYMENT)
   const [tried, setTried] = useState(false)
   const [showNotice, setShowNotice] = useState(false)
   const register = useAction()
@@ -52,7 +52,7 @@ export default function RegisterMemberPage() {
       email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim()) ? 'Check the email address.' : null,
     photo: !photo ? 'Take the member’s photo.' : null,
     consent: !consent ? 'The member must give consent.' : null,
-    reference: referenceError(payment),
+    reference: memberPaymentError(payment),
   }
   const invalid = Object.values(errors).some(Boolean)
   const show = (error: string | null) => (tried ? error : null)
@@ -152,9 +152,10 @@ export default function RegisterMemberPage() {
             <PlanPicker plans={plans} value={planId} onChange={setPlanId} />
             <PaymentFields
               value={payment}
-              onChange={setPayment}
+              onChange={(value) => setPayment({ ...payment, ...value })}
               error={show(errors.reference)}
               qrAmount={plan.price_centavos}
+              proof={{ value: payment.proof, onChange: (proof) => setPayment({ ...payment, proof }) }}
             />
 
             <dl className="rounded-xl border border-line bg-card p-4 text-sm">
