@@ -3064,8 +3064,8 @@ select set_config('request.jwt.claims', '', true);
 insert into fittap_test.results (name, passed, detail)
 select 'Billing receipts: the admin gets a bell and an email "receipt to check"; the gym log has it',
   (select count(*) from public.notification n where n.user_id = 'b0000000-0000-4000-8000-000000000005' and n.kind = 'receipt_to_check') = 4
-  and (select count(*) from public.email_outbox e where e.kind = 'bill_receipt' and e.audience = 'admin') = 4
-  and (select count(*) from public.gym_audit_log l where l.action = 'fittap_receipt_sent') = 4, null;
+  and (select count(*) from public.email_outbox e where e.kind = 'bill_receipt' and e.audience = 'admin' and e.gym_id::text like 'a1000000-%') = 4
+  and (select count(*) from public.gym_audit_log l where l.action = 'fittap_receipt_sent' and l.gym_id::text like 'a1000000-%') = 4, null;
 
 select fittap_test.run_days(fittap_test.d(1), fittap_test.d(5), array[fittap_test.g(10), fittap_test.g(11), fittap_test.g(12), fittap_test.g(13)]);
 insert into fittap_test.results (name, passed, detail)
@@ -3189,8 +3189,8 @@ select 'Billing privacy: another gym''s owner sees none of their receipts or pic
 select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
 insert into fittap_test.results (name, passed, detail)
 select 'Billing privacy: the FitTap admin opens all receipts and pictures',
-  (select count(*) from public.gym_receipt) = 5
-  and (select count(*) from storage.objects where bucket_id = 'fittap-receipts') >= 5, null;
+  (select count(*) from public.gym_receipt where gym_id::text like 'a1000000-%') = 5
+  and (select count(*) from storage.objects where bucket_id = 'fittap-receipts' and name like 'a1000000-%') >= 5, null;
 reset role;
 select set_config('request.jwt.claims', '', true);
 set local role anon;

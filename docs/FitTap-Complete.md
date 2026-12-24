@@ -571,7 +571,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 | `admin_set_platform_qr(method text, path text)` | admin | Same rules as set_qr_code() for gyms: GCash or Maya, a path in the right folder (null = remove), every change logged. | 20261223 020000 |
 | `admin_set_ticket_severity(ticket_id uuid, severity text)` | admin | Changes a ticket's severity. | 20261214 020000 |
 | `admin_set_ticket_status(ticket_id uuid, status text, note text)` | admin | Any status; reopening a closed ticket is allowed. | 20261214 020000 |
-| `admin_suspend_gym(gym_id uuid)` | admin | Only after the 7-day grace period. The scanner keeps working; owner and staff can read but not write. | 20261126 000000 |
+| `admin_suspend_gym(gym_id uuid)` | admin | Pause by hand, only from the stop date on (`gym_stop_date`). The scanner then refuses taps (reason `paused`); owner and staff can read but not write. | 20261227 000000 |
 | `admin_ticket(ticket_id uuid)` | internal only (other functions, timers, Edge Functions) | Internal: loads and locks one ticket (ticket_not_found). | 20261214 020000 |
 | `admin_unmark_gym_lost(gym_id uuid)` | admin | "Back as a customer": removes the gym_loss row. Audit log. | 20261223 040000 |
 | `allow_repeat_tap(checkin_id uuid)` | owner, staff | Checks the member in after a tap was refused in Block mode, and records who allowed it. Only today's refused taps, once each, and only while the membership is still valid. | 20261223 000000 |
@@ -712,6 +712,7 @@ Times are UTC in the database; Manila is UTC+8. Jobs that call an Edge Function 
 | `fittap-support-tickets` | `*/10 * * * *` | every 10 minutes | `support_ticket_jobs()` | 20261214020000 |
 | `fittap-support-retention` | `30 19 * * *` | daily 03:30 | `support_retention()` | 20261214020000 |
 | `fittap-send-email` | `* * * * *` | every minute | `run_email_queue()` | 20261214030000 |
+| `fittap-billing-daily` | `0 0 * * *` | daily 08:00 | `billing_daily()`: reminders, grace, "stops tomorrow", automatic pause | 20261227000000 |
 
 ### 6.5 Storage (pictures)
 
@@ -767,6 +768,7 @@ A migration name starts with a number in the form YYYYMMDDHHMMSS; the numbers on
 | 29 | `20261224000000_move_scanner.sql` | FitTap: move a scanner between stock, a gym and repair (HANDOVER S4, FitTap-Complete.md 12.3 C8; built 2026-12-23). |
 | 30 | `20261225000000_gym_fees.sql` | FitTap: the platform admin changes a gym's fees after the gym is made (FitTap-Complete.md 12.3 C9; built 2026-12-23). |
 | 31 | `20261226000000_walkin_price_and_proof.sql` | FitTap: walk-in price button and receipt pictures for member GCash/Maya payments (#43, built 2026-12-23). |
+| 32 | `20261227000000_gym_billing.sql` | FitTap: billing between FitTap and the gyms (Part B, 2026-12-24): one stop date, grace once, reminders, pause, receipts, owner emails. |
 
 ## 7. Edge Functions
 
@@ -1159,13 +1161,36 @@ One line per decision, grouped by part.
 - Non-admins get "Page not found" on /admin; admins are sent to /admin from gym screens. These guards only hide screens.
 - Admin data lives in `src/lib/adminData.ts`; the shared in-memory store moved to `src/lib/store.ts`.
 - Gym screens only see one gym's rows (the owner's, or the one being viewed).
-- Subscription state comes from the due date: paid, grace (1-7 days late), overdue (more than 7).
-- "Suspend" is offered only after the grace period. Paying does not lift a suspension; "Reactivate" does.
-- A payment moves the due date one month on; a trial gym's first payment starts its subscription that day and makes it active.
+- Subscription state (updated 2026-12-24): trial, paid, grace (late, before the stop date), overdue (on or after the stop date), suspended (paused). The stop date comes from the database (`gym.stop_date`).
+- "Suspend" (pause) is offered from the stop date. Paying ends a pause by itself when the gym is no longer late; "Reactivate" still works by hand.
+- A payment moves the due date one cycle on, keeping the day of the month (Jan 31, Feb 28, Mar 31), plus the paused days; a trial gym's first payment counts from "Free until" (paying early keeps the free days).
+- See "Billing between FitTap and the gyms" below for the whole timeline.
 - "Stuck in onboarding" = on trial for 7 days or more with checklist steps left.
 - Offline-scanner counts and scanner/quiet alerts ignore suspended gyms. "Overdue gyms" includes suspended ones that still owe.
 - Card batch status "requested" is renamed "ordered".
 - An email can belong to only one account.
+
+#### Billing between FitTap and the gyms (Part B, built 2026-12-24, migration 20261227000000)
+D = the due date (Manila); for a trial gym with "Free until", that date.
+
+| Day | Owner (bell; email if "Email owners" is on) | Admin | Scanner |
+|---|---|---|---|
+| D-30 | Yearly plans only: reminder | | works |
+| D-7, D-3, D-1, D | Reminder. Grace already used: D-3, D-1 and D say "Your grace period is used. If this isn't paid on D, the scanner stops on D+1 at 8:00 AM." | Grace used: "stops tomorrow" on D | works |
+| D+1 | First time late: grace used for D; "Payment is late. This is your only grace period. The scanner stops on D+8." | | grace used before: paused at 8:00 AM |
+| D+4 | Same late message | | works |
+| D+7 | "Last day" | "<gym> stops tomorrow. Already paid? Record it." | works |
+| D+8 | "Your scanner is paused" | "<gym> is paused" | paused at 8:00 AM |
+
+- One database function gives the stop date (`gym_stop_date`, kept in `gym.stop_date`); the job, banner, Suspend and `admin_suspend_gym` use it. Each message is recorded in `billing_notice` (sent once; a missed day sends the latest message on the next run).
+- Paused (status `suspended`): taps are refused with reason `paused` (no check-in, no card linking, scanner not revoked, heartbeat works). Members list and More > FitTap plan stay usable; other saves are refused.
+- Owner: More > FitTap plan (plan, price, due date, status, Pay now, Send receipt with a picture or a reference number, receipts, past payments). A late banner on every owner screen; staff never see billing.
+- Admin: Payments to check (Confirm = payment + due date + pause ends; Not received = reason to the owner, and a pause at once after the stop date). Gym page: stop date, "Grace period: not used yet / used on <date>", Give it back (reason), Give more time (up to 30 days, reason), Free until.
+- A receipt sent on or before D counts as on time. A waiting receipt holds the pause up to 3 days. Paused days are added to the next due date.
+- Never paused automatically: test gyms, lost gyms, trials without "Free until".
+- Switches in Admin > Settings, both OFF at go-live: **Pause automatically** (with the list of gyms that would be paused at the next run) and **Email owners** (with Send test email; turn on only after the sending domain is verified in Resend).
+- Suggested fees for new gyms: setup ₱2,500, monthly ₱599, Free until today + 30 days. Existing gyms keep their fees.
+- Privacy: the bill, receipts and their pictures (bucket `fittap-receipts`) are only for that gym's owner and the admin.
 
 #### Part 10b: Scanners, card orders, audit log, view as
 - Tokens are mock (`mock_...`), shown once with a copy button; only a mock hash is kept, never in the audit log or browser storage.
@@ -1272,7 +1297,7 @@ One line per decision, grouped by part.
 - One clean migration replaces `supabase/schema.sql` (now deleted); no baseline, since nothing ran on a real project yet.
 - Stay on Free with a 2-minute heartbeat; move to Pro before about 19 scanners (corrected 2026-12-22: 17 scanners, because one scanner uses about 30,600 calls a month with its taps). On Free, back up by hand with `supabase db dump` (no automatic backups).
 - The browser only reads (RLS); every write is one database function per action, run in one transaction.
-- Suspended gym: the scanner keeps working; owner and staff can only read; the website shows a banner.
+- Suspended gym: owner and staff can only read; the website shows a banner. (Changed 2026-12-24: the scanner now refuses taps with reason `paused`.)
 - Staff see only today's payments and walk-ins, plus a member's latest payment through `member_latest_payment`. The owner sees everything.
 - Link mode adds the result `blocked` ("Card is lost or disabled"); it never re-enables a card.
 - Freeze: a frozen membership that has started denies entry whatever its end date; unfreezing moves the end date (and queued renewals) forward by the days frozen.

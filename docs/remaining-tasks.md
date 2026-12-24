@@ -29,6 +29,14 @@ Part C must be done before a real gym pays you.
 
 ## Part A: this week, no hardware
 
+### Billing of the gyms (#33, built 2026-12-24)
+
+- [ ] Deploy the new `send-email` (go-live.md step 11.1).
+- [ ] On your phone: the tests in the Part B report (owner FitTap plan, Send receipt, Admin > Payments to check).
+- [ ] Check "Would be paused at the next run" in Admin > Settings, then turn on **Pause automatically**.
+- [ ] Later (paid domain): verify it in Resend, Send test email, then turn on **Email owners**.
+- [ ] Show the gym agreement draft (one grace period, paused days not charged) to the first gym.
+
 ### Release of branch `redesign-and-notices`, in this order
 
 Database first, website last. Reason: the branch website calls

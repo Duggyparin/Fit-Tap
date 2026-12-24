@@ -46,7 +46,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] **end_date inclusive**: register and renew use `start + duration_days - 1`; renewals start the day after the latest active or frozen membership that has not ended.
 - [x] Link mode never turns a lost or disabled card back on (`blocked`), and a membership bought in advance no longer lets someone in before its start date.
 - [x] Every write is a database function in one transaction: register (member + membership + payment), renew, manual check-in (the server checks the membership), link card (by UID or printed number, "other gym" without showing that gym's card), mark card lost, walk-in, freeze and unfreeze, plans, settings, default scanner, payment QR codes, anonymize.
-- [x] Admin functions write the audit log in the same transaction: add gym, record gym payment (subscription or setup fee), billing cycle, suspend (only after the 7-day grace) and reactivate, register scanner, rotate token, revoke scanner, default scanner, card batch status, register batch.
+- [x] Admin functions write the audit log in the same transaction: add gym, record gym payment (subscription or setup fee), billing cycle, suspend (from the stop date, since 2026-12-24) and reactivate, register scanner, rotate token, revoke scanner, default scanner, card batch status, register batch.
 - [x] Scanner tokens are created and rotated **on the server** (`new_scanner_token`): 24 random bytes as 48 hex characters, stored only as SHA-256 lowercase hex, the same format `index.ts` computes.
 - [x] Anonymizing (owner only): name becomes "Former member #N", phone, email and photo path cleared, cards disabled, link requests cancelled, gym audit log written. Payment reference numbers are kept.
 - [x] `anonymize_expired()` for the nightly job: 1 year after the last membership ends (or registration if there was none).
@@ -54,7 +54,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 ### Security
 - [x] RLS: the browser can only **read**, and only its own gym; the platform admin reads everything. All writes go through the functions above.
 - [x] Money: the owner reads all payments and walk-ins; **staff only today's** (Manila), plus `member_latest_payment` for the member they open. Gym bills and the gym activity log: owner and admin. Admin audit log: admin only.
-- [x] Suspended gym: owner and staff can read but every write function refuses (`gym_suspended`); the scanner keeps working.
+- [x] Suspended gym: owner and staff can read but every write function refuses (`gym_suspended`). Since 2026-12-24 (#33) the scanner refuses taps with reason `paused`.
 - [x] "View as gym" is read-only in the database: the admin has no gym, so every gym write function refuses (`not_allowed`).
 - [x] Inactive accounts (`is_active = false`) get nothing.
 - [x] Every SECURITY DEFINER function sets `search_path = ''` and checks the caller itself. EXECUTE is revoked from everyone, then granted only where needed: website functions to `authenticated`; `scanner_tap` and `scanner_heartbeat` **only** to `service_role`; internal helpers to no one.
@@ -79,7 +79,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] After login, every readable table is loaded into the existing store (`src/lib/live.ts`); recent check-ins, scanners and link requests refresh every 15 s, everything else every 5 minutes and after each save. Link mode reads its request every 2 s.
 - [x] Every save in `data.ts` and `adminData.ts` calls its database function; error words become plain messages (`src/lib/errors.ts`), shown next to the button.
 - [x] Photos and QR codes upload to the private buckets with new file names and are shown through signed links. Replaced QR files and an anonymized member's photo are removed afterwards (the database change first, so a failed removal only leaves a file for the cleanup job).
-- [x] Suspended gym: banner and read-only screens (the scanner keeps working).
+- [x] Suspended gym: banner and read-only screens (the Members list and FitTap plan stay usable; the scanner refuses taps since 2026-12-24).
 - [x] Link card: `blocked` result ("lost or disabled"); a card number from another gym is "not found".
 - [x] Gym activity log knows `membership_frozen` and `membership_unfrozen`.
 - [x] Simulate buttons (tap, link tap, 5 cards) and the "Testing as" switch only exist with sample data.
@@ -221,6 +221,14 @@ Go live (steps in go-live.md, 2 and 10):
 - [x] Changed two test card IDs in `supabase/tests/rules_check.sql` (2026-12-15): the old ones clashed with simulator cards in the live data.
 - [x] Resend key and notification address set; one Critical ticket and the admin reply worked end to end (2026-12-15).
 - [x] Email arrival confirmed by the platform admin (2026-12-15).
+
+## Billing between FitTap and the gyms (#33, built 2026-12-24)
+
+- [x] Migration `20261227000000_gym_billing.sql`: `gym_stop_date`, `grace_used_for`, Free until, Give more time, paused days, `billing_notice`, `gym_receipt`, bucket `fittap-receipts`, `billing_daily` (8:00 AM), paused `scanner_tap`, receipts Confirm / Not received, switches, per-email addresses in `claim_due_emails`.
+- [x] Rules check: 84 new checks (390 in all), dates played from D-30 to D+10 (monthly, yearly, the 31st).
+- [x] Website: FitTap plan page, late banner, Payments to check, admin gym billing panel, Settings switches, Free until in Add gym / Approve.
+- [ ] Deploy the new `send-email` (owner footer) before turning on Email owners; verify the domain in Resend first.
+- [ ] Turn on Pause automatically when you are ready (check the list next to it first).
 
 ## Heartbeat cost
 

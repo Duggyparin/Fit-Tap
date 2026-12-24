@@ -25,7 +25,12 @@ Fill in every `<...>`. Do not sign this version: a lawyer must check it first.
 | NFC cards | Price shown when ordering | Before delivery |
 
 - The Gym pays by `<GCash / Maya / bank>`.
-- If a payment is more than **7 days** late, FitTap may suspend the account. The owner and staff can then see the records but cannot change them: no new members and no renewals. They can still contact support. The scanner keeps working, so members with a running membership can still enter.
+- FitTap reminds the owner 7 days, 3 days and 1 day before the due date and on the due date (yearly plans also 30 days before).
+- **One grace period only:** the first time a payment is late, the Gym gets **7 days** of grace; the scanner stops on the 8th day after the due date at 8:00 AM. After that grace period has been used, there is no grace: if a payment is not made on the due date, the scanner stops **the day after the due date** at 8:00 AM.
+- While paused, the scanner does not let members in. The owner and staff can still see the records and look members up (to let paid members in by hand), but cannot change them. They can still pay and contact support.
+- A receipt sent on or before the due date counts as paid on time, even if FitTap checks it later. While FitTap checks a receipt, the scanner is not paused (up to 3 days).
+- Once FitTap confirms the payment, everything works again by itself. **Days the scanner was paused are not charged:** the next due date moves forward by those days.
+- A free trial ("free until" a date) works as the first due date, with the same reminders. Paying early does not lose free days.
 - FitTap gives `<30>` days' notice before changing the monthly fee.
 
 ## 3. Members' payments

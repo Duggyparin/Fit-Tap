@@ -60,7 +60,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 |---|---|---|---|---|
 | 10 | Offline mode on the scanner (cached list, queued check-ins) | Reliability | Build guide Step 8 |  |
 | 20 | Online payments through a GCash/Maya provider | Payments | Blocked: needs ID and business verification. QR codes (#27) cover payments until then |  |
-| 33 | Gyms pay their FitTap subscription in the website | Payments | Like card orders: your GCash/Maya number (Admin > Settings) plus a required receipt picture; you confirm, and the due date moves. Today the admin records these payments by hand. Later: when FitTap scales up |  |
+| 33 | Gyms pay their FitTap subscription in the website | Payments | Built 2026-12-24 as Part B "Billing between FitTap and the gyms" (see the details below): More > FitTap plan, Send receipt (picture or reference number), Admin > Payments to check, reminders, one grace period, automatic pause | built 2026-12-24 (migration 20261227000000); both switches OFF at go-live |
 | 25 | Multiple branches per owner | Owners | Plan in `docs/multi-branch-plan.md` (2026-12-22): owner↔gyms list and a branch switcher; the current branch stays in `app_user.gym_id`, so the existing security rules keep working. Staff, scanners and members stay in one branch; "All branches" report; billing per branch | plan written; build on a new branch `multi-branch` from `main` after `redesign-and-notices` is merged |
 | 29 | Owner "Report scanner lost or stolen" | Scanner | See "Report scanner lost or stolen" below. Rotating and revoking tokens stays admin only (#13) |  |
 
@@ -402,6 +402,15 @@ These numbers are estimates until measured on the real board:
 - Owner sees it in Cash closing > Every payment (filter All, Cash, GCash, Maya), Member profile > Payments and today's walk-ins; grey "No picture" on GCash/Maya without one. Staff only see "Picture added". CSV export: last column "Picture" (yes/no).
 - Deleted 90 days after the payment (daily job); the payment stays and shows "Picture deleted after 90 days". Anonymizing a member deletes their pictures too. Privacy notice draft5.
 - FitTap's own billing (card orders, admin gym payments) is unchanged: the reference number stays required there.
+
+### Billing between FitTap and the gyms (#33, Part B): DECIDED and BUILT 2026-12-24
+- Reminders 7, 3 and 1 days before and on the due date (D); yearly plans also 30 days before. Each goes out once.
+- ONE grace period: the first time a gym is late it gets 7 days (scanner stops D+8 at 8:00 AM); after that, no grace (stops D+1 at 8:00 AM). `gym.grace_used_for`; Admin can give it back (reason) or give more time (a new stop date up to 30 days, reason).
+- A receipt sent on or before D counts as on time; a waiting receipt holds the pause up to 3 days; "Not received" after the stop date pauses at once.
+- The pause is status `suspended`; the scanner is not revoked: taps get allowed=false, reason `paused` ("See front desk"). Owner and staff can still look members up. Paying (Confirm) ends it by itself; paused days are not charged.
+- Owner: More > FitTap plan; late banner on every owner screen. Staff never see billing. Admin: Payments to check; Settings switches **Pause automatically** and **Email owners** (both OFF at go-live; owner emails only after the Resend domain is verified).
+- New gyms: "Free until" (default 30 days) as the first due date; suggested fees setup ₱2,500, monthly ₱599. Existing gyms keep their fees and no end date.
+- Never paused automatically: test gyms, lost gyms, trials without "Free until". Everything is in the audit log.
 
 ### Support chat, repair tickets, email (#37, #38, #39): DECIDED (2026-12-14)
 

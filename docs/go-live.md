@@ -324,6 +324,32 @@ address in step 4.
 5. If it does not arrive, the log on that same screen shows why. "Failed" with
    a 403 usually means the address is not the one you signed up with.
 
+## 11. Billing of the gyms (#33, 2026-12-24)
+
+FitTap reminds owners before and after their due date, gives each gym one
+7-day grace period, and can pause a late gym's scanners. Two switches in
+**Admin > Settings > Billing of the gyms** control it. Both start **OFF**.
+
+1. Deploy the new email sender (it writes the right footer for owner emails):
+   ```
+   npx supabase functions deploy send-email --no-verify-jwt
+   ```
+2. **Email owners** needs your own domain in Resend (without it, Resend only
+   sends to your own address). In resend.com: **Domains > Add domain**, add
+   the DNS lines it shows at your domain provider, wait for "Verified". Then
+   set the sender, in PowerShell:
+   ```
+   npx supabase secrets set EMAIL_FROM="FitTap <billing@<your-domain>>"
+   ```
+   A domain has a yearly fee (check the price first), so this is "later". Until
+   then leave Email owners OFF: owners still get the bell and the banner.
+3. Test it: type a second address of yours in **Send a test owner email to**
+   and tap **Send test email**. When it arrives, turn **Email owners** on.
+4. **Pause automatically**: look at the list "Would be paused at the next
+   run" under it. Record payments that are already paid first. Then turn it
+   on. From then on, every morning at 8:00 AM a gym is paused on its stop
+   date, and you get a bell and an email the day before.
+
 ## Switching back to sample data
 
 Add `VITE_USE_SAMPLE_DATA=true` to `.env.local` and restart `npm run dev`.
