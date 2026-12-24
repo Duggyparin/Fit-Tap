@@ -2723,6 +2723,747 @@ insert into fittap_test.results (name, passed, detail)
 select 'Receipts: the 90-day job runs every day', count(*) = 1, max(schedule)
 from cron.job where jobname = 'fittap-payment-proofs-90-days';
 
+-- ---------- Billing between FitTap and the gyms (migration 20261227000000) ----------
+-- The dates are played with set_config('fittap.today', ...): only a direct
+-- database session may do that (see billing_today()). D = 2027-03-10.
+reset role;
+select set_config('request.jwt.claims', '', true);
+update public.notify_setting set auto_pause = true, email_owners = true, notify_email = 'fittap-test-admin@example.com',
+                                 notify_paused = false;
+
+-- Gyms G01..G24 (monthly ₱599 unless said), owners for some of them.
+insert into public.gym (gym_id, gym_name, slug, status, monthly_fee_centavos, next_due_date, billing_cycle)
+select ('a1000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, 'Bill Gym ' || n,
+       'fittap-test-bill-' || n, 'active', 59900, date '2027-03-10', 'monthly'
+from generate_series(1, 24) n;
+insert into auth.users (id, email, aud, role)
+select ('b1000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid,
+       'fittap-test-bill-owner-' || n || '@example.com', 'authenticated', 'authenticated'
+from generate_series(1, 24) n;
+insert into public.app_user (user_id, gym_id, role, display_name, email)
+select ('b1000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid,
+       ('a1000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, 'owner', 'Bill Owner ' || n,
+       'fittap-test-bill-owner-' || n || '@example.com'
+from generate_series(1, 24) n;
+-- A staff member at G01 (must never see the bill).
+insert into auth.users (id, email, aud, role) values
+  ('b1000000-0000-4000-8000-000000000099', 'fittap-test-bill-staff@example.com', 'authenticated', 'authenticated');
+insert into public.app_user (user_id, gym_id, role, display_name, email) values
+  ('b1000000-0000-4000-8000-000000000099', 'a1000000-0000-4000-8000-000000000001', 'staff', 'Bill Staff',
+   'fittap-test-bill-staff@example.com');
+
+create function fittap_test.g(n integer) returns uuid language sql immutable as $$
+  select ('a1000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
+create function fittap_test.o(n integer) returns uuid language sql immutable as $$
+  select ('b1000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
+create function fittap_test.d(k integer) returns date language sql immutable as $$
+  select date '2027-03-10' + k $$;
+create function fittap_test.as_user(p uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', '{"sub":"' || p || '","role":"authenticated"}', true) $$;
+create function fittap_test.on_day(p date) returns void language sql as $$
+  select set_config('fittap.today', p::text, true) $$;
+-- Runs the 8:00 AM job for each day (only for the gyms in p_gyms; the
+-- others are made "lost" for the run and back afterwards).
+create function fittap_test.run_days(p_from date, p_to date, p_gyms uuid[]) returns void language plpgsql as $$
+declare
+  v_day date;
+begin
+  insert into public.gym_loss (gym_id, left_on, reason)
+  select g.gym_id, date '2027-01-01', 'fittap-test-hide' from public.gym g
+  where not g.gym_id = any (p_gyms) and not exists (select 1 from public.gym_loss l where l.gym_id = g.gym_id);
+  for v_day in select generate_series(p_from, p_to, interval '1 day')::date loop
+    perform set_config('fittap.today', v_day::text, true);
+    perform public.billing_daily(v_day);
+  end loop;
+  delete from public.gym_loss l where l.reason = 'fittap-test-hide';
+end $$;
+create function fittap_test.stages(p_gym uuid) returns text language sql as $$
+  select coalesce(string_agg(n.stage || '@' || (n.sent_on - date '2027-03-10'), ',' order by n.sent_on, n.stage), '')
+  from public.billing_notice n where n.gym_id = p_gym $$;
+create function fittap_test.gym(p uuid) returns public.gym language sql as $$
+  select * from public.gym where gym_id = p $$;
+
+-- ---- The ONE stop date ----
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: grace not used yet: the stop date is D+8 (kept in gym.stop_date)',
+  g.stop_date = fittap_test.d(8) and public.gym_stop_date(g) = fittap_test.d(8), g.stop_date::text
+from public.gym g where g.gym_id = fittap_test.g(1);
+update public.gym set grace_used_for = date '2027-01-10' where gym_id = fittap_test.g(4);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: grace used for an earlier due date: the stop date is D+1',
+  g.stop_date = fittap_test.d(1), g.stop_date::text from public.gym g where g.gym_id = fittap_test.g(4);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the due date''s day is kept (Jan 31, Feb 28, Mar 31; yearly Feb 29 to Feb 28)',
+  public.add_billing_cycle(date '2027-01-31', 'monthly', 31) = date '2027-02-28'
+  and public.add_billing_cycle(date '2027-02-28', 'monthly', 31) = date '2027-03-31'
+  and public.add_billing_cycle(date '2028-02-29', 'annual', 29) = date '2029-02-28'
+  and public.add_billing_cycle(date '2027-12-15', 'monthly', 15) = date '2028-01-15', null;
+
+-- ---- 1. First time late: 7 days of grace, 30 days before to 10 days after ----
+select fittap_test.run_days(fittap_test.d(-30), fittap_test.d(10), array[fittap_test.g(1)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing first late: reminders 7, 3, 1 days before and on D, then D+1, D+4, D+7 (last day), paused D+8',
+  fittap_test.stages(fittap_test.g(1)) = 'before-7@-7,before-3@-3,before-1@-1,due@0,late-1@1,late-4@4,last-2027-03-18@7,stops-tomorrow-2027-03-18@7,paused-2027-03-18@8',
+  fittap_test.stages(fittap_test.g(1));
+insert into fittap_test.results (name, passed, detail)
+select 'Billing first late: grace_used_for = D, paused on D+8 (status suspended, scanner not revoked)',
+  g.grace_used_for = fittap_test.d(0) and g.status = 'suspended' and g.paused_on = fittap_test.d(8), g.status || ' ' || g.paused_on
+from public.gym g where g.gym_id = fittap_test.g(1);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing first late: the owner got the late text with the stop date',
+  exists (select 1 from public.notification n where n.user_id = fittap_test.o(1) and n.kind = 'bill_late'
+          and n.body = 'Payment is late. This is your only grace period. The scanner stops on Mar 18, 2027.')
+  and exists (select 1 from public.notification n where n.user_id = fittap_test.o(1) and n.title = 'Last day to pay FitTap'
+          and n.body like '%Today is the last day%Mar 18, 2027 at 8:00 AM.'), null;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing first late: each owner message is one bell and one email to the owner (none to staff)',
+  (select count(*) from public.notification n where n.user_id = fittap_test.o(1) and n.kind like 'bill_%') = 8
+  and (select count(*) from public.email_outbox e where e.gym_id = fittap_test.g(1) and e.audience = 'owner') = 8
+  and not exists (select 1 from public.notification n where n.user_id = 'b1000000-0000-4000-8000-000000000099' and n.kind like 'bill_%'),
+  (select count(*) from public.notification n where n.user_id = fittap_test.o(1) and n.kind like 'bill_%')::text;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the admin gets "stops tomorrow" (bell and email) and "is paused"',
+  exists (select 1 from public.notification n where n.user_id = 'b0000000-0000-4000-8000-000000000005'
+          and n.title = 'Bill Gym 1 stops tomorrow' and n.body like 'Already paid? Record it.%')
+  and exists (select 1 from public.email_outbox e where e.kind = 'bill_stops_tomorrow' and e.gym_id = fittap_test.g(1) and e.audience = 'admin')
+  and exists (select 1 from public.email_outbox e where e.kind = 'bill_gym_paused' and e.gym_id = fittap_test.g(1) and e.audience = 'admin'), null;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the pause is in the audit log; the paused bell no longer says the scanners still work',
+  exists (select 1 from public.audit_log a where a.gym_id = fittap_test.g(1) and a.action = 'gym_paused')
+  and exists (select 1 from public.audit_log a where a.gym_id = fittap_test.g(1) and a.action = 'grace_used')
+  and exists (select 1 from public.notification n where n.user_id = 'b1000000-0000-4000-8000-000000000099'
+              and n.kind = 'gym_suspended' and n.body not like '%still work%'), null;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing emails: amount, due date and stop date, a link to the FitTap plan page, no member data',
+  bool_and(e.body_text like '%Amount: PHP 599.00%' and e.body_text like '%Due date: Mar 10, 2027%' and e.link = '/plan'
+           and e.body_text like '%Gym: Bill Gym 1%' and e.body_text not like '%Test%'), count(*)::text
+from public.email_outbox e where e.gym_id = fittap_test.g(1) and e.audience = 'owner' and e.kind in ('bill_reminder', 'bill_late');
+
+-- ---- 2. The job runs twice: nothing goes out twice ----
+select fittap_test.run_days(fittap_test.d(-8), fittap_test.d(2), array[fittap_test.g(2)]);
+select fittap_test.run_days(fittap_test.d(-8), fittap_test.d(2), array[fittap_test.g(2)]);
+select fittap_test.run_days(fittap_test.d(2), fittap_test.d(2), array[fittap_test.g(2)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the job running twice sends each reminder once',
+  fittap_test.stages(fittap_test.g(2)) = 'before-7@-7,before-3@-3,before-1@-1,due@0,late-1@1'
+  and (select count(*) from public.notification n where n.user_id = fittap_test.o(2) and n.kind like 'bill_%') = 5
+  and (select count(*) from public.email_outbox e where e.gym_id = fittap_test.g(2)) = 5,
+  fittap_test.stages(fittap_test.g(2));
+
+-- ---- 3. The job misses days: the latest message goes out on the next run ----
+select fittap_test.run_days(fittap_test.d(-8), fittap_test.d(-4), array[fittap_test.g(3)]);
+select fittap_test.run_days(fittap_test.d(-2), fittap_test.d(6), array[fittap_test.g(3)]);
+select fittap_test.run_days(fittap_test.d(8), fittap_test.d(9), array[fittap_test.g(3)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: a missed day (D-3, D+7) still sends the 3-day reminder (on D-2); the pause still comes on D+8',
+  fittap_test.stages(fittap_test.g(3)) = 'before-7@-7,before-3@-2,before-1@-1,due@0,late-1@1,late-4@4,paused-2027-03-18@8'
+  and (fittap_test.gym(fittap_test.g(3))).paused_on = fittap_test.d(8),
+  fittap_test.stages(fittap_test.g(3));
+
+-- ---- 4. Second time late: no grace ----
+select fittap_test.run_days(fittap_test.d(-30), fittap_test.d(3), array[fittap_test.g(4)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing second late: no grace, the admin warning on D, paused on D+1, no late messages',
+  fittap_test.stages(fittap_test.g(4)) = 'before-7@-7,before-3@-3,before-1@-1,due@0,stops-tomorrow-2027-03-11@0,paused-2027-03-11@1',
+  fittap_test.stages(fittap_test.g(4));
+insert into fittap_test.results (name, passed, detail)
+select 'Billing second late: 3 days before, 1 day before and on D say the grace period is used',
+  count(*) = 3 and bool_and(n.body = 'Your grace period is used. If this isn''t paid on Mar 10, 2027, the scanner stops on Mar 11, 2027 at 8:00 AM.'),
+  count(*)::text || ' ' || min(n.body)
+from public.notification n where n.user_id = fittap_test.o(4) and n.kind = 'bill_reminder'
+  and n.dedupe_key in ('bill-2027-03-10-before-3', 'bill-2027-03-10-before-1', 'bill-2027-03-10-due');
+insert into fittap_test.results (name, passed, detail)
+select 'Billing second late: the 7-day reminder is the normal one',
+  exists (select 1 from public.notification n where n.user_id = fittap_test.o(4) and n.dedupe_key = 'bill-2027-03-10-before-7'
+          and n.body = 'Please pay PHP 599.00 by Mar 10, 2027. Thank you!'), null;
+
+-- ---- 5. The grace week given back ----
+update public.gym set grace_used_for = date '2027-01-10' where gym_id = fittap_test.g(5);
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+do $$
+begin
+  perform public.admin_reset_grace(fittap_test.g(5), '  ');
+  insert into fittap_test.results values ('Billing: giving the grace back needs a reason', false, 'it was allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing: giving the grace back needs a reason', sqlerrm = 'reason_required', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_reset_grace(fittap_test.g(6), 'x');
+  insert into fittap_test.results values ('Billing: an unused grace cannot be given back', false, 'it was allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing: an unused grace cannot be given back', sqlerrm = 'grace_not_used', sqlerrm);
+end $$;
+select public.admin_reset_grace(fittap_test.g(5), 'Bank was down');
+reset role;
+select set_config('request.jwt.claims', '', true);
+select fittap_test.run_days(fittap_test.d(-1), fittap_test.d(9), array[fittap_test.g(5)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: grace given back: stop date D+8 again, paused on D+8, in the audit log',
+  (fittap_test.gym(fittap_test.g(5))).paused_on = fittap_test.d(8)
+  and exists (select 1 from public.audit_log a where a.gym_id = fittap_test.g(5) and a.action = 'grace_given_back'
+              and a.detail like '%Bank was down%'),
+  fittap_test.stages(fittap_test.g(5));
+
+-- ---- 6-9. Paying early, on D, in the grace week, while paused ----
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(fittap_test.d(-5));
+select public.admin_record_gym_payment(fittap_test.g(6), 'subscription', 59900, 'gcash', 'REF-6');
+select fittap_test.on_day(fittap_test.d(0));
+select public.admin_record_gym_payment(fittap_test.g(7), 'subscription', 59900, 'cash', null);
+select fittap_test.on_day(fittap_test.d(3));
+reset role;
+select set_config('request.jwt.claims', '', true);
+select fittap_test.run_days(fittap_test.d(1), fittap_test.d(3), array[fittap_test.g(8)]);
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select public.admin_record_gym_payment(fittap_test.g(8), 'subscription', 59900, 'maya', 'REF-8');
+reset role;
+select set_config('request.jwt.claims', '', true);
+select fittap_test.run_days(fittap_test.d(-30), fittap_test.d(10), array[fittap_test.g(6), fittap_test.g(7), fittap_test.g(8)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: paying early keeps the day (due Apr 10) and is never paused; no late messages',
+  g.next_due_date = date '2027-04-10' and g.status = 'active' and g.grace_used_for is null
+  and fittap_test.stages(fittap_test.g(6)) = '',
+  g.next_due_date || ' ' || fittap_test.stages(fittap_test.g(6))
+from public.gym g where g.gym_id = fittap_test.g(6);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: paying on D: due Apr 10, grace not used',
+  g.next_due_date = date '2027-04-10' and g.status = 'active' and g.grace_used_for is null, g.next_due_date::text
+from public.gym g where g.gym_id = fittap_test.g(7);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: paying in the grace week: due Apr 10 (counted from D), grace used, next stop date Apr 11',
+  g.next_due_date = date '2027-04-10' and g.grace_used_for = fittap_test.d(0) and g.stop_date = date '2027-04-11'
+  and g.status = 'active', g.next_due_date || ' ' || g.stop_date
+from public.gym g where g.gym_id = fittap_test.g(8);
+
+-- A scanner, a member and a card at G09 for the tap tests.
+insert into public.scanner (scanner_id, gym_id, scanner_name, token_hash, hardware_status, is_default) values
+  ('f1000000-0000-4000-8000-000000000009', fittap_test.g(9), 'Bill door',
+   encode(extensions.digest('test-token-bill-9', 'sha256'), 'hex'), 'at_gym', true);
+insert into public.plan (plan_id, gym_id, plan_name, duration_days, price_centavos) values
+  ('c1000000-0000-4000-8000-000000000009', fittap_test.g(9), 'Monthly', 30, 100000);
+insert into public.member (member_id, gym_id, member_number, full_name, phone, photo_url, consent_at, consent_version) values
+  ('d1000000-0000-4000-8000-000000000009', fittap_test.g(9), 1, 'Paid Member', '0917 000 1009',
+   'a1000000-0000-4000-8000-000000000009/1.jpg', now(), 'test');
+insert into public.membership (gym_id, member_id, plan_id, start_date, end_date, status) values
+  (fittap_test.g(9), 'd1000000-0000-4000-8000-000000000009', 'c1000000-0000-4000-8000-000000000009',
+   public.manila_today() - 1, public.manila_today() + 20, 'active');
+insert into public.nfc_card (gym_id, member_id, card_uid, card_number, status) values
+  (fittap_test.g(9), 'd1000000-0000-4000-8000-000000000009', '04B1B1B1B1B1B9', 'B-0009', 'active');
+
+select fittap_test.run_days(fittap_test.d(-1), fittap_test.d(9), array[fittap_test.g(9)]);
+set local role service_role;
+do $$
+declare
+  v_hash  text := encode(extensions.digest('test-token-bill-9', 'sha256'), 'hex');
+  v_reply jsonb;
+  v_n     integer;
+  v_beat  jsonb;
+begin
+  select count(*) into v_n from public.checkin c where c.gym_id = fittap_test.g(9);
+  insert into public.link_request (gym_id, member_id, scanner_id, status, expires_at)
+  values (fittap_test.g(9), 'd1000000-0000-4000-8000-000000000009', 'f1000000-0000-4000-8000-000000000009', 'pending',
+          now() + interval '5 minutes');
+  v_reply := public.scanner_tap(v_hash, '04B1B1B1B1B1B9');
+  insert into fittap_test.results values ('Billing paused tap: allowed=false, reason "paused" (link mode refused too)',
+    v_reply ->> 'mode' = 'checkin' and v_reply ->> 'allowed' = 'false' and v_reply ->> 'reason' = 'paused', v_reply::text);
+  insert into fittap_test.results values ('Billing paused tap: no check-in saved, the link request stays open',
+    (select count(*) from public.checkin c where c.gym_id = fittap_test.g(9)) = v_n
+    and exists (select 1 from public.link_request l where l.gym_id = fittap_test.g(9) and l.status = 'pending'), null);
+  update public.link_request l set status = 'cancelled' where l.gym_id = fittap_test.g(9);
+  v_beat := public.scanner_heartbeat(v_hash, '1.6.0');
+  insert into fittap_test.results values ('Billing paused: heartbeats keep working (scanner not revoked)',
+    (v_beat ->> 'ok')::boolean and exists (select 1 from public.scanner s
+      where s.scanner_id = 'f1000000-0000-4000-8000-000000000009' and s.status = 'active'), v_beat::text);
+exception when others then
+  insert into fittap_test.results values ('Billing paused tap', false, sqlerrm);
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+-- Paused D+8 and D+9; paid on D+10: 3 paused days are not charged.
+select fittap_test.as_user('b1000000-0000-4000-8000-000000000009');
+set local role authenticated;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing paused: the owner can still look members up', count(*) = 1, count(*)::text
+from public.member where gym_id = fittap_test.g(9);
+reset role;
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(fittap_test.d(10));
+select public.admin_record_gym_payment(fittap_test.g(9), 'subscription', 59900, 'cash', null);
+reset role;
+select set_config('request.jwt.claims', '', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: paying while paused ends the pause; 3 paused days added (due Apr 13, not Apr 10)',
+  g.status = 'active' and g.next_due_date = date '2027-04-13' and g.paused_on is null and g.paused_days_owed = 0
+  and g.billing_day = 13, g.status || ' ' || g.next_due_date
+from public.gym g where g.gym_id = fittap_test.g(9);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the pause end is in the audit log and the owner is told',
+  exists (select 1 from public.audit_log a where a.gym_id = fittap_test.g(9) and a.action = 'gym_reactivated')
+  and exists (select 1 from public.notification n where n.user_id = fittap_test.o(9) and n.kind = 'gym_reactivated'), null;
+set local role service_role;
+do $$
+declare
+  v_reply jsonb;
+begin
+  v_reply := public.scanner_tap(encode(extensions.digest('test-token-bill-9', 'sha256'), 'hex'), '04B1B1B1B1B1B9');
+  insert into fittap_test.results values ('Billing: after paying, the tap lets the member in again',
+    v_reply ->> 'allowed' = 'true', v_reply::text);
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+
+-- ---- 10-13. Receipts: waiting, rejected, privacy ----
+insert into storage.objects (bucket_id, name) values
+  ('fittap-receipts', 'a1000000-0000-4000-8000-000000000010/r10.jpg'),
+  ('fittap-receipts', 'a1000000-0000-4000-8000-000000000012/r12.jpg'),
+  ('fittap-receipts', 'a1000000-0000-4000-8000-000000000013/r13.jpg');
+update public.gym set grace_used_for = date '2027-01-10' where gym_id = fittap_test.g(11);
+select fittap_test.on_day(fittap_test.d(0));
+select fittap_test.as_user(fittap_test.o(10));
+select public.owner_send_fittap_receipt('gcash', 'GC-10', 'a1000000-0000-4000-8000-000000000010/r10.jpg');
+select fittap_test.as_user(fittap_test.o(11));
+select public.owner_send_fittap_receipt('maya', 'MY-11', null);
+select fittap_test.as_user(fittap_test.o(12));
+select public.owner_send_fittap_receipt('gcash', null, 'a1000000-0000-4000-8000-000000000012/r12.jpg');
+select fittap_test.on_day(fittap_test.d(-1));
+select fittap_test.as_user(fittap_test.o(13));
+select public.owner_send_fittap_receipt('gcash', 'GC-13', 'a1000000-0000-4000-8000-000000000013/r13.jpg');
+do $$
+begin
+  perform public.owner_send_fittap_receipt('gcash', 'AGAIN', null);
+  insert into fittap_test.results values ('Billing receipts: only one waiting at a time', false, 'a second was accepted');
+exception when others then
+  insert into fittap_test.results values ('Billing receipts: only one waiting at a time', sqlerrm = 'receipt_waiting', sqlerrm);
+end $$;
+select fittap_test.as_user(fittap_test.o(14));
+do $$
+begin
+  perform public.owner_send_fittap_receipt('gcash', '  ', null);
+  insert into fittap_test.results values ('Billing receipts: a picture or a reference number is needed', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Billing receipts: a picture or a reference number is needed', sqlerrm = 'receipt_needs_proof', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.owner_send_fittap_receipt('gcash', null, 'a1000000-0000-4000-8000-000000000010/r10.jpg');
+  insert into fittap_test.results values ('Billing receipts: another gym''s picture cannot be used', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Billing receipts: another gym''s picture cannot be used', sqlerrm = 'bad_proof_path', sqlerrm);
+end $$;
+select fittap_test.as_user('b1000000-0000-4000-8000-000000000099');
+do $$
+begin
+  perform public.owner_send_fittap_receipt('gcash', 'STAFF', null);
+  insert into fittap_test.results values ('Billing receipts: staff cannot send one (owner only)', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Billing receipts: staff cannot send one (owner only)', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing receipts: the admin gets a bell and an email "receipt to check"; the gym log has it',
+  (select count(*) from public.notification n where n.user_id = 'b0000000-0000-4000-8000-000000000005' and n.kind = 'receipt_to_check') = 4
+  and (select count(*) from public.email_outbox e where e.kind = 'bill_receipt' and e.audience = 'admin') = 4
+  and (select count(*) from public.gym_audit_log l where l.action = 'fittap_receipt_sent') = 4, null;
+
+select fittap_test.run_days(fittap_test.d(1), fittap_test.d(5), array[fittap_test.g(10), fittap_test.g(11), fittap_test.g(12), fittap_test.g(13)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: a receipt sent on D counts as on time: no grace used, no late messages',
+  g.grace_used_for is null and fittap_test.stages(g.gym_id) = '', fittap_test.stages(g.gym_id)
+from public.gym g where g.gym_id = fittap_test.g(10);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: a waiting receipt holds the pause up to 3 days (no grace: stop D+1, paused D+4)',
+  g.paused_on = fittap_test.d(4) and g.status = 'suspended', g.status || ' ' || coalesce(g.paused_on::text, '-')
+from public.gym g where g.gym_id = fittap_test.g(11);
+-- Confirm G10 on D+2... (done at D+5 here: the day does not matter for the due date)
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(fittap_test.d(5));
+select public.admin_confirm_gym_receipt((select receipt_id from public.gym_receipt where gym_id = fittap_test.g(10)));
+insert into fittap_test.results (name, passed, detail)
+select 'Billing Confirm: the payment is recorded, the due date moves, the receipt is confirmed, the owner is told',
+  g.next_due_date = date '2027-04-10' and g.grace_used_for is null
+  and r.status = 'confirmed' and r.gym_payment_id is not null
+  and exists (select 1 from public.gym_payment p where p.gym_payment_id = r.gym_payment_id and p.amount_centavos = 59900
+              and p.reference_no = 'GC-10' and p.covers_due_date = fittap_test.d(0))
+  and exists (select 1 from public.notification n where n.user_id = fittap_test.o(10) and n.kind = 'bill_confirmed'
+              and n.body like '%Apr 10, 2027%')
+  and exists (select 1 from public.email_outbox e where e.gym_id = fittap_test.g(10) and e.kind = 'bill_confirmed' and e.audience = 'owner'),
+  g.next_due_date::text
+from public.gym g join public.gym_receipt r on r.gym_id = g.gym_id where g.gym_id = fittap_test.g(10);
+select public.admin_confirm_gym_receipt((select receipt_id from public.gym_receipt where gym_id = fittap_test.g(11)));
+insert into fittap_test.results (name, passed, detail)
+select 'Billing Confirm while paused: the pause ends in the same step (2 paused days added)',
+  g.status = 'active' and g.next_due_date = date '2027-04-12', g.status || ' ' || g.next_due_date
+from public.gym g where g.gym_id = fittap_test.g(11);
+do $$
+begin
+  perform public.admin_confirm_gym_receipt((select receipt_id from public.gym_receipt where gym_id = fittap_test.g(10)));
+  insert into fittap_test.results values ('Billing Confirm: a receipt cannot be confirmed twice', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing Confirm: a receipt cannot be confirmed twice', sqlerrm = 'receipt_not_waiting', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_reject_gym_receipt((select receipt_id from public.gym_receipt where gym_id = fittap_test.g(12)), '');
+  insert into fittap_test.results values ('Billing Not received: needs a reason', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing Not received: needs a reason', sqlerrm = 'reason_required', sqlerrm);
+end $$;
+-- G13 (receipt D-1) rejected on D+2: the grace week counts, no pause yet.
+select fittap_test.on_day(fittap_test.d(2));
+select public.admin_reject_gym_receipt((select receipt_id from public.gym_receipt where gym_id = fittap_test.g(13)), 'No payment with this number');
+insert into fittap_test.results (name, passed, detail)
+select 'Billing Not received before the stop date: the grace week starts to count (stop D+8), owner told with the reason',
+  g.grace_used_for = fittap_test.d(0) and g.status = 'active' and g.stop_date = fittap_test.d(8)
+  and exists (select 1 from public.notification n where n.user_id = fittap_test.o(13) and n.kind = 'bill_rejected'
+              and n.body = 'No payment with this number')
+  and exists (select 1 from public.email_outbox e where e.gym_id = fittap_test.g(13) and e.kind = 'bill_rejected'
+              and e.body_text like '%Reason: No payment with this number%'),
+  g.status || ' ' || g.stop_date
+from public.gym g where g.gym_id = fittap_test.g(13);
+reset role;
+select set_config('request.jwt.claims', '', true);
+-- G12 (receipt on D) held past D+8; rejected on D+9: paused at once.
+select fittap_test.run_days(fittap_test.d(6), fittap_test.d(9), array[fittap_test.g(12)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: a waiting receipt holds the pause after the stop date (D+9: still active)',
+  g.status = 'active', g.status from public.gym g where g.gym_id = fittap_test.g(12);
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(fittap_test.d(9));
+select public.admin_reject_gym_receipt((select receipt_id from public.gym_receipt where gym_id = fittap_test.g(12)), 'Not in our GCash');
+insert into fittap_test.results (name, passed, detail)
+select 'Billing Not received after the stop date: the pause starts at once',
+  g.status = 'suspended' and g.paused_on = fittap_test.d(9) and g.grace_used_for = fittap_test.d(0),
+  g.status || ' ' || coalesce(g.paused_on::text, '-')
+from public.gym g where g.gym_id = fittap_test.g(12);
+
+insert into storage.objects (bucket_id, name) values ('fittap-receipts', 'a1000000-0000-4000-8000-000000000001/r1.jpg');
+select fittap_test.as_user(fittap_test.o(1));
+do $$
+begin
+  perform public.owner_send_fittap_receipt('maya', 'MY-1', 'a1000000-0000-4000-8000-000000000001/r1.jpg');
+  insert into fittap_test.results values ('Billing receipts: a paused gym''s owner can still send a receipt', true, null);
+exception when others then
+  insert into fittap_test.results values ('Billing receipts: a paused gym''s owner can still send a receipt', false, sqlerrm);
+end $$;
+-- Privacy of the bill and its pictures.
+select fittap_test.as_user(fittap_test.o(13));
+set local role authenticated;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing privacy: the owner sees their own receipt and picture',
+  (select count(*) from public.gym_receipt) = 1
+  and (select count(*) from storage.objects where bucket_id = 'fittap-receipts') = 1, null;
+select fittap_test.as_user('b1000000-0000-4000-8000-000000000099');
+insert into fittap_test.results (name, passed, detail)
+select 'Billing privacy: staff see no receipts, no receipt pictures and no FitTap payments',
+  (select count(*) from public.gym_receipt) = 0
+  and (select count(*) from storage.objects where bucket_id = 'fittap-receipts') = 0
+  and (select count(*) from public.gym_payment) = 0, null;
+do $$
+begin
+  insert into storage.objects (bucket_id, name) values ('fittap-receipts', 'a1000000-0000-4000-8000-000000000001/staff.jpg');
+  insert into fittap_test.results values ('Billing privacy: staff cannot upload a FitTap receipt', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Billing privacy: staff cannot upload a FitTap receipt', sqlstate = '42501', sqlerrm);
+end $$;
+select fittap_test.as_user(fittap_test.o(1));
+do $$
+begin
+  insert into storage.objects (bucket_id, name) values ('fittap-receipts', 'a1000000-0000-4000-8000-000000000001/paused-owner.jpg');
+  insert into fittap_test.results values ('Billing privacy: a paused gym''s owner can still upload a receipt', true, null);
+exception when others then
+  insert into fittap_test.results values ('Billing privacy: a paused gym''s owner can still upload a receipt', false, sqlerrm);
+end $$;
+do $$
+begin
+  insert into storage.objects (bucket_id, name) values ('fittap-receipts', 'a1000000-0000-4000-8000-000000000002/other.jpg');
+  insert into fittap_test.results values ('Billing privacy: an owner cannot upload into another gym''s folder', false, 'accepted');
+exception when others then
+  insert into fittap_test.results values ('Billing privacy: an owner cannot upload into another gym''s folder', sqlstate = '42501', sqlerrm);
+end $$;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing privacy: another gym''s owner sees none of their receipts or pictures',
+  (select count(*) from public.gym_receipt where gym_id <> fittap_test.g(1)) = 0
+  and (select count(*) from storage.objects where bucket_id = 'fittap-receipts' and name not like 'a1000000-0000-4000-8000-000000000001/%') = 0, null;
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+insert into fittap_test.results (name, passed, detail)
+select 'Billing privacy: the FitTap admin opens all receipts and pictures',
+  (select count(*) from public.gym_receipt) = 5
+  and (select count(*) from storage.objects where bucket_id = 'fittap-receipts') >= 5, null;
+reset role;
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$
+declare
+  v_n integer;
+begin
+  select count(*) into v_n from storage.objects where bucket_id = 'fittap-receipts';
+  insert into fittap_test.results values ('Billing privacy: anon sees no FitTap receipts', v_n = 0, v_n || ' visible');
+exception when others then
+  insert into fittap_test.results values ('Billing privacy: anon sees no FitTap receipts', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the new bucket is private and the cleanup sweep knows it',
+  not b.public and pg_get_functiondef('public.queue_orphan_files()'::regprocedure) like '%fittap-receipts%', null
+from storage.buckets b where b.id = 'fittap-receipts';
+
+-- ---- 14. More time given ----
+update public.gym set grace_used_for = date '2027-01-10' where gym_id = fittap_test.g(14);
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(fittap_test.d(0));
+do $$
+begin
+  perform public.admin_give_more_time(fittap_test.g(14), fittap_test.d(31), 'too far');
+  insert into fittap_test.results values ('Billing Give more time: at most 30 days', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing Give more time: at most 30 days', sqlerrm = 'bad_stop_date', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_give_more_time(fittap_test.g(14), fittap_test.d(10), '');
+  insert into fittap_test.results values ('Billing Give more time: needs a reason', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing Give more time: needs a reason', sqlerrm = 'reason_required', sqlerrm);
+end $$;
+select public.admin_give_more_time(fittap_test.g(14), fittap_test.d(10), 'Owner in hospital');
+reset role;
+select set_config('request.jwt.claims', '', true);
+select fittap_test.run_days(fittap_test.d(0), fittap_test.d(12), array[fittap_test.g(14)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing Give more time: the new stop date is used (last day D+9, paused D+10), in the audit log',
+  g.paused_on = fittap_test.d(10) and fittap_test.stages(g.gym_id) like '%last-2027-03-20@9%'
+  and exists (select 1 from public.audit_log a where a.gym_id = g.gym_id and a.action = 'more_time_given'),
+  fittap_test.stages(g.gym_id)
+from public.gym g where g.gym_id = fittap_test.g(14);
+-- More time for G01 (paused since D+8) ends the pause.
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(fittap_test.d(10));
+select public.admin_give_more_time(fittap_test.g(1), fittap_test.d(15), 'Paying on Friday');
+insert into fittap_test.results (name, passed, detail)
+select 'Billing Give more time while paused: the gym works again until the new stop date',
+  g.status = 'active' and g.stop_date = fittap_test.d(15) and g.paused_days_owed = 3, g.status || ' ' || g.paused_days_owed
+from public.gym g where g.gym_id = fittap_test.g(1);
+do $$
+begin
+  perform public.admin_suspend_gym(fittap_test.g(1));
+  insert into fittap_test.results values ('Billing Suspend: only on or after the stop date', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing Suspend: only on or after the stop date', sqlerrm = 'not_overdue', sqlerrm);
+end $$;
+select fittap_test.on_day(fittap_test.d(15));
+select public.admin_suspend_gym(fittap_test.g(1));
+insert into fittap_test.results (name, passed, detail)
+select 'Billing Suspend: allowed from the stop date on (same function)', g.status = 'suspended', g.status
+from public.gym g where g.gym_id = fittap_test.g(1);
+reset role;
+select set_config('request.jwt.claims', '', true);
+
+-- ---- 15. Test, lost and trial gyms; the switch ----
+update public.gym set is_test = true where gym_id = fittap_test.g(15);
+insert into public.gym_loss (gym_id, left_on, reason) values (fittap_test.g(16), date '2027-03-01', 'closed');
+update public.gym set status = 'trial', next_due_date = null, trial_ends_on = null where gym_id = fittap_test.g(17);
+update public.gym set status = 'trial', next_due_date = null, trial_ends_on = fittap_test.d(0) where gym_id = fittap_test.g(18);
+select fittap_test.run_days(fittap_test.d(-30), fittap_test.d(10),
+  array[fittap_test.g(15), fittap_test.g(16), fittap_test.g(17), fittap_test.g(18)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: a test gym is never paused (and no "stops tomorrow" for the admin)',
+  g.status = 'active' and fittap_test.stages(g.gym_id) not like '%stops-tomorrow%', g.status
+from public.gym g where g.gym_id = fittap_test.g(15);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: a lost gym is never paused and gets no messages',
+  g.status = 'active' and fittap_test.stages(g.gym_id) = '', fittap_test.stages(g.gym_id)
+from public.gym g where g.gym_id = fittap_test.g(16);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: a free trial without end date is never paused and has no stop date',
+  g.status = 'trial' and g.stop_date is null and fittap_test.stages(g.gym_id) = '', g.status
+from public.gym g where g.gym_id = fittap_test.g(17);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: "Free until" works as the first due date (same reminders, paused D+8)',
+  g.status = 'suspended' and g.paused_on = fittap_test.d(8)
+  and fittap_test.stages(g.gym_id) like 'before-7@-7,before-3@-3,before-1@-1,due@0,late-1@1%', fittap_test.stages(g.gym_id)
+from public.gym g where g.gym_id = fittap_test.g(18);
+-- Pay early in the free trial: no free days lost.
+update public.gym set status = 'trial', next_due_date = null, trial_ends_on = fittap_test.d(0) where gym_id = fittap_test.g(19);
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(fittap_test.d(-10));
+select public.admin_record_gym_payment(fittap_test.g(19), 'subscription', 59900, 'cash', null);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: paying early in the free trial keeps the free days (due Apr 10, active)',
+  g.next_due_date = date '2027-04-10' and g.status = 'active', g.status || ' ' || g.next_due_date
+from public.gym g where g.gym_id = fittap_test.g(19);
+-- The switch off: nothing is paused, the preview lists the gym.
+update public.notify_setting set auto_pause = false;
+select fittap_test.on_day(fittap_test.d(20));
+insert into fittap_test.results (name, passed, detail)
+select 'Billing switch off: the Settings list shows the gyms that would be paused at the next run',
+  exists (select 1 from public.admin_billing_preview() p where p.gym_id = fittap_test.g(20))
+  and not exists (select 1 from public.admin_billing_preview() p where p.gym_id in (fittap_test.g(15), fittap_test.g(16), fittap_test.g(17))),
+  (select count(*) from public.admin_billing_preview())::text;
+reset role;
+select set_config('request.jwt.claims', '', true);
+select fittap_test.run_days(fittap_test.d(-1), fittap_test.d(20), array[fittap_test.g(20)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing switch off: a late gym is not paused, the owner still gets the bell',
+  g.status = 'active' and not exists (select 1 from public.billing_notice n where n.gym_id = g.gym_id and n.stage like 'stops%')
+  and exists (select 1 from public.notification n where n.user_id = fittap_test.o(20) and n.kind = 'bill_late'), g.status
+from public.gym g where g.gym_id = fittap_test.g(20);
+update public.notify_setting set auto_pause = true;
+
+-- ---- 16. Yearly plan and a due date on the 31st ----
+update public.gym set billing_cycle = 'annual', annual_discount_percent = 10 where gym_id = fittap_test.g(21);
+select fittap_test.run_days(fittap_test.d(-31), fittap_test.d(10), array[fittap_test.g(21)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing yearly: also 30 days before; the amount is the yearly price; paused D+8',
+  fittap_test.stages(g.gym_id) like 'before-30@-30,before-7@-7,before-3@-3,before-1@-1,due@0,late-1@1,late-4@4,last-2027-03-18@7,stops-tomorrow-2027-03-18@7,paused-2027-03-18@8'
+  and exists (select 1 from public.email_outbox e where e.gym_id = g.gym_id and e.body_text like '%Amount: PHP 6,469.20%'),
+  fittap_test.stages(g.gym_id)
+from public.gym g where g.gym_id = fittap_test.g(21);
+update public.gym set next_due_date = date '2027-01-31' where gym_id = fittap_test.g(22);
+select fittap_test.run_days(date '2027-01-01', date '2027-02-10', array[fittap_test.g(22)]);
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select fittap_test.on_day(date '2027-02-10');
+select public.admin_record_gym_payment(fittap_test.g(22), 'subscription', 59900, 'cash', null);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing due on the 31st: last day Feb 7, paused Feb 8; paid Feb 10: due Feb 28 + 3 paused days',
+  fittap_test.stages(g.gym_id) like '%last-2027-02-08@-31%' and g.status = 'active' and g.next_due_date = date '2027-03-03',
+  fittap_test.stages(g.gym_id) || ' ' || g.next_due_date
+from public.gym g where g.gym_id = fittap_test.g(22);
+update public.gym set next_due_date = date '2027-01-31', billing_day = null, paused_days_owed = 0 where gym_id = fittap_test.g(23);
+select fittap_test.on_day(date '2027-01-20');
+select public.admin_record_gym_payment(fittap_test.g(23), 'subscription', 59900, 'cash', null);
+select public.admin_record_gym_payment(fittap_test.g(23), 'subscription', 59900, 'cash', null);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing due on the 31st, paid early twice: Feb 28, then Mar 31 (the day is kept)',
+  g.next_due_date = date '2027-03-31', g.next_due_date::text from public.gym g where g.gym_id = fittap_test.g(23);
+
+-- ---- 17. Adding a gym: "Free until"; the old call still works ----
+select fittap_test.on_day(date '2027-03-01');
+do $$
+declare
+  v_old uuid;
+  v_new uuid;
+begin
+  v_old := public.admin_add_gym('fittap-test-old-call', 'Cebu', 59900, 250000, 'monthly', 10);
+  v_new := public.admin_add_gym('fittap-test-free', 'Cebu', 59900, 250000, 'monthly', 10, date '2027-03-31');
+  insert into fittap_test.results values ('Billing: the old Add gym call still works (trial without end date)',
+    (select g.trial_ends_on is null and g.stop_date is null and g.status = 'trial' from public.gym g where g.gym_id = v_old), null);
+  insert into fittap_test.results values ('Billing: Add gym with "Free until": first due date and stop date set',
+    (select g.trial_ends_on = date '2027-03-31' and g.stop_date = date '2027-04-08' from public.gym g where g.gym_id = v_new), null);
+  perform public.admin_set_free_until(v_old, date '2027-04-15');
+  insert into fittap_test.results values ('Billing: an existing trial gym gets "Free until" when the admin sets it',
+    (select g.trial_ends_on = date '2027-04-15' from public.gym g where g.gym_id = v_old)
+    and exists (select 1 from public.audit_log a where a.gym_id = v_old and a.action = 'free_until_set'), null);
+end $$;
+do $$
+begin
+  perform public.admin_set_free_until(fittap_test.g(6), date '2027-04-15');
+  insert into fittap_test.results values ('Billing: "Free until" only for a trial gym', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing: "Free until" only for a trial gym', sqlerrm = 'not_trial', sqlerrm);
+end $$;
+
+-- ---- 18. Only the admin uses the admin tools; the switches are logged ----
+select fittap_test.as_user(fittap_test.o(6));
+set local role authenticated;
+do $$
+begin
+  perform public.admin_give_more_time(fittap_test.g(6), fittap_test.d(20), 'x');
+  insert into fittap_test.results values ('Billing: an owner cannot give themselves more time', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing: an owner cannot give themselves more time', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.admin_confirm_gym_receipt((select receipt_id from public.gym_receipt limit 1));
+  insert into fittap_test.results values ('Billing: an owner cannot confirm a receipt', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing: an owner cannot confirm a receipt', sqlerrm = 'not_allowed', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.billing_daily(null);
+  insert into fittap_test.results values ('Billing: a signed-in user cannot run the daily job', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing: a signed-in user cannot run the daily job', sqlstate = '42501', sqlerrm);
+end $$;
+do $$
+begin
+  perform public.billing_today();
+  insert into fittap_test.results values ('Billing: a signed-in user cannot call billing_today', false, 'allowed');
+exception when others then
+  insert into fittap_test.results values ('Billing: a signed-in user cannot call billing_today', sqlstate = '42501', sqlerrm);
+end $$;
+reset role;
+select fittap_test.as_user('b0000000-0000-4000-8000-000000000005');
+select public.admin_set_billing_switches(false, false);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the two switches are saved and written to the audit log',
+  not s.auto_pause and not s.email_owners
+  and exists (select 1 from public.audit_log a where a.action = 'auto_pause_changed')
+  and exists (select 1 from public.audit_log a where a.action = 'email_owners_changed'), null
+from public.notify_setting s;
+delete from public.email_outbox where kind in ('test', 'owner_test');  -- earlier checks used the hourly limit
+select public.admin_send_owner_test_email('fittap-test-owner-mail@example.com');
+reset role;
+select set_config('request.jwt.claims', '', true);
+
+-- ---- 19. Emails: each its own address ----
+-- "Email owners" off: owner messages still ring the bell, but are not emailed.
+select fittap_test.on_day(fittap_test.d(-7));
+update public.gym set next_due_date = fittap_test.d(0) where gym_id = fittap_test.g(24);
+select fittap_test.run_days(fittap_test.d(-7), fittap_test.d(-7), array[fittap_test.g(24)]);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing emails off: the bell still rings, no owner email is queued',
+  exists (select 1 from public.notification n where n.user_id = fittap_test.o(24) and n.kind = 'bill_reminder')
+  and not exists (select 1 from public.email_outbox e where e.gym_id = fittap_test.g(24)), null;
+-- Older owner rows (queued while on) are skipped while off; the test email still goes.
+update public.email_outbox set status = 'sent', sent_at = now() - interval '2 days' where status = 'pending' and kind not in ('owner_test', 'bill_reminder', 'bill_stops_tomorrow');
+update public.email_outbox set send_after = now() - interval '1 minute' where status = 'pending';
+update public.notify_setting set notify_email = '', notify_paused = false;
+create temp table fittap_claim1 on commit drop as select * from public.claim_due_emails(20);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing emails: with "Email owners" off only the owner test email goes (to the typed address)',
+  count(*) = 1 and min(to_email) = 'fittap-test-owner-mail@example.com' and min(audience) = 'owner', count(*)::text
+from fittap_claim1;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing emails: an empty admin address skips only admin emails; owner emails skipped as "owner emails off"',
+  exists (select 1 from public.email_outbox e where e.audience = 'admin' and e.status = 'skipped' and e.last_error = 'no notify_email set')
+  and exists (select 1 from public.email_outbox e where e.audience = 'owner' and e.status = 'skipped' and e.last_error = 'owner emails off'), null;
+-- "Email owners" on, the admin address empty AND paused: owner emails still go, each to its own owner.
+update public.notify_setting set email_owners = true, notify_email = 'fittap-test-admin@example.com', notify_paused = true;
+insert into public.email_outbox (kind, audience, gym_id, subject, body_text, link) values
+  ('bill_reminder', 'owner', fittap_test.g(2), 's', 'b', '/plan'),
+  ('bill_reminder', 'owner', fittap_test.g(3), 's', 'b', '/plan'),
+  ('bill_receipt', 'admin', fittap_test.g(3), 's', 'b', '/admin/receipts');
+update public.email_outbox set send_after = now() - interval '1 minute' where status = 'pending';
+create temp table fittap_claim2 on commit drop as select * from public.claim_due_emails(20);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing emails: admin emails paused, owner emails still go, each to that gym''s own owner',
+  count(*) = 2
+  and bool_and(c.audience = 'owner')
+  and exists (select 1 from fittap_claim2 c2 join public.email_outbox e using (email_id)
+              where e.gym_id = fittap_test.g(2) and c2.to_email = 'fittap-test-bill-owner-2@example.com')
+  and exists (select 1 from fittap_claim2 c2 join public.email_outbox e using (email_id)
+              where e.gym_id = fittap_test.g(3) and c2.to_email = 'fittap-test-bill-owner-3@example.com'),
+  string_agg(c.to_email, ',')
+from fittap_claim2 c;
+-- A gym without an active owner: skipped, never sent to someone else.
+update public.app_user set is_active = false where user_id = fittap_test.o(24);
+insert into public.email_outbox (kind, audience, gym_id, subject, body_text, link, send_after) values
+  ('bill_reminder', 'owner', fittap_test.g(24), 's', 'b', '/plan', now() - interval '1 minute');
+create temp table fittap_claim3 on commit drop as select * from public.claim_due_emails(20);
+insert into fittap_test.results (name, passed, detail)
+select 'Billing emails: no active owner: skipped, not sent to anyone',
+  not exists (select 1 from fittap_claim3 c join public.email_outbox e using (email_id) where e.gym_id = fittap_test.g(24))
+  and exists (select 1 from public.email_outbox e where e.gym_id = fittap_test.g(24) and e.status = 'skipped' and e.last_error = 'no active owner'), null;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing emails: the 90 a day limit counts owner emails too', pg_get_functiondef('public.claim_due_emails(integer)'::regprocedure) like '%90 - v_sent%', null;
+insert into fittap_test.results (name, passed, detail)
+select 'Billing: the daily job runs every day at 8:00 AM Manila',
+  exists (select 1 from cron.job j where j.jobname = 'fittap-billing-daily' and j.schedule = '0 0 * * *'), null;
+
 -- ---------- Report (raising it undoes everything above) ----------
 do $$
 declare
