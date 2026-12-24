@@ -837,7 +837,7 @@ Heartbeat every 2 minutes; no heartbeat in the 3 seconds after a tap; the same c
 | Reader / not found | The PN532 does not answer |
 | Wi-Fi setup / Restarting... | 1.5.0 setup mode |
 
-1.6.0 changes (a big line fits 10 letters): "Checking" (no dots) and "Setup mode" instead of "Wi-Fi setup". New: "Setup mode / FitTap-Setup-XXXX / Wi-Fi code / No token yet", "Wi-Fi test", "Wi-Fi OK / Saved", "Wi-Fi / Wrong password / Nothing saved", "Token / Saved", "Token / Wrong token / The old token is back in use" (1 minute), "Not active / Check FitTap Admin / Trying every 2 min / Hold button 5 s", "Stopped / Scanner revoked / Hold button 5 s / to set it up again".
+1.6.0 changes (a big line fits 10 letters): "Checking" (no dots) and "Setup mode" instead of "Wi-Fi setup". New: "Setup mode / FitTap-Setup-XXXX / Wi-Fi code / No token yet", "Wi-Fi test", "Wi-Fi OK / Saved", "Wi-Fi / Wrong password / Nothing saved", "Token / Saved", "Token / Wrong token / The old token is back in use" (1 minute), "Not active / Check FitTap Admin / Trying every 2 min / Hold button 5 s" (also when a token that worked before is refused: in stock, in repair, rotated or revoked; the token is kept and it keeps asking every 2 minutes). 1.6.0 never shows "Stopped / Scanner revoked".
 
 ### 8.6 secrets.h
 
@@ -1036,7 +1036,7 @@ Do steps 1 to 16 at the gym in that order. Steps 4 to 6 need the laptop at the g
 - **Visit 1 (owner says yes, no laptop):** step 1 (owner signs in), step 2 (add the gym and approve), step 12 (first plan), and training on the website with Manual check-in.
 - **At home, between the visits:** step 4 (register the scanner for that gym), steps 5 and 6 (token and upload). Bench test on your own Wi-Fi: steps 7 to 11 with your home network, check "Ready" and Online on Admin > Scanners, tap a blank card (expected: red, "Denied / Unknown card"). The scanner keeps one network "set on the scanner"; at the gym your home network is not found, so after 2 minutes it opens setup mode by itself (step 7), and the owner's network replaces yours in step 10. **Unverified** on a real board.
 - **Visit 2 (with the scanner, no laptop):** steps 7 to 11 (Wi-Fi with the owner's phone), 13 to 16.
-- **With Move (C8, live since 2026-12-23):** at home, Admin > Scanners > Register scanner > Gym **"No gym yet (in stock)"**, then the token and the upload (steps 5 and 6). An in-stock scanner shows "Scanner revoked"; to bench test at home, **Move** it to TEST - FitTap. At the gym (no laptop): **Move** > At a gym > the gym, then the Wi-Fi steps the website shows (hold the button 5 s, join FitTap-Setup-XXXX with the 8-digit code, choose the gym's Wi-Fi, wait for "Ready"). The token stays the same.
+- **With Move (C8, live since 2026-12-23):** at home, Admin > Scanners > Register scanner > Gym **"No gym yet (in stock)"**, then the token and the upload (steps 5 and 6). An in-stock scanner shows "Scanner revoked" (1.6.0: "Not active"); to bench test at home, **Move** it to TEST - FitTap. At the gym (no laptop): **Move** > At a gym > the gym, then the Wi-Fi steps the website shows (hold the button 5 s, join FitTap-Setup-XXXX with the 8-digit code, choose the gym's Wi-Fi, wait for "Ready"). The token stays the same.
 - Until Move has worked once on a real scanner, Version A (laptop at the gym) stays the main way. Without Move, the scanner must be registered **for that gym** before its token is loaded (step 4).
 
 ## 10. Honest status table
@@ -1446,7 +1446,7 @@ Codes: M = must before the first gym, S = should, # = roadmap item (details in `
 - Default: the old gym's next working scanner takes over; at the new gym it is the default only if the gym has none.
 - Wi-Fi traps solved: on every move (also to stock or repair) the scanner's `wifi_version_applied` becomes the higher of its own value and the old gym's `wifi_version` (it may hold the old gym's newest list without having reported it), and the new gym's `wifi_version` goes above both, so the scanner always fetches the new list; `wifi_ssid`, `wifi_rssi`, `local_ssid` are cleared and `forget_local` is set to false (an old "Forget" cannot delete the new Wi-Fi).
 - `last_seen_at` is cleared (no false "offline" notice or ticket for the new gym); a waiting card link on the scanner is cancelled; the back-online job only closes a ticket while the scanner is still at the ticket's gym. Old check-ins and tickets stay with the old gym.
-- A scanner without a gym answers "unauthorized" (screen: "Scanner revoked"); the website says so on in-stock and in-repair scanners.
+- A scanner without a gym answers "unauthorized" (screen: "Scanner revoked", 1.6.0: "Not active"); the website says so on in-stock and in-repair scanners.
 - Tested: rules check 0 of 260 on a local copy (28 Move checks, including the Wi-Fi list number after gym A to B and gym A to stock to B, including no false offline notice or ticket after a move), sample data in the browser at 390 px. Live since 2026-12-23. Not yet: the phone test, a real scanner.
 
 ### 12.4 Part D: after one gym uses it, and Part E: later

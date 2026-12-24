@@ -99,8 +99,9 @@ export default function AdminScannersPage() {
                   )}
                   {scanner.gym_id === null && (
                     <p className="w-full text-sm text-ink-muted">
-                      The screen says “Scanner revoked” until you move it to a gym. To test it at
-                      home, move it to TEST - FitTap.
+                      Until you move it to a gym, its screen says “Not active” (firmware 1.6.0) or
+                      “Scanner revoked” (1.4.0 and 1.5.0). To test it at home, move it to TEST -
+                      FitTap.
                     </p>
                   )}
                 </div>
@@ -381,7 +382,7 @@ function MoveDialog({ item, onClose }: { item: AdminScanner; onClose: () => void
             ? 'The scanner is already there. Choose another place.'
             : place === 'at_gym'
               ? `It will work for ${gymName || 'the gym you choose'} only. The token stays the same: nothing new goes on the scanner, it only needs the gym’s Wi-Fi.`
-              : 'It will not work for any gym (its screen says “Scanner revoked”) until you move it to a gym. The token stays the same.'}
+              : 'It will not work for any gym until you move it to a gym: its screen says “Not active” (firmware 1.6.0) or “Scanner revoked” (1.4.0 and 1.5.0). The token stays the same.'}
         </p>
         <ErrorNote message={action.error} />
         <Button

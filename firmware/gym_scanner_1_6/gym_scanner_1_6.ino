@@ -15,6 +15,11 @@
 //   The accepted one stays, the other is deleted. Both refused: both kept,
 //   "Not active / Check FitTap Admin", tried again every 2 minutes. A newly
 //   accepted token forgets the website's Wi-Fi list (version 0).
+// - A token that worked before and is now refused (401: the scanner was put
+//   in stock or in repair, or its token was rotated or revoked) also shows
+//   "Not active / Check FitTap Admin": the token is kept and the scanner
+//   keeps asking every 2 minutes, so it works again by itself once the
+//   scanner is back at a gym.
 // - No token at all: setup mode (page only), with no time limit.
 // - The token is never shown or printed, and never goes over Bluetooth.
 //
@@ -110,8 +115,8 @@ char          lastUid[21]     = "";
 unsigned long lastTapMs       = 0;
 unsigned long lastHeartbeatMs = 0;
 bool          heartbeatSent   = false;
-bool          revoked         = false;   // token refused (revoked, rotated or in stock)
-bool          notActive       = false;   // new (and old) token refused: both kept, keeps trying
+bool          notActive       = false;   // token refused (in stock, in repair, rotated, revoked, or
+                                         // a new token not active yet): kept, keeps trying
 bool          wrongTokenShown = false;   // new token refused, back to the old one
 unsigned long wrongTokenMs    = 0;
 bool          linkWaiting     = false;
@@ -206,7 +211,6 @@ void showText(const char *line1, const char *line2) {
 void showIdle() {
   char line[32];
   if (!readerOk) showText("Reader", "not found");
-  else if (revoked) showLines("Stopped", "Scanner revoked", "Hold button 5 s", "to set it up again");
   else if (notActive) showLines("Not active", "Check FitTap Admin", "Trying every 2 min", "Hold button 5 s");
   else if (WiFi.status() != WL_CONNECTED) {
     if (tryingIndex >= 0) {
@@ -416,7 +420,7 @@ void sendHeartbeat() {
   int code = postJson(request, reply);
   logHeap("after https");
 
-  bool wasRevoked = revoked, wasWaiting = linkWaiting, wasNotActive = notActive;
+  bool wasWaiting = linkWaiting, wasNotActive = notActive;
   // The token rules decide what the answer means for a token on trial. A
   // newly accepted token forgets the website's Wi-Fi list first (version 0):
   // list numbers count per gym, so the old gym's list must not stay.
@@ -424,7 +428,6 @@ void sendHeartbeat() {
     store.saveServer(0, nullptr, 0);
   });
   if (code == 200) {
-    revoked = false;
     notActive = false;
     if (verdict == tokenrules::V_CONFIRMED) {
       Serial.println("Token: the new token is accepted; the old token and the website's Wi-Fi list are deleted");
@@ -464,18 +467,18 @@ void sendHeartbeat() {
       Serial.println("Heartbeat: the new token was refused; trying the old token");
     } else if (verdict == tokenrules::V_NOT_ACTIVE) {
       // Both kept; the next heartbeat (2 minutes) tries the new one first again.
-      revoked = false;
       notActive = true;
       Serial.println("Heartbeat: token refused; not active yet (both tokens kept, trying again in 2 minutes)");
     } else {
-      revoked = true;
-      notActive = false;
-      Serial.println("Heartbeat: token refused (wrong, rotated or revoked)");
+      // A token that worked before (V_REFUSED): in stock, in repair, rotated
+      // or revoked. The token is kept; trying again in 2 minutes.
+      notActive = true;
+      Serial.println("Heartbeat: token refused; not active (token kept, trying again in 2 minutes)");
     }
   } else {
     Serial.printf("Heartbeat: no answer (%d)\n", code);
   }
-  if (revoked != wasRevoked || linkWaiting != wasWaiting || notActive != wasNotActive) showIdle();
+  if (linkWaiting != wasWaiting || notActive != wasNotActive) showIdle();
 }
 
 CheckResult checkOnline(const char *uid) {
@@ -525,7 +528,7 @@ void handleResult(const CheckResult &r) {
     if (r.httpCode == 401) {
       // Only the heartbeat decides about a token on trial: ask it now.
       if (tokenState.trial) { heartbeatSent = false; showText("Stopped", "Checking token"); }
-      else { revoked = true; showText("Stopped", "Scanner revoked"); }
+      else { notActive = true; showIdle(); }   // "Not active / Check FitTap Admin", token kept
     }
     else if (r.httpCode > 0) showText("Error", "See front desk");
     else showText("Offline", "See front desk");

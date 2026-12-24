@@ -52,7 +52,7 @@ What the screen says:
 | Linking: card belongs to someone else | Not linked · Card already in use |
 | Linking: card from another gym | Not linked · Other gym's card |
 | Linking: lost or disabled card | Not linked · Card lost/disabled |
-| Token wrong, rotated or revoked | Stopped · Scanner revoked |
+| Token wrong, rotated or revoked | Stopped · Scanner revoked (1.6.0: Not active · Check FitTap Admin) |
 | No internet | Offline · See front desk |
 | Anything unexpected | Denied / Error · See front desk |
 

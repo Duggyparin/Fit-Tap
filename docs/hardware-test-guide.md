@@ -517,7 +517,8 @@ letter and does not "correct" the token.
 1. **Rotate:** Admin › Scanners › Rotate token, copy it. Hold the button 5 s,
    paste it in part 1, **Save token**, **Finish**. Expected:
    `Token: the new token is accepted ...`, Ready. (The old token stopped
-   working at Rotate, so the scanner shows "Stopped" until you paste it.)
+   working at Rotate, so the scanner shows "Not active / Check FitTap Admin"
+   until you paste it.)
 2. **Wrong token:** hold 5 s, paste the token of another test scanner (or 48
    made-up characters 0-9/a-f), **Finish**. Expected:
    `the new token was refused; trying the old token`, then
@@ -532,16 +533,23 @@ letter and does not "correct" the token.
    `Token: the new token is accepted`, Ready.
 4. **Power cut:** during 1., pull the USB cable right after **Save token**,
    and again right after the restart (before "accepted"). Plug back in each
-   time: it must come back with a working token (Ready, or "Stopped" only if
+   time: it must come back with a working token (Ready, or "Not active" only if
    the token you pasted was rotated away), **never "No token yet"**.
 5. **Moved to another gym:** after a new gym's token is accepted, the
    Serial Monitor shows the network list without the old gym's networks,
    and `Heartbeat: new Wi-Fi list (version N)` if the new gym has a list.
 
-### F4. Revoked
+### F4. In stock, in repair or revoked
 
-Admin › Scanners › Revoke. Within 2 minutes the OLED shows "Stopped / Scanner
-revoked / Hold button 5 s / to set it up again".
+1. Admin › Scanners › Move "Bench test 1.6" to **In stock**. Within 2 minutes
+   the OLED shows "Not active / Check FitTap Admin / Trying every 2 min / Hold
+   button 5 s", and Serial: `token refused; not active (token kept ...)`.
+   Tap a card: the same screen comes back after the red light (no check-in).
+2. Move it back to your test gym. Within 2 minutes: Ready, without pasting
+   anything (the token was kept).
+3. Last: Admin › Scanners › Revoke a test scanner. Within 2 minutes the OLED
+   shows "Not active / Check FitTap Admin". It never works again (revoked
+   tokens stay refused); register a new one and paste its token.
 
 ### F5. Two scanners, one program (if you have a second ESP32)
 
@@ -569,7 +577,7 @@ their own names, and taps must show the right scanner in Check-ins.
 | `... (reason 202)` or `(reason 15)` | wrong password (or WPA3-only) | Fix the password; set the hotspot to WPA2 |
 | `HTTPS failed` + `TLS: ...X509 - Certificate verification failed` | the server's certificate is not trusted by `ca_roots.h` | Note the TLS line; the certificate authority must be added to `ca_roots.h` (ask Copilot with the line) |
 | `HTTPS failed: connection refused` / `connection lost` | no internet behind the Wi-Fi | Open a website on the phone using the same Wi-Fi |
-| `Heartbeat: token refused` / OLED "Stopped" | wrong, rotated or revoked token | 1.4.0/1.5.0: copy the current token from Admin › Scanners into `secrets.h` and upload again. 1.6.0: hold the button 5 s and paste it on the setup page |
+| `Heartbeat: token refused` / OLED "Stopped" (1.4.0, 1.5.0) or "Not active" (1.6.0) | wrong, rotated or revoked token, or the scanner is in stock or in repair | 1.4.0/1.5.0: copy the current token from Admin › Scanners into `secrets.h` and upload again. 1.6.0: hold the button 5 s and paste it on the setup page |
 | 1.6.0: OLED "No token yet" stays | no token saved yet | Join FitTap-Setup-…, paste the token in part 1; read the message (too short, character N not allowed) |
 | 1.6.0: OLED "Token / Wrong token" | the pasted token is not this scanner's (or was rotated); the old token is back in use | Copy the scanner's current token in Admin (Rotate token if lost) and paste it again |
 | 1.6.0: OLED "Not active / Check FitTap Admin" | the server refuses both tokens: the scanner is in stock, or both were rotated or revoked | Admin › Scanners: move it to a gym, or Rotate token and paste the new one; it tries again every 2 minutes |

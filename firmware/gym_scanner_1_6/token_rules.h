@@ -150,7 +150,7 @@ enum Verdict : uint8_t {
   V_TRY_OLD,       // 401 for the new token: ask again right away with the old one
   V_WRONG_TOKEN,   // 200 for the old token: kept, the new one deleted
   V_NOT_ACTIVE,    // 401 for both (or no old one): both kept, try again later
-  V_REFUSED,       // 401 with an accepted token: revoked, rotated or in stock
+  V_REFUSED,       // 401 with an accepted token (in stock, repair, rotated, revoked): kept, "Not active"
   V_NO_ANSWER,     // anything else: nothing changes, keep trying
 };
 

@@ -38,8 +38,14 @@ Part F (after 1.4.0 in Part B and 1.5.0 in Parts C to E).**
 - **New gym:** when a new token is accepted, the website's Wi-Fi list is
   forgotten (version 0), because list numbers count per gym; the network set
   on the scanner itself stays.
+- **Refused later:** when a token that worked before is refused (401: the
+  scanner was moved to stock or repair, or the token was rotated or revoked),
+  the screen says "Not active / Check FitTap Admin / Trying every 2 min / Hold
+  button 5 s", in the heartbeat and after a tap. The token is never erased;
+  the scanner keeps asking every 2 minutes and works again by itself once it
+  is back at a gym. (1.4.0 and 1.5.0 show "Stopped / Scanner revoked" here.)
 - **Screens:** "Token / Wrong token" (the new token was refused, the old one
-  is back) for 1 minute; "Stopped / Scanner revoked / Hold button 5 s".
+  is back) for 1 minute; "Not active / Check FitTap Admin".
 - **The rules** are in `token_rules.h` (plain C++), tested on a PC by
   `../tests/token_rules_test.cpp` (62 checks, including a power cut between
   every saving step and two scanners with different tokens). Build and run
