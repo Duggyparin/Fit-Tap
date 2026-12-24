@@ -7,7 +7,7 @@ const MESSAGES: Record<string, string> = {
   // Access
   not_allowed: 'You do not have permission to do this.',
   gym_suspended:
-    'This gym is suspended, so changes cannot be saved. Please contact FitTap support.',
+    'This gym is paused because FitTap is not paid, so changes cannot be saved. The owner can pay in More › FitTap plan.',
   // Members, memberships and payments
   member_not_found: 'This member was not found. Reload the page and try again.',
   plan_not_found: 'This plan is no longer offered. Choose another plan.',
@@ -63,7 +63,17 @@ const MESSAGES: Record<string, string> = {
   name_required: 'Enter a name.',
   // Platform admin
   gym_not_found: 'This gym was not found. Reload the page and try again.',
-  not_overdue: 'A gym can only be suspended after its 7-day grace period.',
+  not_overdue: 'A gym can only be paused from its stop date on.',
+  // Billing between FitTap and the gyms
+  receipt_needs_proof: 'Add a picture of the receipt, or type the reference number.',
+  reference_too_long: 'The reference number is too long (at most 40 characters).',
+  receipt_not_waiting: 'This receipt was already checked. Reload the page.',
+  receipt_waiting: 'A receipt is already waiting for FitTap to check it. You will get a message when it is checked.',
+  grace_not_used: 'This gym has not used its grace period.',
+  no_due_date: 'This gym has nothing due (free trial without end date).',
+  bad_stop_date: 'Choose a stop date after the current one, at most 30 days from today.',
+  not_trial: '“Free until” is only for a gym on its free trial.',
+  bad_date: 'Choose a date from today up to one year from today.',
   not_suspended: 'This gym is not suspended.',
   no_end_date: 'This gym has no end date yet (it is on trial). Record a payment first.',
   notice_sent_today: 'A notice was already sent to this gym today. You can send the next one tomorrow.',

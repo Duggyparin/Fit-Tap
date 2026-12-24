@@ -8,8 +8,8 @@ import Icon from './Icon'
 import Modal from './Modal'
 import PictureViewer from './PictureViewer'
 
-// "Pay now" on the access-ending banner (owners): FitTap's GCash/Maya name,
-// number and QR code from Admin > Settings, and how to send the reference.
+// "Pay now" (owners: the banner and More > FitTap plan): FitTap's GCash/Maya
+// name, number and QR code from Admin > Settings, then "Send the receipt".
 // FitTap never takes the money through the website: the owner pays in their
 // own GCash or Maya app.
 export default function PayFitTapDialog({ onClose }: { onClose: () => void }) {
@@ -60,10 +60,13 @@ export default function PayFitTapDialog({ onClose }: { onClose: () => void }) {
           ))
         )}
         <p className="text-sm">
-          After paying, send the <span className="font-semibold">reference number</span> in Support
-          &gt; Chat. FitTap then moves your end date.
+          After paying, send FitTap a <span className="font-semibold">picture of the receipt</span> or
+          the <span className="font-semibold">reference number</span>. When FitTap confirms it, your due
+          date moves and a paused scanner works again by itself.
         </p>
-        <ButtonLink to="/support?tab=chat">Send the reference number</ButtonLink>
+        <ButtonLink to="/plan?send=1" onClick={onClose}>
+          Send the receipt
+        </ButtonLink>
       </div>
     </Modal>
   )

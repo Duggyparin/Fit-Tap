@@ -87,6 +87,17 @@ export type AuditAction =
   | 'spare_scanner_sent'
   | 'notify_email_changed'
   | 'access_notice_sent'
+  // Billing between FitTap and the gyms (migration 20261227000000)
+  | 'grace_used'
+  | 'grace_given_back'
+  | 'gym_paused'
+  | 'more_time_given'
+  | 'free_until_set'
+  | 'receipt_confirmed'
+  | 'receipt_rejected'
+  | 'auto_pause_changed'
+  | 'email_owners_changed'
+  | 'owner_test_email'
 
 export type BillingCycle = 'monthly' | 'annual'
 export type GymPaymentKind = 'subscription' | 'setup'
@@ -120,6 +131,7 @@ export type GymAuditAction =
   | 'cash_closed'
   | 'data_exported'
   | 'walk_in_price_changed'
+  | 'fittap_receipt_sent'
 
 // ---------- Tables ----------
 
@@ -149,6 +161,34 @@ export interface Gym {
   // Test or demo gym: counts nowhere (income, counts, alerts, notices).
   // Optional: missing until migration 20261223070000 is live.
   is_test?: boolean
+  // Billing (migration 20261227000000). Optional: missing until it is live.
+  trial_ends_on?: DateString | null // "Free until": the first due date of a trial gym
+  grace_used_for?: DateString | null // the due date the one grace week was used for
+  stop_override?: DateString | null // "Give more time": a later stop date ...
+  stop_override_for?: DateString | null // ... for this due date only
+  billing_day?: number | null // the due date's day of the month
+  paused_on?: DateString | null // first day of the current pause
+  paused_days_owed?: number // paused days added to the next due date
+  stop_date?: DateString | null // = gym_stop_date() in the database
+}
+
+// A receipt the owner sent for FitTap's fee (owner and admin only).
+export interface GymReceipt {
+  receipt_id: Uuid
+  gym_id: Uuid
+  due_date: DateString | null
+  amount_centavos: number
+  method: 'gcash' | 'maya'
+  reference_no: string | null
+  proof_path: string | null // fittap-receipts bucket (sample: a picture)
+  status: 'pending' | 'confirmed' | 'rejected'
+  sent_by: Uuid | null
+  sent_at: Timestamp
+  sent_on: DateString
+  decided_by: Uuid | null
+  decided_at: Timestamp | null
+  reject_reason: string | null
+  gym_payment_id: Uuid | null
 }
 
 // Numbers per gym from the database function gym_stats() (light loading).
@@ -378,7 +418,22 @@ export interface SupportMessage {
 // Emails to the platform admin (#39): the queue and log. Admin only.
 export interface EmailLogRow {
   email_id: number
-  kind: 'ticket_new' | 'ticket_owner_update' | 'chat_digest' | 'cap_notice' | 'test'
+  kind:
+    | 'ticket_new'
+    | 'ticket_owner_update'
+    | 'chat_digest'
+    | 'cap_notice'
+    | 'test'
+    | 'owner_test'
+    | 'bill_reminder'
+    | 'bill_late'
+    | 'bill_paused'
+    | 'bill_confirmed'
+    | 'bill_rejected'
+    | 'bill_receipt'
+    | 'bill_stops_tomorrow'
+    | 'bill_gym_paused'
+  audience?: 'admin' | 'owner'
   gym_id: Uuid | null
   message_count: number
   subject: string
@@ -396,6 +451,8 @@ export interface EmailLogRow {
 export interface NotifySetting {
   notify_email: string // empty = no emails
   notify_paused: boolean
+  auto_pause?: boolean // "Pause automatically" (missing until 20261227000000)
+  email_owners?: boolean // "Email owners"
 }
 
 // One of up to 3 Wi-Fi networks a gym's scanners try, in order (#35). The

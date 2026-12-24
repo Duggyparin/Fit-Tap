@@ -5,6 +5,7 @@ import {
   LifeBuoy,
   MessageSquare,
   Package,
+  Receipt,
   ScanLine,
   Settings,
   Store,
@@ -21,6 +22,7 @@ const owners: NavItem = { label: 'Owners', to: '/admin/owners', icon: UserRound 
 const access: NavItem = { label: 'Access requests', to: '/admin/access', icon: UserCheck }
 const scanners: NavItem = { label: 'Scanners', to: '/admin/scanners', icon: ScanLine }
 const orders: NavItem = { label: 'Card orders', to: '/admin/card-orders', icon: Package }
+const receipts: NavItem = { label: 'Payments to check', to: '/admin/receipts', icon: Receipt }
 const audit: NavItem = { label: 'Audit log', to: '/admin/audit', icon: History }
 const settings: NavItem = { label: 'Settings', to: '/admin/settings', icon: Settings }
 const tickets: NavItem = { label: 'Tickets', to: '/admin/tickets', icon: LifeBuoy }
@@ -30,6 +32,7 @@ const more: NavItem = { label: 'More', to: '/admin/more', icon: Ellipsis }
 export const ADMIN_SIDEBAR_ITEMS: NavItem[] = [
   overview,
   income,
+  receipts,
   gyms,
   owners,
   access,
@@ -47,7 +50,7 @@ export const ADMIN_TAB_ITEMS: NavItem[] = [
   { ...orders, label: 'Orders' }, // shorter on the phone tab bar
   more,
 ]
-export const ADMIN_MORE_ITEMS: NavItem[] = [income, tickets, support, owners, access, audit, settings]
+export const ADMIN_MORE_ITEMS: NavItem[] = [receipts, income, tickets, support, owners, access, audit, settings]
 
 export function adminActiveTab(pathname: string): string | undefined {
   if (pathname === '/admin') return '/admin'

@@ -35,6 +35,7 @@ const AdminIncomePage = lazy(() => import('./pages/admin/AdminIncomePage'))
 const AdminOwnersPage = lazy(() => import('./pages/admin/AdminOwnersPage'))
 const AdminScannersPage = lazy(() => import('./pages/admin/AdminScannersPage'))
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'))
+const AdminReceiptsPage = lazy(() => import('./pages/admin/AdminReceiptsPage'))
 const CardOrdersPage = lazy(() => import('./pages/CardOrdersPage'))
 const CheckinsPage = lazy(() => import('./pages/CheckinsPage'))
 const SupportPage = lazy(() => import('./pages/SupportPage'))
@@ -59,6 +60,7 @@ const StaffPage = lazy(() => import('./pages/StaffPage'))
 const WalkInPage = lazy(() => import('./pages/WalkInPage'))
 const CashClosingPage = lazy(() => import('./pages/CashClosingPage'))
 const WifiSetupPage = lazy(() => import('./pages/WifiSetupPage'))
+const FitTapPlanPage = lazy(() => import('./pages/FitTapPlanPage'))
 
 export default function App() {
   return (
@@ -80,6 +82,7 @@ export default function App() {
               <Route element={<AdminShell />}>
                 <Route index element={<AdminOverviewPage />} />
                 <Route path="income" element={<AdminIncomePage />} />
+                <Route path="receipts" element={<AdminReceiptsPage />} />
                 <Route path="gyms" element={<AdminGymsPage />} />
                 <Route path="gyms/:id" element={<AdminGymPage />} />
                 <Route path="owners" element={<AdminOwnersPage />} />
@@ -126,6 +129,7 @@ export default function App() {
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="staff" element={<StaffPage />} />
                   <Route path="settings" element={<SettingsPage />} />
+                  <Route path="plan" element={<FitTapPlanPage />} />
                 </Route>
                 <Route path="*" element={<NotFoundPage />} />
               </Route>

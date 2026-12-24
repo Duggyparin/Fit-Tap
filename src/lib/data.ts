@@ -15,6 +15,8 @@ import type {
   Gym,
   GymAuditAction,
   GymAuditEntry,
+  GymPayment,
+  GymReceipt,
   LinkRequest,
   LinkResult,
   Member,
@@ -52,6 +54,7 @@ import { buildMemberRecord, canEnter, type MemberRecord } from './members'
 import { friendly, FriendlyError, messageFor } from './errors'
 import {
   call,
+  fittapReceiptLink,
   loadLinkRequest,
   loadSupport,
   loadMemberHistory,
@@ -93,6 +96,7 @@ import {
   MAX_TITLE,
 } from './support'
 import { showAccessBanner } from './accessBanner'
+import { billDue, cyclePrice, stopDateOf, subscriptionState, type SubscriptionState } from './platform'
 import { LIVE } from './supabase'
 import {
   activeGymId,
@@ -2608,6 +2612,117 @@ export async function cancelCardOrder(batchId: string) {
     return
   }
   stepBatch(batchId, 'cancelled', 'Cancelled by the owner')
+}
+
+// ---------- FitTap plan: the gym's own bill (Part B) ----------
+// Only the gym's owner (and the admin) sees it; staff never do.
+
+export interface FitTapPlan {
+  gym: Gym
+  price: number // one billing cycle
+  due: DateString | null // the due date (or "Free until")
+  stop: DateString | null // the scanner stops on this day at 8:00 AM
+  state: SubscriptionState
+  freeTrial: boolean // still on the free trial
+  graceUsedBefore: boolean // the one grace week was used for an earlier due date
+  late: boolean // the due date has passed (or paused)
+  payments: GymPayment[] // subscription and setup payments, newest first
+  receipts: GymReceipt[] // receipts sent, newest first
+  waiting: GymReceipt | null // a receipt FitTap has not checked yet
+}
+
+export function useFitTapPlan(): FitTapPlan | null {
+  const all = useAll()
+  const gym = useDb().gym
+  return useMemo(() => {
+    if (!gym) return null
+    const today = todayInManila()
+    const due = billDue(gym)
+    const state = subscriptionState(gym, today)
+    const receipts = all.gymReceipts
+      .filter((r) => r.gym_id === gym.gym_id)
+      .sort((a, b) => b.sent_at.localeCompare(a.sent_at))
+    return {
+      gym,
+      price: cyclePrice(gym),
+      due,
+      stop: stopDateOf(gym),
+      state,
+      freeTrial: gym.status === 'trial',
+      graceUsedBefore: !!gym.grace_used_for && gym.grace_used_for !== due,
+      late: state === 'grace' || state === 'overdue' || state === 'suspended',
+      payments: all.gymPayments
+        .filter((p) => p.gym_id === gym.gym_id)
+        .sort((a, b) => b.paid_at.localeCompare(a.paid_at)),
+      receipts,
+      waiting: receipts.find((r) => r.status === 'pending') ?? null,
+    }
+  }, [all.gymPayments, all.gymReceipts, gym])
+}
+
+// The banner on every owner screen while the payment is late or the gym is
+// paused. Staff never see it.
+export function useBillingBanner(): FitTapPlan | null {
+  const owner = useIsOwner()
+  const plan = useFitTapPlan()
+  if (!owner || !plan || !plan.late) return null
+  return plan
+}
+
+// The owner sends a receipt: GCash or Maya, a picture and/or the reference
+// number (at least one). Works while paused. One waiting at a time.
+export async function sendFitTapReceipt(input: { method: 'gcash' | 'maya'; reference: string; picture: string | null }) {
+  if (!isRealOwner()) throw friendly('not_allowed')
+  const reference = input.reference.trim() || null
+  if (!reference && !input.picture) throw friendly('receipt_needs_proof')
+  if (reference && reference.length > 40) throw friendly('reference_too_long')
+  const gym = db.gyms.find((g) => g.gym_id === activeGymId(db))
+  if (!gym) throw friendly('not_allowed')
+  if (db.gymReceipts.some((r) => r.gym_id === gym.gym_id && r.status === 'pending')) throw friendly('receipt_waiting')
+  if (LIVE) {
+    const path = input.picture ? await uploadPicture('fittap-receipts', gym.gym_id, input.picture) : null
+    try {
+      await save('owner_send_fittap_receipt', {
+        p_method: input.method,
+        p_reference_no: reference,
+        p_proof_path: path,
+      }, ['billing', 'notices'])
+    } catch (problem) {
+      await removePicture('fittap-receipts', path)
+      throw problem
+    }
+    return
+  }
+  const receipt: GymReceipt = {
+    receipt_id: newId(),
+    gym_id: gym.gym_id,
+    due_date: billDue(gym),
+    amount_centavos: cyclePrice(gym),
+    method: input.method,
+    reference_no: reference,
+    proof_path: input.picture,
+    status: 'pending',
+    sent_by: currentUserId(),
+    sent_at: new Date().toISOString(),
+    sent_on: todayInManila(),
+    decided_by: null,
+    decided_at: null,
+    reject_reason: null,
+    gym_payment_id: null,
+  }
+  update({
+    gymReceipts: [receipt, ...db.gymReceipts],
+    gymAuditLog: gymLog('fittap_receipt_sent', `Receipt for FitTap: ${formatPeso(receipt.amount_centavos)} by ${METHOD_LABEL[input.method]}`),
+  })
+}
+
+// A FitTap receipt picture: LIVE a 5-minute link made on tap (owner of that
+// gym or the admin); sample data keeps the picture itself.
+export async function openFitTapReceipt(path: string): Promise<string> {
+  if (!LIVE) return path
+  const link = await fittapReceiptLink(path)
+  if (!link) throw new FriendlyError('The picture could not be opened. Reload the page and try again.')
+  return link
 }
 
 // Where gyms pay FitTap, set by the platform admin.

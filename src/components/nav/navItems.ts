@@ -7,6 +7,7 @@ import {
   LogOut,
   Nfc,
   Package,
+  Receipt,
   RefreshCw,
   ScanLine,
   Settings,
@@ -36,6 +37,7 @@ const scanners: NavItem = { label: 'Scanners', to: '/scanners', icon: ScanLine }
 const cardOrders: NavItem = { label: 'Cards', to: '/card-orders', icon: Package }
 const staff: NavItem = { label: 'Staff', to: '/staff', icon: UserCog }
 const settings: NavItem = { label: 'Settings', to: '/settings', icon: Settings }
+const fittapPlan: NavItem = { label: 'FitTap plan', to: '/plan', icon: Receipt }
 const more: NavItem = { label: 'More', to: '/more', icon: Ellipsis }
 
 // Shown under the menu (desktop) and on the More screen (phone).
@@ -55,6 +57,7 @@ export const SIDEBAR_ITEMS: NavItem[] = [
   cardOrders,
   staff,
   settings,
+  fittapPlan,
 ]
 
 // Phone bottom bar.
@@ -71,10 +74,10 @@ export function gymActiveTab(pathname: string): string | undefined {
 }
 
 // The pages listed on the phone's More screen.
-export const MORE_ITEMS: NavItem[] = [closing, reports, plans, scanners, cardOrders, staff, settings]
+export const MORE_ITEMS: NavItem[] = [closing, reports, plans, scanners, cardOrders, staff, settings, fittapPlan]
 
 // Pages only the gym owner sees (money, settings, staff accounts).
-export const OWNER_ONLY_PATHS = [reports.to, settings.to, staff.to]
+export const OWNER_ONLY_PATHS = [reports.to, settings.to, staff.to, fittapPlan.to]
 
 // A menu without the owner-only pages, for staff.
 export function forRole(items: NavItem[], isOwner: boolean): NavItem[] {

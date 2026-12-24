@@ -1,12 +1,12 @@
 // =====================================================================
 // FitTap send-email Edge Function (#39)
 // Sends the emails the database queued in public.email_outbox (new
-// tickets, gym replies, chat digests, test emails) to the platform admin,
-// through Resend. Called every minute by pg_cron (run_email_queue()) only
+// tickets, gym replies, chat digests, test emails, billing) through Resend. Called every minute by pg_cron (run_email_queue()) only
 // when something is due.
 //
-// Only the database can queue emails, and they always go to the admin's
-// own address (notify_setting.notify_email). Every call must carry the
+// Only the database can queue emails and it picks each address: admin
+// emails go to notify_setting.notify_email; owner emails (billing, only
+// while "Email owners" is on) go to that gym's active owner. Every call must carry the
 // shared secret from Vault in x-cron-secret (the timer adds it); any other
 // call gets 401 and nothing is sent.
 //
@@ -39,6 +39,7 @@ interface Due {
   subject: string;
   body_text: string;
   link: string;
+  audience?: "admin" | "owner"; // missing before migration 20261227000000
 }
 
 const escape = (s: string) =>
@@ -49,7 +50,9 @@ function html(email: Due, url: string): string {
 <p style="font-size:18px;font-weight:bold;color:#14213D;margin:0 0 12px">${escape(email.subject)}</p>
 <pre style="font-family:Arial,sans-serif;white-space:pre-wrap;margin:0 0 16px">${escape(email.body_text)}</pre>
 <p><a href="${escape(url)}" style="display:inline-block;background:#2563EB;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">Open in FitTap</a></p>
-<p style="color:#64748b;font-size:12px">Sent by FitTap to the platform admin. Change or pause these emails in Admin › Settings.</p>
+<p style="color:#64748b;font-size:12px">${email.audience === "owner"
+    ? "Sent by FitTap to the gym owner about the FitTap plan. No member data is in this email."
+    : "Sent by FitTap to the platform admin. Change or pause these emails in Admin › Settings."}</p>
 </div>`;
 }
 
@@ -82,6 +85,11 @@ Deno.serve(async (req) => {
   let sent = 0, retried = 0, failed = 0;
 
   for (const email of due) {
+    if (!email.to_email) {
+      await finish(email.email_id, false, null, "no address", false);
+      failed++;
+      continue;
+    }
     if (!API_KEY) {
       await finish(email.email_id, false, null, "RESEND_API_KEY is not set", true);
       retried++;
