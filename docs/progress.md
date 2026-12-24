@@ -124,10 +124,12 @@ columns are unreadable + a rules check for it (53 of 53 on a local copy).
 Decisions are in [decisions.md](decisions.md); database changes still needed are in
 [schema-todo.md](schema-todo.md).
 
-## Billing between FitTap and the gyms (#33, Part B, 2026-12-24, branch gym-billing)
+## Billing between FitTap and the gyms (#33, Part B, 2026-12-24, live)
 
 - [x] Database: `supabase/migrations/20261227000000_gym_billing.sql` (one stop date `gym_stop_date`, grace once, reminders and pause in `billing_daily` at 8:00 AM, paused `scanner_tap`, receipts with the private bucket `fittap-receipts`, Confirm / Not received, Give it back, Give more time, Free until, switches, per-email addresses). Commit d69bdd2.
 - [x] Rules check: 390 checks, 0 failed on a local copy (84 new: dates from D-30 to D+10, monthly, yearly and the 31st; first and second late, grace given back, job twice, missed day, paying early / on D / in the grace week / while paused, receipt waiting / rejected, more time, test / lost / trial gyms, switch off, taps while paused and after paying, privacy, emails). With the stop date broken on purpose, 15 checks fail.
 - [x] Website: FitTap plan page, late banner, Payments to check, admin gym billing panel, Settings switches, Free until, fees ₱2,500 / ₱599; send-email footer. Commit b7fa72d. Browser test on sample data: 50 of 50 at 375, 390 and 1280 px. tsc, lint (0 errors), build, check:build 88 of 88.
 - [x] Docs: roadmap #33, decisions, schema-todo, go-live step 11, remaining tasks, FitTap-Complete, gym agreement draft.
-- [ ] `send-email` deploy (go-live.md 11.1), then the switches (both OFF).
+- [x] Go-live 2026-12-24: backup (2,196 KB), dry run (only `20261227000000_gym_billing.sql`), database pushed; the old website passed `check:build --live` 6 of 6 on the new database. Then merged into main (33d0668), pushed; Vercel live with the FitTap plan page; `check:build --live` 6 of 6. Both switches stay OFF.
+- [ ] Rules check on live (13.6): must say `0 of 390 failed`.
+- [ ] `send-email` deploy (go-live.md 11.1), then the switches (both OFF until then).

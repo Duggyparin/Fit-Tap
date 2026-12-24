@@ -29,7 +29,10 @@ Part C must be done before a real gym pays you.
 
 ## Part A: this week, no hardware
 
-### Billing of the gyms (#33, built 2026-12-24)
+### Billing of the gyms (#33, live 2026-12-24)
+
+- [x] Database and website live (backup, dry run, database first, then main; `check:build --live` 6 of 6).
+- [ ] Rules check on live (13.6): `0 of 390 failed`.
 
 - [ ] Deploy the new `send-email` (go-live.md step 11.1).
 - [ ] On your phone: the tests in the Part B report (owner FitTap plan, Send receipt, Admin > Payments to check).
@@ -188,7 +191,7 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
 - [ ] **#10 Offline mode** on the scanner. Worth moving up once the hardware works.
 - [ ] **Firmware updates over Wi-Fi** (OTA).
 - [ ] **#29** Owner "Report scanner lost or stolen".
-- [ ] **#33** Gyms pay their subscription in the website.
+- [x] **#33** Gyms pay their subscription in the website (live 2026-12-24; send-email deploy and switches still open, see Part A).
 - [ ] **#14 phase 2**: automatic renewal SMS.
 - [ ] **#20 Online payments** (blocked: needs business registration).
 - [ ] **Emails to gym owners**, once there is a domain. First one: the

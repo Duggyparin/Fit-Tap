@@ -28,9 +28,9 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 ### 1.3 Status today (2026-12-23)
 
 - **Live website** = branch `main` on Vercel at `https://fit-tap.vercel.app`. Since 2026-12-23 it is the **new website**: everything from `redesign-and-notices` (S13-S22 features, performance fixes, **redesign step 1 only**: the Check-ins screen plus shared badges, buttons, initials and the navy phone top bar; the other screens keep their old layout, 5.5), Move a scanner (C8), the picture viewer, the fees at Approve, and from `small-fixes`: Change fees on the gym's page (C9) and the New ticket numbering. The branches `redesign-and-notices`, `move-scanner` and `small-fixes` are merged into `main` (with `--no-ff`) and kept.
-- **Live database** (Supabase project "Fit-Tap", production): **31 migrations, the newest `20261226000000_walkin_price_and_proof.sql`** (#43, pushed 2026-12-23). `20261224000000_move_scanner.sql`, the fees migration and #43 were each pushed after a backup and a dry run. The rules check has 306 checks (0 of 306 failed on a local copy); run it on live after every migration (13.6).
+- **Live database** (Supabase project "Fit-Tap", production): **32 migrations, the newest `20261227000000_gym_billing.sql`** (#33 billing, pushed 2026-12-24 after a backup and a dry run). `20261224000000_move_scanner.sql`, the fees migration and #43 were also each pushed after a backup and a dry run. The rules check has 390 checks (0 of 390 failed on a local copy); run it on live after every migration (13.6).
 - **Phone test:** not done yet. Everything above was tested on sample data in the browser (390 px and a computer) and on local copies of the database.
-- **Next migration number:** later than `20261226000000`, for example `20261227000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
+- **Next migration number:** later than `20261227000000`, for example `20261228000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
 - **Edge Functions on live:** `checkin` (v3), `invite-owner` (v2), `send-email` (v2), `storage-cleanup` (v3). `send-push` is written but **not deployed**.
 - **Gyms on live:** no real gym uses FitTap yet. "Iron Public Town" is the owner's own trial gym (2 members): **never change anything there**. "TEST - FitTap" (10 fake members, a test scanner record without a device) and "TEST - FitTap 2" (2 fake members, no owner) were made on 2026-12-22 for testing. Both are marked as test gyms, so they count nowhere.
 - **Firmware:** 1.4.0 works in the Wokwi simulator only. 1.5.0 (Wi-Fi setup) compiles (74% of the space) but was never on a real board. **No scanner has been built yet**; the parts are not bought.
@@ -39,7 +39,7 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 ### 1.4 The next 5 tasks
 
 1. **Phone test** (release step 5): the owner follows `docs/FitTap-Phone-Test.pdf` on iPhone Safari and Android Chrome against the live database, using the TEST gyms and Manual check-in (no scanner yet), on the live address https://fit-tap.vercel.app.
-2. **Rules check on live** (13.6): it must say `0 of 306 failed`. Remove the old preview line from Supabase Redirect URLs.
+2. **Rules check on live** (13.6): it must say `0 of 390 failed`. Remove the old preview line from Supabase Redirect URLs.
 3. **Live performance tests 1-3** with the TEST gym and a new test scanner token (section 12, A3).
 4. **Backups:** copy `Documents\FitTap-backups` to another device, back up weekly, and make the restore complete (the backup lacks storage rules, timers and the webhook: section 14).
 5. **Hardware:** order the parts (section 9.1), build on the 30-pin ESP32 expansion board (9.2), then test firmware 1.4.0 on the real board (HANDOVER M10).
@@ -305,7 +305,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 - **Grants pattern.** At the end of a migration with a new table: `alter table ... enable row level security;` then `revoke all on public.<table> from anon, authenticated;` then `grant select on public.<table> to authenticated;` if the website reads it. `public.scanner` has column grants only, so `token_hash` stays hidden.
 - **Dates** are compared in Asia/Manila (`public.manila_today()`).
 - **Vault** holds the timer secret, the project address and the gym Wi-Fi passwords.
-- **The rules check** `supabase/tests/rules_check.sql` (306 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 306 failed`. Run it on a local copy and on live after every migration (section 13.6).
+- **The rules check** `supabase/tests/rules_check.sql` (390 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 390 failed`. Run it on a local copy and on live after every migration (section 13.6).
 
 ### 6.0.1 How to add a column safely (step by step)
 
