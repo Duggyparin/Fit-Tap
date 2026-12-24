@@ -913,7 +913,7 @@ the newest backup folder for it, so keep a copy outside this PC.
 | "Stopped / Scanner revoked" | The token is wrong, rotated or revoked | Rotate it in Admin > Scanners, update `secrets.h`, upload |
 
 For scanner problems, use the bigger table in
-[hardware-test-guide.md](hardware-test-guide.md), Part F.
+[hardware-test-guide.md](hardware-test-guide.md), Part G.
 
 ---
 

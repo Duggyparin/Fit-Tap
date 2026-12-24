@@ -186,6 +186,14 @@ Website:
 - [x] Scanners > Set up scanner Wi-Fi: Web Bluetooth check, Bluetooth flow (`src/lib/wifiSetup.ts`, page lazy-loaded), code-box fallback (never sends a password without the encrypted link), FitTap-Setup steps; simulated scanner in sample mode (code 123456, password "wrongpass" = wrong).
 - [ ] #29 lost/stolen flow: tell the owner to change their Wi-Fi/hotspot password (passwords are stored unencrypted on the scanner).
 
+Firmware 1.6.0 (branch `one-program-many-scanners`, `firmware/gym_scanner_1_6/`, 2026-12-23; not merged, no database change):
+- [x] Token in flash (Preferences "fittap": tok, tok_old, tok_trial), pasted on the FitTap-Setup page; SCANNER_TOKEN optional; never shown or printed; not over Bluetooth.
+- [x] Trial (new first, then old; accepted one stays; both refused = both kept, every 2 min), power-cut-safe write order, Wi-Fi list version 0 on a new token.
+- [x] No token = setup mode with no time limit and no early exit; token and Wi-Fi saved separately; Finish; Wi-Fi test result on the OLED.
+- [x] PC test `firmware/tests/token_rules_test.cpp`: 62 of 62. Compile: 1,469,833 bytes, 74%; `!` test commands only in the Wokwi build (checked in the .bin).
+- [x] Website token window: 1.6.0 steps + the secrets.h line for older versions (20 of 20 at 390 and 1280 px, sample data).
+- [ ] hardware-test-guide.md Part F on a real board (after Parts B to E).
+
 Hardware tests (roadmap plan, part 7): heap during taps, 24-hour heap test, Android and iPhone hotspots off/on, both setup paths, tap speed unchanged.
 
 ## Planned: support chat, repair tickets, email (#37, #38, #39): LIVE since 2026-12-15

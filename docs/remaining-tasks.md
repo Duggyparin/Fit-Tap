@@ -118,8 +118,8 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
       [FitTap-Parts-Where-To-Buy.pdf](FitTap-Parts-Where-To-Buy.pdf): what to
       order on Shopee, what to try locally, and the exact names to search.
 - [ ] **Learn the basics**: Stages 0 to 3 of the learning guide.
-- [ ] **Install Arduino IDE** and press Verify on 1.4.0 and 1.5.0. Both already
-      compile with arduino-cli (M11).
+- [ ] **Install Arduino IDE** and press Verify on 1.4.0, 1.5.0 and 1.6.0. All three
+      compile with arduino-cli (M11; 1.6.0 on its branch).
 - [ ] **Test each part alone**: LED, OLED, then PN532.
 - [ ] **New token**: rotate the "Front door" token, or register a new scanner.
       The old token appeared in a screenshot.
@@ -127,6 +127,9 @@ list, wiring and durability checklist are in HANDOVER.md, section D4. Test with
       test in [testing-schema.md](testing-schema.md) part 3 (#28).
 - [ ] **1.5.0 on a real board**: Parts C and D, with the setup button on GPIO 4
       (M12, M14, #34, #35, #36).
+- [ ] **1.6.0 on a real board** (one program for every scanner, token pasted on the
+      setup page): Part F, only after 1.5.0 works. Branch `one-program-many-scanners`,
+      not merged. Compiles (74%); the token rules pass 62 PC checks.
 - [ ] **Watchdog and card reader check** (M13): written in 1.5.0 and it
       compiles; still to test on a board (Part C8).
 - [ ] **24-hour memory test**: Part E (M12).

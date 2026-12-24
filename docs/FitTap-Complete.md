@@ -28,7 +28,7 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 ### 1.3 Status today (2026-12-23)
 
 - **Live website** = branch `main` on Vercel at `https://fit-tap.vercel.app`. Since 2026-12-23 it is the **new website**: everything from `redesign-and-notices` (S13-S22 features, performance fixes, **redesign step 1 only**: the Check-ins screen plus shared badges, buttons, initials and the navy phone top bar; the other screens keep their old layout, 5.5), Move a scanner (C8), the picture viewer, the fees at Approve, and from `small-fixes`: Change fees on the gym's page (C9) and the New ticket numbering. The branches `redesign-and-notices`, `move-scanner` and `small-fixes` are merged into `main` (with `--no-ff`) and kept.
-- **Live database** (Supabase project "Fit-Tap", production): **30 migrations, the newest `20261225000000_gym_fees.sql`** (31 with `20261226000000_walkin_price_and_proof.sql` once branch `walkin-price-and-proof` is released; its rules check has 306 checks). `20261224000000_move_scanner.sql` was pushed on 2026-12-23 and the fees migration after it, each after a backup and a dry run. The rules check has 271 checks (0 of 271 failed on a local copy); run it on live after every migration (13.6).
+- **Live database** (Supabase project "Fit-Tap", production): **31 migrations, the newest `20261226000000_walkin_price_and_proof.sql`** (#43, pushed 2026-12-23). `20261224000000_move_scanner.sql`, the fees migration and #43 were each pushed after a backup and a dry run. The rules check has 306 checks (0 of 306 failed on a local copy); run it on live after every migration (13.6).
 - **Phone test:** not done yet. Everything above was tested on sample data in the browser (390 px and a computer) and on local copies of the database.
 - **Next migration number:** later than `20261226000000`, for example `20261227000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
 - **Edge Functions on live:** `checkin` (v3), `invite-owner` (v2), `send-email` (v2), `storage-cleanup` (v3). `send-push` is written but **not deployed**.
@@ -39,7 +39,7 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 ### 1.4 The next 5 tasks
 
 1. **Phone test** (release step 5): the owner follows `docs/FitTap-Phone-Test.pdf` on iPhone Safari and Android Chrome against the live database, using the TEST gyms and Manual check-in (no scanner yet), on the live address https://fit-tap.vercel.app.
-2. **Rules check on live** (13.6): it must say `0 of 271 failed`. Remove the old preview line from Supabase Redirect URLs.
+2. **Rules check on live** (13.6): it must say `0 of 306 failed`. Remove the old preview line from Supabase Redirect URLs.
 3. **Live performance tests 1-3** with the TEST gym and a new test scanner token (section 12, A3).
 4. **Backups:** copy `Documents\FitTap-backups` to another device, back up weekly, and make the restore complete (the backup lacks storage rules, timers and the webhook: section 14).
 5. **Hardware:** order the parts (section 9.1), build on the 30-pin ESP32 expansion board (9.2), then test firmware 1.4.0 on the real board (HANDOVER M10).
@@ -305,7 +305,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 - **Grants pattern.** At the end of a migration with a new table: `alter table ... enable row level security;` then `revoke all on public.<table> from anon, authenticated;` then `grant select on public.<table> to authenticated;` if the website reads it. `public.scanner` has column grants only, so `token_hash` stays hidden.
 - **Dates** are compared in Asia/Manila (`public.manila_today()`).
 - **Vault** holds the timer secret, the project address and the gym Wi-Fi passwords.
-- **The rules check** `supabase/tests/rules_check.sql` (271 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 271 failed`. Run it on a local copy and on live after every migration (section 13.6).
+- **The rules check** `supabase/tests/rules_check.sql` (306 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 306 failed`. Run it on a local copy and on live after every migration (section 13.6).
 
 ### 6.0.1 How to add a column safely (step by step)
 
@@ -780,13 +780,15 @@ Five functions in `supabase/functions/` (Deno, TypeScript); four are live, `send
 | `storage-cleanup` | Timer `run_storage_cleanup()` daily 03:00 Manila | POST with `x-cron-secret` | Deletes the files listed in `storage_cleanup`, then removes them from the list. 401 without the secret | - | v3 |
 | `send-push` | A Database Webhook on new `notification` rows (not made yet) | POST with `x-push-secret` | Sends a phone notification to the person's subscriptions | `PUSH_WEBHOOK_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (set before deploying, or it will not start) | **not deployed** |
 
-## 8. Firmware 1.4.0 and 1.5.0
+## 8. Firmware 1.4.0, 1.5.0 and 1.6.0
 
-### 8.1 The two versions
+### 8.1 The versions
+
+1.6.0 (`firmware/gym_scanner_1_6/`, branch `one-program-many-scanners`, not on main yet) is 1.5.0 plus **one program for every scanner**: see 8.8.
 
 | | 1.4.0 | 1.5.0 |
 |---|---|---|
-| Folder | `firmware/gym_scanner/` (**never change**) | `firmware/gym_scanner_1_5/` |
+| Folder | `firmware/gym_scanner/` (**never change**) | `firmware/gym_scanner_1_5/` (**never change**: the fallback for 1.6.0) |
 | Status | Runs in Wokwi; never on a real board | Compiles (2026-12-15): 1,462,693 bytes, 74% (limit we set 85%), RAM 65,260 bytes (19%); never on a real board |
 | Wi-Fi | Fixed in `secrets.h` (`WIFI_SSID`, `WIFI_PASS`) | Set up by Bluetooth from the website (#34), the "FitTap-Setup" Wi-Fi page on the scanner (#36, works on iPhone), or up to 3 networks from the website (#35) |
 | Extra | - | Setup button (GPIO 4), memory reports, 60 s watchdog, 10 s TLS limit, card reader check every 30 s |
@@ -835,6 +837,8 @@ Heartbeat every 2 minutes; no heartbeat in the 3 seconds after a tap; the same c
 | Reader / not found | The PN532 does not answer |
 | Wi-Fi setup / Restarting... | 1.5.0 setup mode |
 
+1.6.0 changes (a big line fits 10 letters): "Checking" (no dots) and "Setup mode" instead of "Wi-Fi setup". New: "Setup mode / FitTap-Setup-XXXX / Wi-Fi code / No token yet", "Wi-Fi test", "Wi-Fi OK / Saved", "Wi-Fi / Wrong password / Nothing saved", "Token / Saved", "Token / Wrong token / The old token is back in use" (1 minute), "Not active / Check FitTap Admin / Trying every 2 min / Hold button 5 s" (also when a token that worked before is refused: in stock, in repair, rotated or revoked; the token is kept and it keeps asking every 2 minutes). 1.6.0 never shows "Stopped / Scanner revoked".
+
 ### 8.6 secrets.h
 
 Copy `secrets.example.h` to `secrets.h` in the same folder (never commit it). 1.4.0: `WIFI_SSID`, `WIFI_PASS`, `CHECKIN_URL` (`https://<project-ref>.supabase.co/functions/v1/checkin`), `SCANNER_TOKEN`. 1.5.0: `CHECKIN_URL`, `SCANNER_TOKEN`, optional `WIFI_SSID`/`WIFI_PASS` (first network), `FITTAP_NO_BLE` (no Bluetooth; setup only by the FitTap-Setup page), `FITTAP_TEST_HANG` (tests the watchdog: testing only). `TEST_SKIP_CERT_CHECK` and `SIMULATED_READER` are for Wokwi only. Get a token: Admin > Scanners > **Register scanner** (shown once) or **Rotate token**.
@@ -849,6 +853,21 @@ Copy `secrets.example.h` to `secrets.h` in the same folder (never commit it). 1.
 6. Serial Monitor at 115200 baud: "Found PN532 ...", "Wi-Fi OK", "Heartbeat: ok". Admin > Scanners shows the scanner Online with its firmware.
 7. Command line (used on 2026-12-15): `arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs firmware/gym_scanner_1_5`.
 8. If Bluetooth causes trouble on the board: `#define FITTAP_NO_BLE` in `secrets.h`.
+
+### 8.8 Firmware 1.6.0: one program for every scanner
+
+Branch `one-program-many-scanners` (pushed, **not merged, not live**). Compiles (2026-12-23): 1,469,833 bytes, 74%, RAM 65,372 bytes (19%). **Never on a real board** (test guide Part F, after 1.4.0 and 1.5.0).
+
+- **The token** is pasted on the FitTap-Setup page (part 1 "Scanner token"; part 2 is the Wi-Fi; part 3 **Finish**) and kept in flash (Preferences "fittap": `tok`, `tok_old`, `tok_trial`). Never over Bluetooth, never shown or printed. `secrets.h` needs only `CHECKIN_URL`; `SCANNER_TOKEN` is an optional fallback.
+- **The box** removes spaces, line breaks and invisible spaces, makes capitals small, then needs exactly 48 characters 0-9/a-f (what the server makes: 24 random bytes as hex) or says why not.
+- **No token:** setup mode, page only, no 5-minute limit, no early exit (no restart loop; the FitTap-Setup code stays the same). Screen "No token yet".
+- **Saved separately:** a wrong Wi-Fi password never loses the token; a new token does not need the Wi-Fi password again (Finish). After the Wi-Fi is saved, it restarts only if there is a token.
+- **Trial:** a new token and the old one are both kept until the server accepts one (200). New first, then right away the old one; the accepted one stays, the other is deleted. Both 401: both kept, "Not active / Check FitTap Admin", again every 2 minutes (an in-stock scanner is refused until it is moved to a gym). No answer or 500: nothing changes. The write order makes every power cut safe.
+- **New gym:** a newly accepted token forgets the website's Wi-Fi list (version 0), because list numbers count per gym; the network set on the scanner stays.
+- **Wi-Fi test result** also shows on the small screen (the phone can lose FitTap-Setup at that moment).
+- **Files:** `gym_scanner_1_6.ino`, `setup_mode.h`, `wifi_store.h`, `token_rules.h` (the rules, plain C++), `token_store.h` (flash), `ca_roots.h`, `secrets.example.h`, `README.md`, `wokwi/`. PC test: `firmware/tests/token_rules_test.cpp` (62 checks pass: cleaning, every answer, a power cut between every saving step, two scanners with different tokens, setup-mode rules).
+- **Test commands** (`!token <token>`, `!tokeninfo`, `!tokenclear`) exist only in the Wokwi build (`SIMULATED_READER`); the real .bin has none (checked).
+- **Website:** the token window (Admin > Scanners, shown once) has the 1.6.0 steps (copy, join FitTap-Setup, paste, choose the Wi-Fi) and the secrets.h line for older versions. No database change.
 
 ## 9. Hardware
 
@@ -935,7 +954,7 @@ The 24 wires:
 
 ### 9.5 Tests
 
-`docs/hardware-test-guide.md`: Part A prepare (Arduino IDE, libraries, a test scanner "Bench test" and its token), Part B firmware 1.4.0, Part C firmware 1.5.0 (C0 compile, C1 upload, C2 memory numbers, C3 FitTap-Setup page, C4 networks from the website, C5 Bluetooth, C6 setup mode rules, C7 tap speed, C8 watchdog and reader check), Part D phone hotspot tests, Part E 24-hour memory test, Part F failure table.
+`docs/hardware-test-guide.md`: Part A prepare (Arduino IDE, libraries, a test scanner "Bench test" and its token), Part B firmware 1.4.0, Part C firmware 1.5.0 (C0 compile, C1 upload, C2 memory numbers, C3 FitTap-Setup page, C4 networks from the website, C5 Bluetooth, C6 setup mode rules, C7 tap speed, C8 watchdog and reader check), Part D phone hotspot tests, Part E 24-hour memory test, Part F firmware 1.6.0 (no-token setup mode, the token box, rotate, wrong token, both refused, power cuts, two scanners), Part G failure table. Test order on the board: 1.4.0, 1.5.0, 1.6.0.
 
 Part B card tests (1.4.0):
 
@@ -989,6 +1008,18 @@ Words used below. **Laptop** = the platform admin's PC with Arduino IDE and the 
 | 15 | Scanner | The member taps the same card again (wait 3 seconds: the scanner ignores the same card for 3 s) | **Green light, 1 beep, "Hi <name>" / "N days left"**: done | Red light: read the second line ("Unknown card" = not linked; "Membership expired" = no running plan) |
 | 16 | Owner phone, owner account | Optional: Settings > **Scanner Wi-Fi**: add the hotspot of the front-desk phone as a backup network | The scanner gets the list at its next heartbeat | - |
 
+**With firmware 1.6.0** (in `main` since 2026-12-24, built but not tested on real hardware): the same program goes on every scanner, so steps 5 and 6 are done once at home, and the token is pasted at the gym:
+
+| # | Device and account | What to do | What you should see |
+|---|---|---|---|
+| 5 | Laptop | `firmware/gym_scanner_1_6/secrets.h`: only `CHECKIN_URL` (no token, no Wi-Fi). The same file for every scanner | - |
+| 6 | Laptop | Upload 1.6.0 as in 8.7 (Minimal SPIFFS) | OLED "Setup mode", `FitTap-Setup-XXXX`, "Wi-Fi code", **"No token yet"**. It waits there with no time limit |
+| 4 | Admin phone, at the gym | Register scanner as in step 4, then **Copy token** on this phone | The token window with the 1.6.0 steps |
+| 7-9 | Admin phone | Join `FitTap-Setup-XXXX` with the code; the page opens (or `http://192.168.4.1`) | Parts 1 Scanner token, 2 Wi-Fi, 3 Finish |
+| 10a | Admin phone | Part 1: paste, **Save token** | "Token saved", OLED "Token / Saved" |
+| 10b | Admin phone; the owner types the password | Part 2: the gym Wi-Fi, its password, **Connect** | OLED "Wi-Fi OK / Saved / Restarting...", then "Ready"; Admin > Scanners: Online, 1.6.0 |
+| 11 | - | "Not active / Check FitTap Admin": the scanner is still in stock or its token was rotated: move it to the gym, or rotate and paste again (hold the button 5 s). "Token / Wrong token": the pasted token is not this scanner's | - |
+
 **Wi-Fi with only an iPhone** (the owner has no router, or as a backup):
 - Settings > Personal Hotspot: **Maximize Compatibility on** (this makes it 2.4 GHz), **Allow Others to Join on**. Keep the phone charging at the front desk.
 - The hotspot's name is the phone's name, often with a curly apostrophe ("Juan's iPhone"). Pick it from the list on the setup page instead of typing it.
@@ -1005,7 +1036,7 @@ Do steps 1 to 16 at the gym in that order. Steps 4 to 6 need the laptop at the g
 - **Visit 1 (owner says yes, no laptop):** step 1 (owner signs in), step 2 (add the gym and approve), step 12 (first plan), and training on the website with Manual check-in.
 - **At home, between the visits:** step 4 (register the scanner for that gym), steps 5 and 6 (token and upload). Bench test on your own Wi-Fi: steps 7 to 11 with your home network, check "Ready" and Online on Admin > Scanners, tap a blank card (expected: red, "Denied / Unknown card"). The scanner keeps one network "set on the scanner"; at the gym your home network is not found, so after 2 minutes it opens setup mode by itself (step 7), and the owner's network replaces yours in step 10. **Unverified** on a real board.
 - **Visit 2 (with the scanner, no laptop):** steps 7 to 11 (Wi-Fi with the owner's phone), 13 to 16.
-- **With Move (C8, live since 2026-12-23):** at home, Admin > Scanners > Register scanner > Gym **"No gym yet (in stock)"**, then the token and the upload (steps 5 and 6). An in-stock scanner shows "Scanner revoked"; to bench test at home, **Move** it to TEST - FitTap. At the gym (no laptop): **Move** > At a gym > the gym, then the Wi-Fi steps the website shows (hold the button 5 s, join FitTap-Setup-XXXX with the 8-digit code, choose the gym's Wi-Fi, wait for "Ready"). The token stays the same.
+- **With Move (C8, live since 2026-12-23):** at home, Admin > Scanners > Register scanner > Gym **"No gym yet (in stock)"**, then the token and the upload (steps 5 and 6). An in-stock scanner shows "Scanner revoked" (1.6.0: "Not active"); to bench test at home, **Move** it to TEST - FitTap. At the gym (no laptop): **Move** > At a gym > the gym, then the Wi-Fi steps the website shows (hold the button 5 s, join FitTap-Setup-XXXX with the 8-digit code, choose the gym's Wi-Fi, wait for "Ready"). The token stays the same.
 - Until Move has worked once on a real scanner, Version A (laptop at the gym) stays the main way. Without Move, the scanner must be registered **for that gym** before its token is loaded (step 4).
 
 ## 10. Honest status table
@@ -1288,6 +1319,11 @@ One line per decision, grouped by part.
 - Scanner hardware, main build (2026-12-23): a 30-pin ESP32 expansion board with G, V and S pins (female-female wires, almost no soldering), not a breadboard or a perfboard; the perfboard stays a later option. Jumper on 3.3 V, never 5 V; the GPIO numbers and the code stay the same; the SFM-20B buzzer (red to S of 27, black to G of 27) sounds while GPIO 27 is HIGH.
 - Gym fees after the gym is made (2026-12-23, C9): admin only through admin_set_fees; the monthly fee counts from the next payment (payments keep their own amount); the setup fee can't change once it is paid; both fees above zero, like Approve.
 - Build check (2026-12-23): no hand-made file groups in vite.config.ts besides "icons" (the "parts" group made files import each other in a circle and the live site was blank); `npm run check:build` before every merge and `npm run check:build -- --live` after every deploy, because `npm run dev` does not split files like the real build.
+- One program for every scanner (2026-12-23, firmware 1.6.0, branch one-program-many-scanners): the token is pasted on the FitTap-Setup page and kept in flash; never over Bluetooth, never shown or printed; `SCANNER_TOKEN` in secrets.h is an optional fallback, `CHECKIN_URL` stays there. No database change.
+- 1.6.0 token trial (2026-12-23): the new and the old token are both kept until the server accepts one (200); the new one is tried first, then right away the old one; the accepted one stays, the other is deleted; both 401 = both kept, "Not active / Check FitTap Admin", again every 2 minutes; no answer or 500 changes nothing; flash writes ordered so a power cut never loses a token.
+- 1.6.0 no token (2026-12-23): setup mode with the page only, no 5-minute limit, no early exit (else a restart loop with a new FitTap-Setup code each time). Token and Wi-Fi are saved separately; after the Wi-Fi is saved the scanner restarts only if it has a token; "Finish" restarts it.
+- 1.6.0 new token accepted (2026-12-23): forget the website Wi-Fi list (version 0) before marking it accepted, because list versions count per gym; the network set on the scanner stays.
+- 1.6.0 token box (2026-12-23): remove spaces, line breaks and invisible spaces, make capitals small, then exactly 48 characters 0-9/a-f (the server makes 24 random bytes as hex). Big OLED lines at most 10 letters ("Setup mode", "Checking"); the Wi-Fi test result shows on the OLED too.
 - Receipt pictures of member payments (#43, 2026-12-23): a separate private bucket `member-payment-proofs`, not `payment-proofs` (that one is readable by staff and the admin, and its cleanup would delete unused files after a day). Only the gym's own owner can open a picture; staff can add one but never open it, and the admin cannot open them even in View as gym, because receipts show members' names and wallet details.
 - Member GCash/Maya payments need a reference number OR a receipt picture (#43, 2026-12-23); the database rule also accepts a picture that was deleted after 90 days, so the payment row stays valid. FitTap's own billing still needs the reference number.
 - Receipt pictures are deleted 90 days after the payment (daily job 02:45 Manila, before the 03:00 storage cleanup), and with the member's data when anonymized (#43, 2026-12-23).
@@ -1316,7 +1352,7 @@ Wave 1 = before the first real gym, Wave 2 = once one gym uses it, Wave 3 = late
 | 35 | Add, reorder, remove the scanner's Wi-Fi networks from the website (while online) | Wave 1 | built without hardware (2026-12-14): migration (52/52 rules checks, local copy), check-in function (curl-tested locally), Settings > Scanner Wi-Fi, firmware 1.5.0 written. Migration applied, function deployed and website pushed 2026-12-14; firmware compiles (2026-12-15), not hardware-tested |
 | 34 | Scanner Wi-Fi setup over Bluetooth from the website | Wave 1 | built without hardware (2026-12-14): website Bluetooth flow (simulated scanner on sample data) + firmware NimBLE code written; firmware compiles (2026-12-15), not hardware-tested |
 | 23 (minimal) | Anonymize member | Wave 1 | done (mock) |
-| 43 | Walk-in price + receipt pictures for member payments | Wave 1 | built 2026-12-23 on branch `walkin-price-and-proof` (0 of 306 rules checks on a local copy, browser 59/59); live after its release |
+| 43 | Walk-in price + receipt pictures for member payments | Wave 1 | built 2026-12-23 on branch `walkin-price-and-proof` (0 of 306 rules checks on a local copy, browser 59/59); live 2026-12-23 |
 | 42 | Admin income dashboard + "Mark gym as lost" | Wave 1 | built 2026-12-22 on branch `redesign-and-notices` (0 of 194 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
 | 41 | Daily cash closing report | Wave 1 | built 2026-12-22 on branch `redesign-and-notices` (0 of 180 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
 | 40 | Card sharing protection | Wave 1 | built 2026-12-22 on branch `redesign-and-notices` (0 of 153 rules checks failed on a local copy, browser 30/30); database live 2026-12-22, website live after the merge |
@@ -1410,7 +1446,7 @@ Codes: M = must before the first gym, S = should, # = roadmap item (details in `
 - Default: the old gym's next working scanner takes over; at the new gym it is the default only if the gym has none.
 - Wi-Fi traps solved: on every move (also to stock or repair) the scanner's `wifi_version_applied` becomes the higher of its own value and the old gym's `wifi_version` (it may hold the old gym's newest list without having reported it), and the new gym's `wifi_version` goes above both, so the scanner always fetches the new list; `wifi_ssid`, `wifi_rssi`, `local_ssid` are cleared and `forget_local` is set to false (an old "Forget" cannot delete the new Wi-Fi).
 - `last_seen_at` is cleared (no false "offline" notice or ticket for the new gym); a waiting card link on the scanner is cancelled; the back-online job only closes a ticket while the scanner is still at the ticket's gym. Old check-ins and tickets stay with the old gym.
-- A scanner without a gym answers "unauthorized" (screen: "Scanner revoked"); the website says so on in-stock and in-repair scanners.
+- A scanner without a gym answers "unauthorized" (screen: "Scanner revoked", 1.6.0: "Not active"); the website says so on in-stock and in-repair scanners.
 - Tested: rules check 0 of 260 on a local copy (28 Move checks, including the Wi-Fi list number after gym A to B and gym A to stock to B, including no false offline notice or ticket after a move), sample data in the browser at 390 px. Live since 2026-12-23. Not yet: the phone test, a real scanner.
 
 ### 12.4 Part D: after one gym uses it, and Part E: later
@@ -1534,7 +1570,7 @@ Install Node.js LTS, Git, VS Code, Docker Desktop. `git clone https://github.com
 | "Stopped / Scanner revoked" | Wrong, rotated or revoked token | Rotate in Admin > Scanners, update `secrets.h`, upload |
 | `npm is not recognized`, `ENOSPC`, Docker API not reachable | No Node.js; disk full; Docker engine stopped | Install Node LTS; free space (`Get-PSDrive C`); open Docker Desktop and wait for "Engine running" (else `wsl --shutdown`) |
 
-More scanner problems: `docs/hardware-test-guide.md` Part F.
+More scanner problems: `docs/hardware-test-guide.md` Part G.
 
 ## 15. Limits and costs
 

@@ -1,7 +1,8 @@
 # FitTap hardware test guide
 
 For: you, when the parts arrive, working alone or with GitHub Copilot.
-Follow the parts in order. **Do not start Part C until Part B works.**
+Follow the parts in order: 1.4.0 first, then 1.5.0, then 1.6.0. **Do not start
+Part C until Part B works, nor Part F until Parts C to E work.**
 Each step says what to do, what you should see, and what to try if you
 don't. Write your results in the boxes and tables as you go.
 
@@ -10,8 +11,9 @@ don't. Write your results in the boxes and tables as you go.
 - Part C: firmware **1.5.0** (Wi-Fi setup: #36 page, #35 website list, #34 Bluetooth)
 - Part D: phone hotspot tests
 - Part E: 24-hour memory test
-- Part F: when something goes wrong (failure table)
-- Part G: asking Copilot for help
+- Part F: firmware **1.6.0** (one program for every scanner: the token is pasted on the setup page)
+- Part G: when something goes wrong (failure table)
+- Part H: asking Copilot for help
 
 Background reading if something is unclear:
 [iot-learning-guide.md](iot-learning-guide.md) (beginner stages) and
@@ -85,7 +87,7 @@ of that number on the expansion board, power to **V**, ground to **G**.
    **Adafruit SSD1306**, **Adafruit GFX Library**, **ArduinoJson** and (for
    1.5.0) **NimBLE-Arduino**.
 5. Plug in the ESP32. Tools › Port: a COM port must appear. If none: see
-   Part F, "No COM port".
+   Part G, "No COM port".
 
 ### A2. A test scanner and its token
 
@@ -151,7 +153,7 @@ number" lines). To read a card's UID, tap it once: the Serial Monitor prints
 | Link card: website › member › Link card, then tap a stock card | "Linked / <name>" | |
 | Unplug the router or hotspot for 1 minute | "Offline / See front desk", then back to "Ready" by itself | |
 
-If HTTPS fails, see Part F ("HTTPS failed" / "TLS:" lines).
+If HTTPS fails, see Part G ("HTTPS failed" / "TLS:" lines).
 
 - [ ] Part B passed. **1.4.0 is now your fallback**: keep this `secrets.h`.
 
@@ -172,7 +174,7 @@ NimBLE-Arduino 2.6.0). Check that it also compiles in your Arduino IDE:
    takes about 8 minutes.
 3. A warning about `NimBLEService::start()` is harmless. If you see errors,
    compare your library versions with `firmware/gym_scanner_1_5/README.md`
-   first. Then give Copilot the full error text and the file (Part G).
+   first. Then give Copilot the full error text and the file (Part H).
 4. When it compiles, write the size line ("Sketch uses … bytes (…%)") into
    the table in `firmware/gym_scanner_1_5/README.md`. Under 85% is fine.
 
@@ -365,7 +367,7 @@ Add the hotspot in Settings › Scanner Wi-Fi (C4) or in setup mode (C3/C5).
 | Website shows "On: <hotspot>" with a signal word | yes | | |
 
 When a test fails, keep the Serial lines from `Wi-Fi lost` to `Wi-Fi OK` (or
-the last 30 lines) for Part G.
+the last 30 lines) for Part H.
 
 ---
 
@@ -384,12 +386,183 @@ the last 30 lines) for Part G.
    Run it after 1 hour and after 24 hours.
 4. **Pass**: `heap_min` after 24 h is within about 5 KB of the 1-hour value,
    and `hours` keeps growing. A `hours` that dropped back to 0 means the
-   scanner restarted by itself: see Part F, "Restarts by itself".
+   scanner restarted by itself: see Part G, "Restarts by itself".
 5. Write the 1 h and 24 h values in the schema-todo.md table.
 
 ---
 
-## Part F: when something goes wrong
+## Part F: firmware 1.6.0 (one program for every scanner)
+
+Start this only when Parts B to E pass. **Test order on the board: 1.4.0
+(Part B), then 1.5.0 (Parts C to E), then 1.6.0 (this part).** 1.4.0 and
+1.5.0 stay the fallbacks: if 1.6.0 fails, upload 1.5.0 again.
+
+New in 1.6.0: the scanner token is no longer in `secrets.h`. You paste it on
+the scanner's FitTap-Setup page and the scanner keeps it in its flash. So the
+same program (the same `secrets.h`) goes on every scanner. The token is never
+shown again: not on the page, not on the screen, not in the Serial Monitor.
+
+### F0. Compile first (and the PC test)
+
+1.6.0 compiled without errors on 2026-12-23: 1,469,833 bytes (74%), esp32
+4.0.0, NimBLE-Arduino 2.6.0. In your Arduino IDE:
+
+1. Open `firmware/gym_scanner_1_6/gym_scanner_1_6.ino`.
+2. Copy `secrets.example.h` to `secrets.h` in that folder. Fill in **only**
+   `CHECKIN_URL`. Leave `SCANNER_TOKEN` and `WIFI_SSID` with the `//` in
+   front: this scanner should start with no token and no Wi-Fi.
+3. ESP32 Dev Module, **Minimal SPIFFS** partition scheme, press **✓ Verify**.
+   Under 85% is fine; write the size line into
+   `firmware/gym_scanner_1_6/README.md`.
+
+The token rules were also tested on a PC (no board needed):
+`firmware/tests/token_rules_test.cpp`, result "0 of 62 checks failed".
+
+### F0b. Optional: Wokwi check
+
+Like C0b, with the files in `firmware/gym_scanner_1_6/` (also copy
+`token_rules.h` and `token_store.h`) and `gym_scanner_1_6/wokwi/`. Leave the
+token in the Wokwi `secrets.h` as it is (not a real token). Use a TEST
+scanner token and don't save the project.
+
+| Test in the Serial Monitor | Expected |
+|---|---|
+| Start | `Token: none`, `No token yet: setup mode ...`, `Setup mode 2` |
+| Type anything | `Setup mode (test): type !token <token>` |
+| Type `!token` and 40 characters | `Too short: 40 of 48 characters ...`; still in setup mode |
+| Type `!token` and the test token | `Token saved. Token: in flash, on trial`, restart, `Wi-Fi OK`, `Token: the new token is accepted ...`, `Heartbeat: ok` |
+| Type `!tokeninfo` | `Token: in flash` (never the token itself) |
+| Type `!token` and 48 made-up characters (0-9, a-f) | `Heartbeat: the new token was refused; trying the old token`, then `Token: the new token was refused, the old token is accepted and stays`; OLED "Token / Wrong token" for 1 minute |
+| Type `!tokenclear` | `Token in flash deleted. Token: none`, setup mode again |
+
+The `!` commands exist only in the Wokwi build; the real program does not
+contain them (checked in the .bin file).
+
+### F1. A new scanner with no token
+
+1. On your phone: FitTap Admin › Scanners › **Register scanner**, gym: your
+   test gym, name "Bench test 1.6". The token window opens: tap **Copy token**.
+   Keep that phone for the next steps.
+2. Upload 1.6.0 (F0). Expected Serial Monitor output:
+
+```
+FitTap 1.6.0, boot mode 0
+Token: none
+No token yet: setup mode until a token is pasted on the setup page
+Setup mode 2 (1 both, 2 page, 3 Bluetooth)
+Setup: Wi-Fi "FitTap-Setup-7A3C" on, page at http://192.168.4.1
+```
+
+   The OLED shows **Setup mode**, `FitTap-Setup-XXXX`, `Wi-Fi code ########`
+   and **No token yet**. No Bluetooth without a token (the token only goes
+   in through the page).
+3. Write down the Wi-Fi code. **Wait 6 minutes.** It must still be in
+   setup mode with the **same** code (no 5-minute limit, no restart).
+
+   Same code after 6 minutes: ☐ yes ☐ no
+4. On the phone: Settings › Wi-Fi › `FitTap-Setup-XXXX`, type the code. The
+   setup page opens (iPhone: if not, Safari › `http://192.168.4.1`). It has
+   **1. Scanner token**, **2. Wi-Fi**, **3. Finish**.
+5. Part 1: paste the token (add a space or a new line on purpose) and tap
+   **Save token**. Expected: "Token saved. Now choose the Wi-Fi below.",
+   OLED "Token / Saved". Serial: `Setup: token saved (in flash, on trial)`.
+   Check that the token itself is nowhere in the Serial Monitor: ☐ not there
+6. Part 2: choose the gym Wi-Fi and type a **wrong** password, tap
+   **Connect**. Expected: "Wrong password. Nothing was saved." and on the
+   OLED "Wi-Fi / Wrong password / Nothing saved". Part 1 still says "Saved".
+7. Same again with the right password. The OLED shows "Wi-Fi OK / Saved /
+   Restarting..." (read it there if the phone lost the FitTap-Setup Wi-Fi).
+   After the restart:
+
+```
+FitTap 1.6.0, boot mode 0
+Token: in flash, on trial
+Wi-Fi OK: "<gym Wi-Fi>" (-55 dBm)
+Token: the new token is accepted; the old token and the website's Wi-Fi list are deleted
+Heartbeat: ok
+```
+
+   OLED **Ready**. Admin › Scanners shows "Bench test 1.6" online.
+8. Tap a test card: the same answers and speed as in C7.
+9. Record the memory: `[heap]` lines during setup and around a tap; the
+   minimum must stay above 40 KB.
+
+| Step | Result |
+|---|---|
+| F1.3 no restart for 6 min | |
+| F1.5 token saved, not printed | |
+| F1.6 wrong password: token kept | |
+| F1.7 online, "accepted" | |
+| F1.9 lowest `[heap] min` | |
+
+### F2. The token box
+
+Hold the button 5 s for setup mode (now with a token: 5-minute limit, and
+Bluetooth too). On the page, part 1:
+
+| Paste | Expected message |
+|---|---|
+| Only the first 40 characters | "Too short: 40 of 48 characters ..." |
+| `Token: ` and the token | "Character 1 is not allowed ..." |
+| The token in CAPITALS | saved (capitals become small letters) |
+| Nothing | "Paste the scanner token first." |
+| The same token again | "This token is already saved." |
+
+Then tap **Finish**: it restarts and is online again (no Wi-Fi password
+needed). On an iPhone, check that the box does not start with a capital
+letter and does not "correct" the token.
+
+### F3. Changing the token
+
+1. **Rotate:** Admin › Scanners › Rotate token, copy it. Hold the button 5 s,
+   paste it in part 1, **Save token**, **Finish**. Expected:
+   `Token: the new token is accepted ...`, Ready. (The old token stopped
+   working at Rotate, so the scanner shows "Not active / Check FitTap Admin"
+   until you paste it.)
+2. **Wrong token:** hold 5 s, paste the token of another test scanner (or 48
+   made-up characters 0-9/a-f), **Finish**. Expected:
+   `the new token was refused; trying the old token`, then
+   `the old token is accepted and stays`. OLED "Token / Wrong token / The old
+   token is / back in use" for 1 minute, then Ready.
+3. **Both refused:** register a second scanner as **No gym yet (in stock)**
+   and copy its token. Rotate "Bench test 1.6"'s token in Admin but do not
+   paste the new one, so the token in the scanner is now refused. Paste the
+   in-stock token, Finish. Expected: both refused, OLED "Not active / Check
+   FitTap Admin / Trying every 2 min / Hold button 5 s". Then in Admin, Move
+   the in-stock scanner to your test gym: within 2 minutes
+   `Token: the new token is accepted`, Ready.
+4. **Power cut:** during 1., pull the USB cable right after **Save token**,
+   and again right after the restart (before "accepted"). Plug back in each
+   time: it must come back with a working token (Ready, or "Not active" only if
+   the token you pasted was rotated away), **never "No token yet"**.
+5. **Moved to another gym:** after a new gym's token is accepted, the
+   Serial Monitor shows the network list without the old gym's networks,
+   and `Heartbeat: new Wi-Fi list (version N)` if the new gym has a list.
+
+### F4. In stock, in repair or revoked
+
+1. Admin › Scanners › Move "Bench test 1.6" to **In stock**. Within 2 minutes
+   the OLED shows "Not active / Check FitTap Admin / Trying every 2 min / Hold
+   button 5 s", and Serial: `token refused; not active (token kept ...)`.
+   Tap a card: the same screen comes back after the red light (no check-in).
+2. Move it back to your test gym. Within 2 minutes: Ready, without pasting
+   anything (the token was kept).
+3. Last: Admin › Scanners › Revoke a test scanner. Within 2 minutes the OLED
+   shows "Not active / Check FitTap Admin". It never works again (revoked
+   tokens stay refused); register a new one and paste its token.
+
+### F5. Two scanners, one program (if you have a second ESP32)
+
+Upload the **same** program (same `secrets.h`, no token) to both. Give each
+its own token on its own setup page (F1). Both must be online in Admin under
+their own names, and taps must show the right scanner in Check-ins.
+
+**Going back to 1.5.0:** upload `firmware/gym_scanner_1_5/` with a
+`secrets.h` that has the token. 1.5.0 ignores the token in flash.
+
+---
+
+## Part G: when something goes wrong
 
 | What you see | What it means | What to try |
 |---|---|---|
@@ -404,7 +577,11 @@ the last 30 lines) for Part G.
 | `... (reason 202)` or `(reason 15)` | wrong password (or WPA3-only) | Fix the password; set the hotspot to WPA2 |
 | `HTTPS failed` + `TLS: ...X509 - Certificate verification failed` | the server's certificate is not trusted by `ca_roots.h` | Note the TLS line; the certificate authority must be added to `ca_roots.h` (ask Copilot with the line) |
 | `HTTPS failed: connection refused` / `connection lost` | no internet behind the Wi-Fi | Open a website on the phone using the same Wi-Fi |
-| `Heartbeat: token refused` / OLED "Stopped" | wrong, rotated or revoked token | Copy the current token from Admin › Scanners into `secrets.h` and upload again |
+| `Heartbeat: token refused` / OLED "Stopped" (1.4.0, 1.5.0) or "Not active" (1.6.0) | wrong, rotated or revoked token, or the scanner is in stock or in repair | 1.4.0/1.5.0: copy the current token from Admin › Scanners into `secrets.h` and upload again. 1.6.0: hold the button 5 s and paste it on the setup page |
+| 1.6.0: OLED "No token yet" stays | no token saved yet | Join FitTap-Setup-…, paste the token in part 1; read the message (too short, character N not allowed) |
+| 1.6.0: OLED "Token / Wrong token" | the pasted token is not this scanner's (or was rotated); the old token is back in use | Copy the scanner's current token in Admin (Rotate token if lost) and paste it again |
+| 1.6.0: OLED "Not active / Check FitTap Admin" | the server refuses both tokens: the scanner is in stock, or both were rotated or revoked | Admin › Scanners: move it to a gym, or Rotate token and paste the new one; it tries again every 2 minutes |
+| 1.6.0: the page stops answering after Connect | the phone left FitTap-Setup while the scanner tested the Wi-Fi | Read the result on the scanner's screen; join FitTap-Setup again if needed |
 | `Heartbeat: no answer (400)` after the update | the function is new but the database is old | Run `npx supabase db push --remote` (Part A3, step 2) |
 | Website never says "Has the latest list" | the scanner is offline, or runs 1.4.0, or Part A3 was skipped | Check firmware 1.5.0 and Online; check Part A3 |
 | `Setup: low memory with both on` | not enough memory for Bluetooth + page | Allowed: one at a time (short press switches). Record the numbers |
@@ -421,7 +598,7 @@ flash but 1.4.0 ignores them.
 
 ---
 
-## Part G: asking Copilot for help
+## Part H: asking Copilot for help
 
 GitHub Copilot Chat (in VS Code) works best with exact text. Give it:
 
