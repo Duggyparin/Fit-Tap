@@ -1,6 +1,7 @@
 import { Ban, Nfc } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
+import BillingBanner from '../components/BillingBanner'
 import ContactLink from '../components/ContactLink'
 import BottomNav from '../components/nav/BottomNav'
 import { forRole, gymActiveTab, SIDEBAR_ITEMS, TAB_ITEMS } from '../components/nav/navItems'
@@ -27,13 +28,16 @@ export default function AppShell() {
   const isOwner = useIsOwner()
   const unreadMessages = useSupportChat().unread
   const supportWaiting = unreadMessages + useTickets().filter((t) => t.status === 'waiting_owner').length
-  // A suspended gym can still look at everything but change nothing (the
-  // database refuses its saves too); its scanners keep working.
+  // A paused gym (FitTap not paid) can still look at everything but change
+  // nothing (the database refuses its saves too); its scanners do not let
+  // members in.
   const suspended = !viewing && gym.status === 'suspended'
-  // Support stays usable while suspended (the gym may need to ask about it).
-  // Reports locks itself, except Export CSV: owners may take their own data.
+  // Support stays usable while paused (the gym may need to ask about it), and
+  // so does FitTap plan (to pay) and the member search (the front desk looks
+  // members up to let paid ones in by hand). Reports locks itself, except
+  // Export CSV: owners may take their own data.
   const inSupport = pathname === '/support' || pathname.startsWith('/support/')
-  const ownLock = pathname === '/reports'
+  const ownLock = pathname === '/reports' || pathname === '/plan' || pathname === '/members'
   const readOnly = viewing !== null || (suspended && !inSupport && !ownLock)
   // The gym's rows are still loading (View as gym just opened): wait, so the
   // previous gym never shows.
@@ -76,15 +80,19 @@ export default function AppShell() {
             >
               <Icon icon={Ban} size={18} className="shrink-0 text-danger" />
               <span>
-                This gym is suspended: you can view everything, but changes cannot be saved. The
-                scanners still work. Questions?{' '}
-                <Link to="/support" className="text-primary underline">
-                  Write to FitTap in Support
-                </Link>
-                .
+                Your gym is paused: the scanners do not let members in, and changes cannot be saved.
+                You can still look up members and let paid members in by hand.{' '}
+                {isOwner ? (
+                  <Link to="/plan" className="text-primary underline">
+                    Pay now
+                  </Link>
+                ) : (
+                  'Please tell the owner.'
+                )}
               </span>
             </p>
           )}
+          {!viewing && <BillingBanner />}
           <OfflineBanner />
         </div>
         {/* The bottom padding keeps content clear of the fixed tab bar. */}

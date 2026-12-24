@@ -18,6 +18,7 @@ import type {
   GymLoss,
   GymPayment,
   GymPaymentKind,
+  GymReceipt,
   HardwareStatus,
   PlatformContact,
   PlatformPaymentDetails,
@@ -39,14 +40,16 @@ import {
   type PagedLog,
   type Query,
 } from './data'
-import { daysLeft, formatAgo, formatDate, formatPeso, todayInManila } from './format'
+import { addDays, daysLeft, formatAgo, formatDate, formatPeso, todayInManila } from './format'
 import { friendly, FriendlyError, messageFor } from './errors'
 import { buildMemberRecord, canEnter, formatPhoneInput } from './members'
 import { METHOD_LABEL, savedReference, type PaymentInput } from './payments'
 import {
-  addMonth,
+  afterPayment,
+  billDue,
   cyclePrice,
-  cycleMonths,
+  pauseExempt,
+  stopDateOf,
   daysLeftText,
   daysOverdue,
   DEFAULT_ANNUAL_DISCOUNT,
@@ -166,6 +169,7 @@ export function useAdminGyms(): Query<GymSummary[]> {
 export interface GymDetail extends GymSummary {
   payments: GymPayment[] // newest first
   scanners: Scanner[]
+  waiting: GymReceipt | null // a receipt the admin has not checked yet
 }
 
 export function useAdminGym(gymId: string | undefined): Query<GymDetail | null> {
@@ -179,6 +183,7 @@ export function useAdminGym(gymId: string | undefined): Query<GymDetail | null> 
         .filter((p) => p.gym_id === gymId)
         .sort((a, b) => b.paid_at.localeCompare(a.paid_at)),
       scanners: data.scanners.filter((s) => s.gym_id === gymId),
+      waiting: data.gymReceipts.find((r) => r.gym_id === gymId && r.status === 'pending') ?? null,
     }
   }, [data, gymId])
   return { data: detail, isLoading: false }
@@ -365,7 +370,11 @@ export async function addGym(input: {
   discountPercent: number
   ownerName: string
   ownerEmail: string
+  freeUntil: string | null // "Free until": the first due date (null = no end date)
 }): Promise<{ gymId: string; inviteProblem: unknown }> {
+  const today = todayInManila()
+  if (input.freeUntil !== null && (input.freeUntil < today || input.freeUntil > addDays(today, 365)))
+    throw friendly('bad_date')
   if (LIVE) {
     const gymId = await save<string>('admin_add_gym', {
       p_name: input.name.trim(),
@@ -374,6 +383,7 @@ export async function addGym(input: {
       p_setup_centavos: input.setupFeeCentavos,
       p_billing_cycle: input.billingCycle,
       p_discount_percent: input.discountPercent,
+      p_free_until: input.freeUntil,
     }, ['gym', 'people'])
     try {
       await inviteOwner(gymId, input.ownerName, input.ownerEmail)
@@ -398,11 +408,12 @@ export async function addGym(input: {
     annual_discount_percent: input.discountPercent,
     setup_fee_centavos: input.setupFeeCentavos,
     setup_fee_paid_at: null,
+    trial_ends_on: input.freeUntil,
   }
   const owner = newOwner(gym.gym_id, input.ownerName, input.ownerEmail)
   commit(
     { gyms: [...db.gyms, gym], appUsers: [...db.appUsers, owner] },
-    entry('gym_added', gym.gym_id, `Added ${gym.gym_name}`),
+    entry('gym_added', gym.gym_id, `Added ${gym.gym_name}${input.freeUntil ? ` (free until ${formatDate(input.freeUntil)})` : ''}`),
     entry('owner_invited', gym.gym_id, `Invited ${owner.email}`),
   )
   return { gymId: gym.gym_id, inviteProblem: null }
@@ -446,9 +457,9 @@ function changeGym(gymId: string, changes: Partial<Gym>) {
 }
 
 // A subscription payment settles the current due date and moves it one billing
-// cycle on; a trial gym's first one starts its subscription today. The one-time
-// setup fee changes neither. Paying does not lift a suspension: that is a
-// separate, deliberate step.
+// cycle on (a trial gym: from "Free until", so paying early keeps the free
+// days), adds the paused days and ends a pause when the gym is no longer
+// late. A waiting receipt counts as this payment. The setup fee changes neither.
 export async function recordGymPayment(
   gymId: string,
   amountCentavos: number,
@@ -467,6 +478,7 @@ export async function recordGymPayment(
   }
   const gym = db.gyms.find((g) => g.gym_id === gymId)
   if (!gym) return
+  const changes = kind === 'setup' ? null : afterPayment(gym)
   const paid: GymPayment = {
     gym_payment_id: newId(),
     gym_id: gymId,
@@ -475,21 +487,20 @@ export async function recordGymPayment(
     method: payment.method,
     reference_no: savedReference(payment),
     paid_at: new Date().toISOString(),
-    covers_due_date: kind === 'setup' ? null : gym.next_due_date,
+    covers_due_date: kind === 'setup' ? null : billDue(gym),
     recorded_by: currentUserId(),
   }
   commit(
     {
       gymPayments: [paid, ...db.gymPayments],
-      gyms: changeGym(
-        gymId,
-        kind === 'setup'
-          ? { setup_fee_paid_at: paid.paid_at }
-          : {
-              next_due_date: addMonth(gym.next_due_date ?? todayInManila(), cycleMonths(gym)),
-              status: gym.status === 'trial' ? 'active' : gym.status,
-            },
-      ),
+      gyms: changeGym(gymId, changes ?? { setup_fee_paid_at: paid.paid_at }),
+      gymReceipts: changes
+        ? db.gymReceipts.map((r) =>
+            r.gym_id === gymId && r.status === 'pending'
+              ? { ...r, status: 'confirmed', gym_payment_id: paid.gym_payment_id, decided_at: paid.paid_at }
+              : r,
+          )
+        : db.gymReceipts,
     },
     entry(
       'payment_recorded',
@@ -688,6 +699,239 @@ export function useSupportCounts() {
   }
 }
 
+// ---------- Billing between FitTap and the gyms (Part B) ----------
+
+export interface ReceiptView extends GymReceipt {
+  gymName: string
+  senderName: string
+}
+
+// Payments to check: waiting receipts first (oldest first), then the 20
+// newest checked ones.
+export function useReceiptsToCheck(): Query<{ waiting: ReceiptView[]; checked: ReceiptView[] }> {
+  const data = useAll()
+  const result = useMemo(() => {
+    const view = (r: GymReceipt): ReceiptView => ({
+      ...r,
+      gymName: data.gyms.find((g) => g.gym_id === r.gym_id)?.gym_name ?? 'Unknown gym',
+      senderName: data.appUsers.find((u) => u.user_id === r.sent_by)?.display_name ?? 'The owner',
+    })
+    return {
+      waiting: data.gymReceipts
+        .filter((r) => r.status === 'pending')
+        .sort((a, b) => a.sent_at.localeCompare(b.sent_at))
+        .map(view),
+      checked: data.gymReceipts
+        .filter((r) => r.status !== 'pending')
+        .sort((a, b) => (b.decided_at ?? '').localeCompare(a.decided_at ?? ''))
+        .slice(0, 20)
+        .map(view),
+    }
+  }, [data])
+  return { data: result, isLoading: false }
+}
+
+function sampleReceipt(receiptId: string): GymReceipt {
+  const receipt = db.gymReceipts.find((r) => r.receipt_id === receiptId && r.status === 'pending')
+  if (!receipt) throw friendly('receipt_not_waiting')
+  return receipt
+}
+
+// Confirm: the payment is recorded, the due date moves and a pause ends.
+export async function confirmReceipt(receiptId: string) {
+  if (LIVE) {
+    await save('admin_confirm_gym_receipt', { p_receipt_id: receiptId }, ['gym', 'admin'])
+    return
+  }
+  const receipt = sampleReceipt(receiptId)
+  await recordGymPayment(receipt.gym_id, receipt.amount_centavos,
+    { method: receipt.method, referenceNo: receipt.reference_no ?? '' }, 'subscription')
+  commit(
+    {
+      gymReceipts: db.gymReceipts.map((r) =>
+        r.receipt_id === receiptId
+          ? { ...r, status: 'confirmed', decided_by: currentUserId(), decided_at: new Date().toISOString() }
+          : r,
+      ),
+    },
+    entry('receipt_confirmed', receipt.gym_id,
+      `Receipt confirmed: ${formatPeso(receipt.amount_centavos)} by ${METHOD_LABEL[receipt.method]}`),
+  )
+}
+
+// "Not received": a reason the owner sees. After the stop date the pause
+// starts at once (when "Pause automatically" is on).
+export async function rejectReceipt(receiptId: string, reason: string) {
+  const text = reason.trim()
+  if (!text || text.length > 300) throw friendly('reason_required')
+  if (LIVE) {
+    await save('admin_reject_gym_receipt', { p_receipt_id: receiptId, p_reason: text }, ['gym', 'admin'])
+    return
+  }
+  const receipt = sampleReceipt(receiptId)
+  const gym = db.gyms.find((g) => g.gym_id === receipt.gym_id)!
+  const today = todayInManila()
+  const due = billDue(gym)
+  const grace = due && today > due && !gym.grace_used_for ? { grace_used_for: due } : {}
+  const after = { ...gym, ...grace }
+  const stop = stopDateOf(after)
+  const pause =
+    db.notifySetting.auto_pause && gym.status !== 'suspended' && !gym.is_test && stop !== null && today >= stop
+  commit(
+    {
+      gymReceipts: db.gymReceipts.map((r) =>
+        r.receipt_id === receiptId
+          ? { ...r, status: 'rejected', reject_reason: text, decided_by: currentUserId(), decided_at: new Date().toISOString() }
+          : r,
+      ),
+      gyms: changeGym(gym.gym_id, { ...grace, ...(pause ? { status: 'suspended', paused_on: today } : {}) }),
+    },
+    entry('receipt_rejected', gym.gym_id, `Receipt not received: ${text}`),
+    ...(pause ? [entry('gym_paused', gym.gym_id, 'Paused: receipt not received after the stop date')] : []),
+  )
+}
+
+// "Give it back": the gym gets its one grace week again (reason needed).
+export async function resetGrace(gymId: string, reason: string) {
+  const text = reason.trim()
+  if (!text || text.length > 300) throw friendly('reason_required')
+  if (LIVE) {
+    await save('admin_reset_grace', { p_gym_id: gymId, p_reason: text }, ['gym', 'admin'])
+    return
+  }
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym?.grace_used_for) throw friendly('grace_not_used')
+  commit({ gyms: changeGym(gymId, { grace_used_for: null }) },
+    entry('grace_given_back', gymId, `Grace week given back: ${text}`))
+}
+
+// "Give more time": a later stop date, at most 30 days from today.
+export async function giveMoreTime(gymId: string, stopDate: string, reason: string) {
+  const text = reason.trim()
+  if (!text || text.length > 300) throw friendly('reason_required')
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym) throw friendly('gym_not_found')
+  const due = billDue(gym)
+  if (!due) throw friendly('no_due_date')
+  const today = todayInManila()
+  const current = stopDateOf(gym)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(stopDate) || stopDate <= today || stopDate > addDays(today, 30)
+      || (current !== null && stopDate <= current)) throw friendly('bad_stop_date')
+  if (LIVE) {
+    await save('admin_give_more_time', { p_gym_id: gymId, p_stop_date: stopDate, p_reason: text }, ['gym', 'admin'])
+    return
+  }
+  const wasPaused = gym.status === 'suspended'
+  commit(
+    {
+      gyms: changeGym(gymId, {
+        stop_override: stopDate,
+        stop_override_for: due,
+        ...(wasPaused
+          ? {
+              status: gym.next_due_date ? 'active' : 'trial',
+              paused_on: null,
+              paused_days_owed:
+                (gym.paused_days_owed ?? 0) + (gym.paused_on ? Math.max(0, -daysLeft(gym.paused_on, today)) + 1 : 0),
+            }
+          : {}),
+      }),
+    },
+    entry('more_time_given', gymId,
+      `Stop date moved to ${formatDate(stopDate)}: ${text}${wasPaused ? ' (pause ended)' : ''}`),
+  )
+}
+
+// "Free until" for a trial gym (null = no end date).
+export async function setFreeUntil(gymId: string, freeUntil: string | null) {
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym) throw friendly('gym_not_found')
+  if (gym.next_due_date) throw friendly('not_trial')
+  const today = todayInManila()
+  if (freeUntil !== null && (freeUntil < today || freeUntil > addDays(today, 365))) throw friendly('bad_date')
+  if (LIVE) {
+    await save('admin_set_free_until', { p_gym_id: gymId, p_free_until: freeUntil }, ['gym', 'admin'])
+    return
+  }
+  commit({ gyms: changeGym(gymId, { trial_ends_on: freeUntil }) },
+    entry('free_until_set', gymId, freeUntil ? `Free until ${formatDate(freeUntil)}` : 'Free trial without end date'))
+}
+
+// The two switches in Admin > Settings (null = leave as it is).
+export async function setBillingSwitches(autoPause: boolean | null, emailOwners: boolean | null) {
+  if (LIVE) {
+    await save('admin_set_billing_switches', { p_auto_pause: autoPause, p_email_owners: emailOwners }, ['admin'])
+    return
+  }
+  const old = db.notifySetting
+  const entries: AuditEntry[] = []
+  if (autoPause !== null && autoPause !== !!old.auto_pause)
+    entries.push(entry('auto_pause_changed', null, `Pause automatically: ${autoPause ? 'on' : 'off'}`))
+  if (emailOwners !== null && emailOwners !== !!old.email_owners)
+    entries.push(entry('email_owners_changed', null, `Email owners: ${emailOwners ? 'on' : 'off'}`))
+  commit(
+    {
+      notifySetting: {
+        ...old,
+        auto_pause: autoPause ?? old.auto_pause ?? false,
+        email_owners: emailOwners ?? old.email_owners ?? false,
+      },
+    },
+    ...entries,
+  )
+}
+
+export async function sendOwnerTestEmail(email: string) {
+  if (!email.trim() || emailError(email)) throw friendly('email_invalid')
+  if (LIVE) {
+    await save('admin_send_owner_test_email', { p_email: email.trim().toLowerCase() }, ['admin'])
+    return
+  }
+  commit({}, entry('owner_test_email', null, 'Owner test email sent'))
+}
+
+export interface PausePreview {
+  gym_id: string
+  gym_name: string
+  due_date: string
+  stop_date: string
+  run_day: string
+}
+
+// Gyms that would be paused at the next 8:00 AM run (also while the switch
+// is off). LIVE: the database works it out with the same rules as the job.
+export function useBillingPreview(): { data: PausePreview[]; isLoading: boolean; error: string | null } {
+  const data = useAll()
+  const [fetched, setFetched] = useState<{ rows: PausePreview[]; error: string | null } | null>(null)
+  const now = useNow(60_000)
+  const sample = useMemo(() => {
+    if (LIVE) return []
+    const today = todayInManila()
+    const runDay = new Date(now + 8 * 3_600_000).getUTCHours() < 8 ? today : addDays(today, 1)
+    return data.gyms
+      .filter((g) => {
+        const lost = data.gymLosses.some((l) => l.gym_id === g.gym_id)
+        const stop = stopDateOf(g)
+        const waiting = data.gymReceipts.some((r) => r.gym_id === g.gym_id && r.status === 'pending')
+        return g.status !== 'suspended' && !pauseExempt(g, lost) && stop !== null && runDay >= stop
+          && (!waiting || runDay >= addDays(stop, 3))
+      })
+      .map((g) => ({ gym_id: g.gym_id, gym_name: g.gym_name, due_date: billDue(g)!, stop_date: stopDateOf(g)!, run_day: runDay }))
+  }, [data, now])
+  useEffect(() => {
+    if (!LIVE) return
+    let stale = false
+    call<PausePreview[]>('admin_billing_preview', {})
+      .then((rows) => !stale && setFetched({ rows: rows ?? [], error: null }))
+      .catch((problem) => !stale && setFetched({ rows: [], error: messageFor(problem) }))
+    return () => {
+      stale = true
+    }
+  }, [data.saveCount])
+  if (!LIVE) return { data: sample, isLoading: false, error: null }
+  return { data: fetched?.rows ?? [], isLoading: fetched === null, error: fetched?.error ?? null }
+}
+
 // ---------- Emails to the admin (#39) ----------
 
 export function useEmailNotifications() {
@@ -880,8 +1124,10 @@ export async function suspendGym(gymId: string) {
     await save('admin_suspend_gym', { p_gym_id: gymId }, ['gym'])
     return
   }
+  const gym = db.gyms.find((g) => g.gym_id === gymId)
+  if (!gym || gym.status === 'suspended' || subscriptionState(gym) !== 'overdue') throw friendly('not_overdue')
   commit(
-    { gyms: changeGym(gymId, { status: 'suspended' }) },
+    { gyms: changeGym(gymId, { status: 'suspended', paused_on: todayInManila() }) },
     entry('gym_suspended', gymId, 'Suspended'),
   )
 }
@@ -894,7 +1140,15 @@ export async function reactivateGym(gymId: string) {
   const gym = db.gyms.find((g) => g.gym_id === gymId)
   if (!gym) return
   commit(
-    { gyms: changeGym(gymId, { status: gym.next_due_date ? 'active' : 'trial' }) },
+    {
+      gyms: changeGym(gymId, {
+        status: gym.next_due_date ? 'active' : 'trial',
+        paused_on: null,
+        paused_days_owed:
+          (gym.paused_days_owed ?? 0) +
+          (gym.paused_on ? Math.max(0, -daysLeft(gym.paused_on, todayInManila())) + 1 : 0),
+      }),
+    },
     entry('gym_reactivated', gymId, 'Reactivated'),
   )
 }
@@ -972,6 +1226,7 @@ export async function approveOwnerWithNewGym(
   ownerName: string,
   monthlyCentavos: number,
   setupCentavos: number,
+  freeUntil: string | null,
 ) {
   if (!LIVE) throw friendly('not_allowed')
   const gymId = await call<string>('admin_add_gym', {
@@ -981,6 +1236,7 @@ export async function approveOwnerWithNewGym(
     p_setup_centavos: setupCentavos,
     p_billing_cycle: 'monthly',
     p_discount_percent: DEFAULT_ANNUAL_DISCOUNT,
+    p_free_until: freeUntil,
   })
   try {
     await save('admin_approve_access', {

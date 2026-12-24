@@ -5,11 +5,16 @@ import { ADMIN_MORE_ITEMS } from '../../components/nav/adminNav'
 import NavBadge from '../../components/nav/NavBadge'
 import { LOG_OUT_ITEM } from '../../components/nav/navItems'
 import PageHeader from '../../components/PageHeader'
-import { useSupportCounts } from '../../lib/adminData'
+import { useReceiptsToCheck, useSupportCounts } from '../../lib/adminData'
 
 export default function AdminMorePage() {
   const { urgentTickets, unreadChats } = useSupportCounts()
-  const badges: Record<string, number> = { '/admin/tickets': urgentTickets, '/admin/support': unreadChats }
+  const receiptsWaiting = useReceiptsToCheck().data.waiting.length
+  const badges: Record<string, number> = {
+    '/admin/tickets': urgentTickets,
+    '/admin/support': unreadChats,
+    '/admin/receipts': receiptsWaiting,
+  }
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <PageHeader title="More" />

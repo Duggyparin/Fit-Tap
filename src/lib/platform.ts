@@ -2,13 +2,13 @@
 
 import type { AuditAction, DateString, Gym } from '../types'
 
-// Placeholder prices: validate them with gym owners (roadmap #1).
-export const DEFAULT_SETUP_FEE_CENTAVOS = 150_000
-export const DEFAULT_MONTHLY_FEE_CENTAVOS = 150_000 // placeholder until prices are validated
+// Suggested fees for a new gym (Part B, 2026-12-24). Existing gyms keep theirs.
+export const DEFAULT_SETUP_FEE_CENTAVOS = 250_000
+export const DEFAULT_MONTHLY_FEE_CENTAVOS = 59_900
+export const DEFAULT_FREE_DAYS = 30 // "Free until" for a new gym
 export const DEFAULT_ANNUAL_DISCOUNT = 10 // percent
-import { daysLeft, todayInManila } from './format'
+import { addDays, daysLeft, todayInManila } from './format'
 
-export const GRACE_DAYS = 7 // days after the due date before suspension is offered
 export const SCANNER_ALERT_MINUTES = 30
 export const QUIET_DAYS = 3 // "no check-ins for 3+ days"
 export const ONBOARDING_STUCK_DAYS = 7 // still on trial and not finished
@@ -44,26 +44,73 @@ export const ACTION_LABEL: Record<AuditAction, string> = {
   spare_scanner_sent: 'Spare scanner sent',
   notify_email_changed: 'Email notifications changed',
   access_notice_sent: 'Access notice sent',
+  grace_used: 'Grace week used',
+  grace_given_back: 'Grace week given back',
+  gym_paused: 'Gym paused',
+  more_time_given: 'More time given',
+  free_until_set: 'Free until set',
+  receipt_confirmed: 'Receipt confirmed',
+  receipt_rejected: 'Receipt not received',
+  auto_pause_changed: 'Pause automatically changed',
+  email_owners_changed: 'Email owners changed',
+  owner_test_email: 'Owner test email sent',
 }
 
 export type SubscriptionState = 'trial' | 'paid' | 'grace' | 'overdue' | 'suspended'
 
 export function daysOverdue(
-  gym: Pick<Gym, 'next_due_date'>,
+  gym: Pick<Gym, 'next_due_date' | 'trial_ends_on'>,
   today: DateString = todayInManila(),
 ): number {
-  return gym.next_due_date ? Math.max(0, -daysLeft(gym.next_due_date, today)) : 0
+  const due = billDue(gym)
+  return due ? Math.max(0, -daysLeft(due, today)) : 0
 }
 
-export function subscriptionState(
-  gym: Pick<Gym, 'status' | 'next_due_date'>,
-  today: DateString = todayInManila(),
-): SubscriptionState {
+type BillFields = Pick<
+  Gym,
+  'status' | 'next_due_date' | 'trial_ends_on' | 'grace_used_for' | 'stop_override' | 'stop_override_for' | 'stop_date'
+>
+
+// D: the due date the gym is billed for ("Free until" for a trial gym).
+export function billDue(gym: Pick<Gym, 'next_due_date' | 'trial_ends_on'>): DateString | null {
+  return gym.next_due_date ?? gym.trial_ends_on ?? null
+}
+
+// The stop date. The database works it out (gym_stop_date(), kept in
+// gym.stop_date); the website only reads it. The lines below are the same
+// rule for sample data and for a database without the column yet.
+export function stopDateOf(gym: Omit<BillFields, 'status'>): DateString | null {
+  if (gym.stop_date !== undefined) return gym.stop_date
+  const due = billDue(gym)
+  if (!due) return null
+  if (gym.stop_override && gym.stop_override_for === due) return gym.stop_override
+  if (!gym.grace_used_for || gym.grace_used_for === due) return addDays(due, 8)
+  return addDays(due, 1)
+}
+
+// trial: free, nothing due yet. paid: due date not passed. grace: late, the
+// scanner still works until the stop date. overdue: on or after the stop
+// date (Suspend is offered). suspended: paused.
+export function subscriptionState(gym: BillFields, today: DateString = todayInManila()): SubscriptionState {
   if (gym.status === 'suspended') return 'suspended'
-  if (!gym.next_due_date) return 'trial'
-  const late = daysOverdue(gym, today)
-  if (late === 0) return 'paid'
-  return late <= GRACE_DAYS ? 'grace' : 'overdue'
+  const due = billDue(gym)
+  if (!due) return 'trial'
+  if (today <= due) return gym.status === 'trial' ? 'trial' : 'paid'
+  const stop = stopDateOf(gym)
+  return stop && today >= stop ? 'overdue' : 'grace'
+}
+
+// Was the one grace week used (and for which due date)?
+export function graceUsedFor(gym: Pick<Gym, 'grace_used_for'>): DateString | null {
+  return gym.grace_used_for ?? null
+}
+
+// Never paused automatically: test gyms, lost gyms, trials without end.
+export function pauseExempt(gym: Pick<Gym, 'is_test' | 'next_due_date' | 'trial_ends_on'>, lost: boolean): string | null {
+  if (gym.is_test) return 'test gym'
+  if (lost) return 'lost gym'
+  if (!billDue(gym)) return 'free trial'
+  return null
 }
 
 // "8 days left", "1 day left", "ends today", "ended 3 days ago"
@@ -81,6 +128,36 @@ export function addMonth(date: DateString, months = 1): DateString {
   const [y, m, d] = date.split('-').map(Number)
   const lastDay = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate()
   return new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay))).toISOString().slice(0, 10)
+}
+
+// The next due date, keeping the due date's day (Jan 31 -> Feb 28 -> Mar 31);
+// the same as add_billing_cycle() in the database.
+export function addBillingCycle(date: DateString, cycle: Gym['billing_cycle'], day: number): DateString {
+  const [y, m] = date.split('-').map(Number)
+  const months = cycle === 'annual' ? 12 : 1
+  const lastDay = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(day, lastDay))).toISOString().slice(0, 10)
+}
+
+// Sample data: what a subscription payment changes (as record_subscription_payment()).
+export function afterPayment(gym: Gym, today: DateString = todayInManila()): Partial<Gym> {
+  const due = billDue(gym)
+  const base = due ?? today
+  const day = gym.billing_day ?? Number(base.slice(8, 10))
+  const next = addBillingCycle(base, gym.billing_cycle, day)
+  const unpause = gym.status === 'suspended' && next >= today
+  const paused =
+    (gym.paused_days_owed ?? 0) +
+    (unpause && gym.paused_on ? Math.max(0, -daysLeft(gym.paused_on, today)) + 1 : 0)
+  const final = paused > 0 ? addDays(next, paused) : next
+  const changes: Partial<Gym> = {
+    next_due_date: final,
+    billing_day: paused > 0 ? Number(final.slice(8, 10)) : day,
+    paused_days_owed: 0,
+    status: gym.status === 'trial' || unpause ? 'active' : gym.status,
+    paused_on: unpause ? null : (gym.paused_on ?? null),
+  }
+  return { ...changes, stop_date: undefined }
 }
 
 type Pricing = Pick<Gym, 'billing_cycle' | 'monthly_fee_centavos' | 'annual_discount_percent'>

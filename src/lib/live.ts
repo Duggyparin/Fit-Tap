@@ -31,6 +31,7 @@ import type {
   EmailLogRow,
   Gym,
   GymPayment,
+  GymReceipt,
   GymWifiNetwork,
   LinkRequest,
   Member,
@@ -89,6 +90,7 @@ const OPTIONAL_TABLES = new Set([
   'email_outbox',
   'gym_access_notice',
   'gym_loss',
+  'gym_receipt',
 ])
 
 // Missing (migration not pushed yet) or not readable (42501: a grant is
@@ -227,7 +229,7 @@ export function qrPathOf(gymId: string, method: QrMethod): string | null {
 // Uploads a picture made by the website (a data: URL) as a new file in the
 // gym's folder and returns its path. Files are never overwritten.
 export async function uploadPicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments' | 'member-payment-proofs',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments' | 'member-payment-proofs' | 'fittap-receipts',
   gymId: string,
   dataUrl: string,
 ): Promise<string> {
@@ -249,12 +251,23 @@ export async function uploadPicture(
 
 // Best effort: a file left behind is removed later by the cleanup job.
 export async function removePicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments' | 'member-payment-proofs',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments' | 'member-payment-proofs' | 'fittap-receipts',
   path: string | null,
 ) {
   if (!path) return
   const { error } = await client().storage.from(bucket).remove([path])
   if (error) console.warn('FitTap: could not remove file', error.message)
+}
+
+// A receipt for FitTap's fee, opened by that gym's owner or the admin: a
+// 5-minute link made only on tap. null when storage refuses.
+export async function fittapReceiptLink(path: string): Promise<string | null> {
+  const { data, error } = await client().storage.from('fittap-receipts').createSignedUrl(path, 300)
+  if (error) {
+    console.warn('FitTap: could not open the FitTap receipt', error.message)
+    return null
+  }
+  return data.signedUrl
 }
 
 // A member's receipt picture, opened by the owner: a link made only on tap,
@@ -293,12 +306,13 @@ export type Part =
   | 'notices' // access notices, the bell, link requests
   | 'wifi'
   | 'support'
-  | 'admin' // admin only: gym payments, email settings and log, lost gyms, gym numbers
+  | 'admin' // admin only: email settings and log, lost gyms, gym numbers (and 'billing')
+  | 'billing' // owner and admin: payments to FitTap and receipts sent
 
 // Everything a screen may need at sign-in (and on the 5-minute refresh).
 const ALL_PARTS: Part[] = [
   'gym', 'people', 'plans', 'scanners', 'cards', 'members', 'memberships',
-  'checkins', 'walkIns', 'reminders', 'notices', 'wifi', 'support', 'admin',
+  'checkins', 'walkIns', 'reminders', 'notices', 'wifi', 'support', 'admin', 'billing',
 ]
 // Parts that belong to one gym: emptied and loaded again when the gym changes.
 const GYM_PARTS: Part[] = ['members', 'memberships', 'checkins', 'walkIns', 'reminders']
@@ -333,6 +347,7 @@ const KEY: Record<string, string> = {
   support_ticket: 'ticket_id',
   gym_access_notice: 'notice_id',
   staff_invite: 'invite_id',
+  gym_receipt: 'receipt_id',
 }
 
 // Rows of a gym-only table for one gym, newest first, all pages.
@@ -378,6 +393,7 @@ export async function loadParts(parts: Part[]): Promise<void> {
 // The given parts, ready for one store update.
 async function collectParts(parts: Part[]): Promise<Partial<Db>> {
   const want = new Set(parts)
+  if (want.has('admin')) want.add('billing')
   const gymId = openGym()
   const isAdmin = myRole === 'platform_admin'
   const today = todayInManila()
@@ -432,20 +448,27 @@ async function collectParts(parts: Part[]): Promise<Partial<Db>> {
   if (want.has('support')) job(async () => void Object.assign(changes, await fetchSupport()))
   if (want.has('admin') && isAdmin)
     job(async () => {
-      const [gymPayments, notifySettings, emailLog, gymLosses, gymStats] = await Promise.all([
-        fetchAll<GymPayment>('gym_payment', 'paid_at'),
+      const [notifySettings, emailLog, gymLosses, gymStats] = await Promise.all([
         fetchAll<NotifySetting>('notify_setting', 'updated_at'),
         loadEmailLog(),
         fetchAll<GymLoss>('gym_loss', 'marked_at'),
         loadGymStats(),
       ])
       Object.assign(changes, {
-        gymPayments,
         notifySetting: notifySettings[0] ?? { notify_email: '', notify_paused: false },
         emailLog,
         gymLosses,
         gymStats,
       })
+    })
+  // The bill: only the owner and the admin may read it (staff: nothing to load).
+  if (want.has('billing') && (isAdmin || myRole === 'owner'))
+    job(async () => {
+      const [gymPayments, gymReceipts] = await Promise.all([
+        fetchAll<GymPayment>('gym_payment', 'paid_at'),
+        fetchAll<GymReceipt>('gym_receipt', 'sent_at'),
+      ])
+      Object.assign(changes, { gymPayments, gymReceipts })
     })
   // The "First check-in" step of an owner or staff member.
   if (want.has('checkins') && !isAdmin) job(async () => void (changes.gymStats = await loadGymStats()))

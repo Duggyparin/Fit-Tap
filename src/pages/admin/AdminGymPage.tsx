@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import AccessNoticeButton from '../../components/admin/AccessNoticeButton'
 import BillingDialog from '../../components/admin/BillingDialog'
 import FeesDialog from '../../components/admin/FeesDialog'
+import GymBillingPanel from '../../components/admin/GymBillingPanel'
 import GymLossPanel from '../../components/admin/GymLossPanel'
 import TestGymPanel from '../../components/admin/TestGymPanel'
 import GymPaymentDialog from '../../components/admin/GymPaymentDialog'
@@ -20,7 +21,7 @@ import StatusBadge from '../../components/StatusBadge'
 import { reactivateGym, startViewAs, suspendGym, useAdminGym } from '../../lib/adminData'
 import { formatDate, formatPeso } from '../../lib/format'
 import { METHOD_LABEL } from '../../lib/payments'
-import { cyclePrice, GRACE_DAYS } from '../../lib/platform'
+import { cyclePrice, stopDateOf } from '../../lib/platform'
 import { GYM_STATUS, LOST_STATUS, SUBSCRIPTION_STATUS, TEST_STATUS } from '../../lib/status'
 import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
@@ -131,10 +132,17 @@ export default function AdminGymPage() {
             <div>
               <dt className="text-sm text-ink-muted">Next due date</dt>
               <dd className="text-lg font-bold">
-                {gym.next_due_date ? formatDate(gym.next_due_date) : 'Not set'}
+                {gym.next_due_date
+                  ? formatDate(gym.next_due_date)
+                  : gym.trial_ends_on
+                    ? `Free until ${formatDate(gym.trial_ends_on)}`
+                    : 'Not set'}
               </dd>
             </div>
           </dl>
+          <div className="px-4 pb-4">
+            <GymBillingPanel gym={gym} waiting={detail.waiting} />
+          </div>
           <div className="flex flex-col gap-2 px-4 pb-4">
             <Button icon={CreditCard} onClick={() => setDialog('pay')} disabled={!online}>
               Record payment
@@ -171,7 +179,9 @@ export default function AdminGymPage() {
                 </Button>
                 {subscription !== 'overdue' && (
                   <p className="text-sm text-ink-muted">
-                    Suspending is offered when a payment is more than {GRACE_DAYS} days overdue.
+                    {stopDateOf(gym)
+                      ? `Pausing is offered from the stop date (${formatDate(stopDateOf(gym)!)}).`
+                      : 'Nothing is due, so the gym cannot be paused.'}
                   </p>
                 )}
               </>
@@ -225,7 +235,7 @@ export default function AdminGymPage() {
       {dialog === 'suspend' && (
         <ConfirmDialog
           title="Suspend gym?"
-          message={`${gym.gym_name} will be marked as suspended.`}
+          message={`${gym.gym_name} will be paused: its scanners stop letting members in until the payment is recorded.`}
           confirmText="Suspend gym"
           onConfirm={async () => {
             await suspendGym(gym.gym_id)

@@ -3,6 +3,7 @@ import Button from '../../components/Button'
 import ErrorNote from '../../components/ErrorNote'
 import Field from '../../components/Field'
 import PageHeader from '../../components/PageHeader'
+import BillingSettings from '../../components/admin/BillingSettings'
 import EmailSettings from '../../components/admin/EmailSettings'
 import TestErrorButton from '../../components/admin/TestErrorButton'
 import QrSettings from '../../components/QrSettings'
@@ -127,6 +128,7 @@ export default function AdminSettingsPage() {
         payer="Gym owners"
       />
       <ContactForm />
+      <BillingSettings />
       <EmailSettings />
       <TestErrorButton />
     </div>

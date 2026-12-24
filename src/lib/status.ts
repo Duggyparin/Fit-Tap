@@ -128,11 +128,11 @@ export const LOST_STATUS: StatusLook = { tone: 'muted', icon: CircleSlash, label
 export const TEST_STATUS: StatusLook = { tone: 'warning', icon: FlaskConical, label: 'Test gym' }
 
 export const SUBSCRIPTION_STATUS: Record<SubscriptionState, StatusLook> = {
-  trial: { tone: 'muted', icon: Clock, label: 'Not billed yet' },
+  trial: { tone: 'muted', icon: Clock, label: 'Free trial' },
   paid: { tone: 'success', icon: CircleCheck, label: 'Paid up' },
-  grace: { tone: 'warning', icon: Clock, label: 'Grace period' },
-  overdue: { tone: 'danger', icon: CircleX, label: 'Overdue' },
-  suspended: { tone: 'danger', icon: Ban, label: 'Access suspended' },
+  grace: { tone: 'warning', icon: Clock, label: 'Late (scanner still works)' },
+  overdue: { tone: 'danger', icon: CircleX, label: 'Late (past the stop date)' },
+  suspended: { tone: 'danger', icon: Ban, label: 'Paused' },
 }
 
 export function inviteLook(accepted: boolean): StatusLook {

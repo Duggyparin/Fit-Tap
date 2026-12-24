@@ -10,6 +10,8 @@ import * as mock from '../mock'
 import type { CashClosing } from './cash'
 import type {
   GymStat,
+  Gym,
+  GymReceipt,
   GymAccessNotice,
   GymLoss,
   AccessRequest,
@@ -62,6 +64,25 @@ function startingUser(): string {
 
 const { platform } = mock
 
+// Development only: play a late payment in sample data. sessionStorage
+// 'fittap-dev-due-days' = the sample gym's due date in days from today
+// (e.g. -3), 'fittap-dev-grace-used' = '1' for a gym whose grace is used.
+function sampleGym(): Gym {
+  if (LIVE || !import.meta.env.DEV) return mock.gym
+  try {
+    const days = sessionStorage.getItem('fittap-dev-due-days')
+    if (days === null) return mock.gym
+    const due = new Date(Date.now() + 8 * 3_600_000 + Number(days) * 86_400_000).toISOString().slice(0, 10)
+    return {
+      ...mock.gym,
+      next_due_date: due,
+      grace_used_for: sessionStorage.getItem('fittap-dev-grace-used') === '1' ? '2026-01-01' : null,
+    }
+  } catch {
+    return mock.gym
+  }
+}
+
 // Sample mode: a few notifications so the bell has something to show.
 function sampleNotifications(): AppNotification[] {
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
@@ -110,7 +131,7 @@ const sampleDb = {
   // Numbers per gym counted in the database (admin Overview, gym list,
   // "First check-in"). LIVE only; sample mode counts the store.
   gymStats: [] as GymStat[],
-  gyms: [mock.gym, ...platform.gyms],
+  gyms: [sampleGym(), ...platform.gyms],
   settingsByGym: {} as Record<string, GymSettings>,
   appUsers: [...mock.appUsers, ...platform.users],
   members: [...mock.members, ...platform.members],
@@ -124,6 +145,8 @@ const sampleDb = {
   scanners: [...mock.scanners, ...platform.scanners],
   cardBatches: [...mock.cardBatches, ...platform.cardBatches],
   gymPayments: platform.gymPayments,
+  // Receipts owners sent for FitTap's fee (owner and admin only).
+  gymReceipts: [] as GymReceipt[],
   auditLog: platform.auditLog,
   gymAuditLog: [] as GymAuditEntry[],
   // Mock only: the real hashes live on the server and never reach the browser.
@@ -151,7 +174,12 @@ const sampleDb = {
   conversations: mock.conversations as SupportConversation[],
   supportMessages: mock.supportMessages as SupportMessage[],
   // Emails to the platform admin (#39): settings and the newest log rows.
-  notifySetting: { notify_email: 'admin@fittap.example', notify_paused: false } as NotifySetting,
+  notifySetting: {
+    notify_email: 'admin@fittap.example',
+    notify_paused: false,
+    auto_pause: false,
+    email_owners: false,
+  } as NotifySetting,
   emailLog: [] as EmailLogRow[],
   // Where gyms pay and contact FitTap (sample values).
   platformSettings: {
@@ -204,6 +232,7 @@ export const EMPTY_DB: Db = {
   scanners: [],
   cardBatches: [],
   gymPayments: [],
+  gymReceipts: [],
   auditLog: [],
   gymAuditLog: [],
   scannerTokenHashes: {},

@@ -21,6 +21,7 @@ import {
 import { formatAgo, formatDate } from '../../lib/format'
 import { parsePesos } from '../../lib/payments'
 import { DEFAULT_MONTHLY_FEE_CENTAVOS, DEFAULT_SETUP_FEE_CENTAVOS } from '../../lib/platform'
+import { defaultFreeUntil, freeUntilError } from '../../lib/billing'
 import type { StatusLook } from '../../lib/status'
 import { LIVE } from '../../lib/supabase'
 import { useAction } from '../../lib/useAction'
@@ -128,6 +129,7 @@ function ApproveDialog({
   // The fees start with the defaults; they can be changed later on the gym's page.
   const [fee, setFee] = useState(String(DEFAULT_MONTHLY_FEE_CENTAVOS / 100))
   const [setupFee, setSetupFee] = useState(String(DEFAULT_SETUP_FEE_CENTAVOS / 100))
+  const [freeUntil, setFreeUntil] = useState(defaultFreeUntil())
   const [gymId, setGymId] = useState(gyms[0]?.gym.gym_id ?? '')
   const [tried, setTried] = useState(false)
   const action = useAction()
@@ -139,6 +141,7 @@ function ApproveDialog({
     gymName: creating && !gymName.trim() ? 'Enter the gym’s name.' : null,
     fee: creating && feeCentavos === null ? 'Enter a fee above zero.' : null,
     setupFee: creating && setupCentavos === null ? 'Enter a fee above zero.' : null,
+    freeUntil: creating ? freeUntilError(freeUntil) : null,
   }
   const canSubmit = creating || gymId !== ''
 
@@ -148,7 +151,9 @@ function ApproveDialog({
     if (Object.values(errors).some(Boolean)) return setTried(true)
     void action.run(async () => {
       if (creating) {
-        await approveOwnerWithNewGym(request.user_id, gymName, city, name, feeCentavos!, setupCentavos!)
+        await approveOwnerWithNewGym(
+          request.user_id, gymName, city, name, feeCentavos!, setupCentavos!, freeUntil || null,
+        )
       } else {
         await approveAccess(request.user_id, gymId, role, name)
       }
@@ -216,6 +221,14 @@ function ApproveDialog({
               value={setupFee}
               onChange={(e) => setSetupFee(e.target.value)}
               error={tried ? errors.setupFee : null}
+            />
+            <Field
+              label="Free until"
+              type="date"
+              value={freeUntil}
+              onChange={(e) => setFreeUntil(e.target.value)}
+              error={tried ? errors.freeUntil : null}
+              hint="The first due date, with the same reminders. Empty = free trial without end date."
             />
             <p className="text-sm text-ink-muted">
               The gym starts on trial. You can change the fees later on the gym’s page (the setup

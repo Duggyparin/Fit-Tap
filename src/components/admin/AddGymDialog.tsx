@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { addGym, emailTaken } from '../../lib/adminData'
-import { discountError, type Billing } from '../../lib/billing'
+import { defaultFreeUntil, discountError, freeUntilError, type Billing } from '../../lib/billing'
 import { messageFor } from '../../lib/errors'
 import { parsePesos } from '../../lib/payments'
-import { DEFAULT_ANNUAL_DISCOUNT, DEFAULT_SETUP_FEE_CENTAVOS } from '../../lib/platform'
+import { DEFAULT_ANNUAL_DISCOUNT, DEFAULT_MONTHLY_FEE_CENTAVOS, DEFAULT_SETUP_FEE_CENTAVOS } from '../../lib/platform'
 import { LIVE } from '../../lib/supabase'
 import { useAction } from '../../lib/useAction'
 import { useOnline } from '../../lib/useOnline'
@@ -19,7 +19,8 @@ export default function AddGymDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [city, setCity] = useState('')
-  const [fee, setFee] = useState('1500')
+  const [fee, setFee] = useState(String(DEFAULT_MONTHLY_FEE_CENTAVOS / 100))
+  const [freeUntil, setFreeUntil] = useState(defaultFreeUntil())
   const [setupFee, setSetupFee] = useState(String(DEFAULT_SETUP_FEE_CENTAVOS / 100))
   const [billing, setBilling] = useState<Billing>({
     cycle: 'monthly',
@@ -40,6 +41,7 @@ export default function AddGymDialog({ onClose }: { onClose: () => void }) {
     fee: feeCentavos === null ? 'Enter a fee above zero.' : null,
     setupFee: setupCentavos === null ? 'Enter a fee above zero.' : null,
     discount: discountError(billing),
+    freeUntil: freeUntilError(freeUntil),
     ownerName: !ownerName.trim() ? 'Enter the owner’s name.' : null,
     ownerEmail: !/^\S+@\S+\.\S+$/.test(ownerEmail.trim())
       ? 'Check the email address.'
@@ -64,6 +66,7 @@ export default function AddGymDialog({ onClose }: { onClose: () => void }) {
           billing.cycle === 'annual' ? Number(billing.discount) : DEFAULT_ANNUAL_DISCOUNT,
         ownerName,
         ownerEmail,
+        freeUntil: freeUntil || null,
       })
       if (inviteProblem) setSaved({ gymId, problem: messageFor(inviteProblem) })
       else navigate(`/admin/gyms/${gymId}`)
@@ -92,6 +95,14 @@ export default function AddGymDialog({ onClose }: { onClose: () => void }) {
         <Field label="Monthly fee" prefix="₱" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} error={show(errors.fee)} />
         <Field label="One-time setup fee" prefix="₱" inputMode="decimal" value={setupFee} onChange={(e) => setSetupFee(e.target.value)} error={show(errors.setupFee)} />
         <BillingFields value={billing} onChange={setBilling} error={show(errors.discount)} />
+        <Field
+          label="Free until"
+          type="date"
+          value={freeUntil}
+          onChange={(e) => setFreeUntil(e.target.value)}
+          error={show(errors.freeUntil)}
+          hint="The first due date. Reminders start 7 days before. Empty = free trial without end date."
+        />
         <Field label="Owner name" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} error={show(errors.ownerName)} />
         <Field label="Owner email" type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} error={show(errors.ownerEmail)} />
         <p className="text-sm text-ink-muted">
