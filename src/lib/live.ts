@@ -227,7 +227,7 @@ export function qrPathOf(gymId: string, method: QrMethod): string | null {
 // Uploads a picture made by the website (a data: URL) as a new file in the
 // gym's folder and returns its path. Files are never overwritten.
 export async function uploadPicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments' | 'member-payment-proofs',
   gymId: string,
   dataUrl: string,
 ): Promise<string> {
@@ -249,12 +249,23 @@ export async function uploadPicture(
 
 // Best effort: a file left behind is removed later by the cleanup job.
 export async function removePicture(
-  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments',
+  bucket: 'member-photos' | 'payment-qr' | 'card-designs' | 'payment-proofs' | 'support-attachments' | 'member-payment-proofs',
   path: string | null,
 ) {
   if (!path) return
   const { error } = await client().storage.from(bucket).remove([path])
   if (error) console.warn('FitTap: could not remove file', error.message)
+}
+
+// A member's receipt picture, opened by the owner: a link made only on tap,
+// working for 5 minutes, not kept. null when storage refuses (not the owner).
+export async function paymentProofLink(path: string): Promise<string | null> {
+  const { data, error } = await client().storage.from('member-payment-proofs').createSignedUrl(path, 300)
+  if (error) {
+    console.warn('FitTap: could not open the receipt picture', error.message)
+    return null
+  }
+  return data.signedUrl
 }
 
 // ---------- Loading everything ----------

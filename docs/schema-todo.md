@@ -34,6 +34,7 @@ Status words: **written** = in the migration (now applied); **open** = not done.
 - [x] `checkin`: card optional for manual check-ins, synced time, `frozen` result; manual check-ins have no scanner or card.
 - [x] `link_request`: who asked, **result** (linked | already_linked | other_gym | blocked) and tapped card saved for the website; one pending request per scanner.
 - [x] `walk_in`: who recorded it. GCash and Maya payments need a reference number.
+- [x] #43 (2026-12-23, `20261226000000`): `payment` and `walk_in` get `proof_path` and `proof_deleted_at`; GCash/Maya need a reference number **or** a receipt picture. Bucket `member-payment-proofs` (owner opens, owner and staff upload), `set_walk_in_price`, picture flags in `cash_day_report` and the CSV export, 90-day job `fittap-payment-proofs-90-days`, anonymize deletes the pictures. Rules check 0 of 306 on a local copy.
 - [x] Audit logs are append only (no update, delete or truncate).
 - [x] Composite foreign keys keep each member, membership, payment, card and link request inside one gym.
 - [x] Indexes for check-in feeds, reports and audit logs.

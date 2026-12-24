@@ -28,9 +28,9 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 ### 1.3 Status today (2026-12-23)
 
 - **Live website** = branch `main` on Vercel at `https://fit-tap.vercel.app`. Since 2026-12-23 it is the **new website**: everything from `redesign-and-notices` (S13-S22 features, performance fixes, **redesign step 1 only**: the Check-ins screen plus shared badges, buttons, initials and the navy phone top bar; the other screens keep their old layout, 5.5), Move a scanner (C8), the picture viewer, the fees at Approve, and from `small-fixes`: Change fees on the gym's page (C9) and the New ticket numbering. The branches `redesign-and-notices`, `move-scanner` and `small-fixes` are merged into `main` (with `--no-ff`) and kept.
-- **Live database** (Supabase project "Fit-Tap", production): **30 migrations, the newest `20261225000000_gym_fees.sql`**. `20261224000000_move_scanner.sql` was pushed on 2026-12-23 and the fees migration after it, each after a backup and a dry run. The rules check has 271 checks (0 of 271 failed on a local copy); run it on live after every migration (13.6).
+- **Live database** (Supabase project "Fit-Tap", production): **31 migrations, the newest `20261226000000_walkin_price_and_proof.sql`** (#43, pushed 2026-12-23). `20261224000000_move_scanner.sql`, the fees migration and #43 were each pushed after a backup and a dry run. The rules check has 306 checks (0 of 306 failed on a local copy); run it on live after every migration (13.6).
 - **Phone test:** not done yet. Everything above was tested on sample data in the browser (390 px and a computer) and on local copies of the database.
-- **Next migration number:** later than `20261225000000`, for example `20261226000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
+- **Next migration number:** later than `20261226000000`, for example `20261227000000_<what_it_does>.sql` (format `YYYYMMDDHHMMSS`). Never edit a migration that is already live.
 - **Edge Functions on live:** `checkin` (v3), `invite-owner` (v2), `send-email` (v2), `storage-cleanup` (v3). `send-push` is written but **not deployed**.
 - **Gyms on live:** no real gym uses FitTap yet. "Iron Public Town" is the owner's own trial gym (2 members): **never change anything there**. "TEST - FitTap" (10 fake members, a test scanner record without a device) and "TEST - FitTap 2" (2 fake members, no owner) were made on 2026-12-22 for testing. Both are marked as test gyms, so they count nowhere.
 - **Firmware:** 1.4.0 works in the Wokwi simulator only. 1.5.0 (Wi-Fi setup) compiles (74% of the space) but was never on a real board. **No scanner has been built yet**; the parts are not bought.
@@ -39,7 +39,7 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 ### 1.4 The next 5 tasks
 
 1. **Phone test** (release step 5): the owner follows `docs/FitTap-Phone-Test.pdf` on iPhone Safari and Android Chrome against the live database, using the TEST gyms and Manual check-in (no scanner yet), on the live address https://fit-tap.vercel.app.
-2. **Rules check on live** (13.6): it must say `0 of 271 failed`. Remove the old preview line from Supabase Redirect URLs.
+2. **Rules check on live** (13.6): it must say `0 of 306 failed`. Remove the old preview line from Supabase Redirect URLs.
 3. **Live performance tests 1-3** with the TEST gym and a new test scanner token (section 12, A3).
 4. **Backups:** copy `Documents\FitTap-backups` to another device, back up weekly, and make the restore complete (the backup lacks storage rules, timers and the webhook: section 14).
 5. **Hardware:** order the parts (section 9.1), build on the 30-pin ESP32 expansion board (9.2), then test firmware 1.4.0 on the real board (HANDOVER M10).
@@ -147,6 +147,7 @@ FitTap is a student project. Everything runs on free plans: Supabase Free (datab
 ### 3.4 Money
 
 - Members pay the **gym** directly (cash, or the gym's own GCash/Maya QR code shown at payment). FitTap only records it. "FitTap records are not official receipts."
+- Members who pay the gym by GCash/Maya: staff take a picture of the receipt or type the reference number (#43); only the owner can open the picture, and it is deleted after 90 days.
 - Gyms pay **FitTap** (setup fee, monthly or yearly fee, card orders) by GCash/Maya with a reference number and a receipt picture. Today the admin records gym payments by hand (Admin > gym > Billing); paying inside the website is #33 (Wave 3).
 - Default prices (guesses, not checked with owners, #1): setup ₱1,500, monthly ₱1,500, 10% off for a year.
 
@@ -249,8 +250,8 @@ Counts (2026-12-22): **41 addresses** in `src/App.tsx` (40 open a page, `/contac
 | `/members/:id` | `src/pages/MemberProfilePage.tsx` | owner, staff (admin: View as gym, read-only) | addManualCheckin, anonymizeMember, freezableMembership, freezeMembership, recordReminder, setTextConsent, unfreezeMembership, useGym, useIsOwner, useLastReminder, useLatestPayment, useMember, useMembers, useTodayCheckins, useViewingGym |
 | `/members/:id/link-card` | `src/pages/LinkCardPage.tsx` | owner, staff (admin: View as gym, read-only) | endLinkRequest, linkCardByNumber, linkCardByUid, markCardsLost, simulateLinkTap, startLinkRequest, useLinkRequest, useMember, useRecentUnknownTaps, useScanners, useViewingGym |
 | `/renew` | `src/pages/RenewPage.tsx` | owner, staff (admin: View as gym, read-only) | renewMembership, useIsOwner, useMember, useMembers, usePlans, useSettings, useViewingGym |
-| `/walk-in` | `src/pages/WalkInPage.tsx` | owner, staff (admin: View as gym, read-only) | addWalkIn, useSettings, useTodayWalkIns |
-| `/closing` | `src/pages/CashClosingPage.tsx` | owner, staff (admin: View as gym, read-only) | closeCashDay, useCashDay, useIsOwner, useViewingGym |
+| `/walk-in` | `src/pages/WalkInPage.tsx` | owner, staff (admin: View as gym, read-only) | addWalkIn, setWalkInPrice, useIsRealOwner, useSettings, useTodayWalkIns, useUserName; price line with Change price (owner); receipt picture (ReceiptCapture) and Picture marks (ProofButton) |
+| `/closing` | `src/pages/CashClosingPage.tsx` | owner, staff (admin: View as gym, read-only) | closeCashDay, useCashDay, useIsOwner, useViewingGym; Every payment has a method filter and Picture / No picture marks |
 | `/plans` | `src/pages/PlansPage.tsx` | owner, staff (admin: View as gym, read-only) | savePlan, setPlanActive, useIsOwner, usePlans |
 | `/scanners` | `src/pages/ScannersPage.tsx` | owner, staff (admin: View as gym, read-only) | setDefaultScanner, useIsOwner, useOpenScannerTickets, useScanners, useViewingGym |
 | `/scanners/wifi-setup` | `src/pages/WifiSetupPage.tsx` | owner, staff (admin: View as gym, read-only) | - |
@@ -304,7 +305,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 - **Grants pattern.** At the end of a migration with a new table: `alter table ... enable row level security;` then `revoke all on public.<table> from anon, authenticated;` then `grant select on public.<table> to authenticated;` if the website reads it. `public.scanner` has column grants only, so `token_hash` stays hidden.
 - **Dates** are compared in Asia/Manila (`public.manila_today()`).
 - **Vault** holds the timer secret, the project address and the gym Wi-Fi passwords.
-- **The rules check** `supabase/tests/rules_check.sql` (271 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 271 failed`. Run it on a local copy and on live after every migration (section 13.6).
+- **The rules check** `supabase/tests/rules_check.sql` (306 checks) proves the rules: one gym cannot see another gym's data, roles are refused where they must be, the website's column list is granted. It ends in a red error on purpose (that undoes its test data); the first line must say `0 of 306 failed`. Run it on a local copy and on live after every migration (section 13.6).
 
 ### 6.0.1 How to add a column safely (step by step)
 
@@ -371,7 +372,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 
 **gym**: One row per gym: name, slug, status (trial/active/suspended), billing and due date, settings, test flag. _(20261126000000)_
 
-- Columns: `gym_id uuid` **PK**, `gym_name text`, `slug text`, `logo_url text`?, `brand_color text`?, `timezone text`, `status text`, `city text`, `monthly_fee_centavos integer`, `next_due_date date`?, `billing_cycle text`, `annual_discount_percent integer`, `setup_fee_centavos integer`, `setup_fee_paid_at timestamptz`?, `privacy_contact_name text`?, `privacy_contact_detail text`?, `walk_in_default_centavos integer`, `expiring_days integer`, `qr_gcash_path text`?, `qr_maya_path text`?, `next_member_number integer`, `created_at timestamptz`, `wifi_version integer` (since 20261214000000), `repeat_tap_mode text` (since 20261223000000), `repeat_tap_minutes integer`, `text_template text`? (since 20261223010000), `is_test boolean` (since 20261223070000).
+- Columns: `gym_id uuid` **PK**, `gym_name text`, `slug text`, `logo_url text`?, `brand_color text`?, `timezone text`, `status text`, `city text`, `monthly_fee_centavos integer`, `next_due_date date`?, `billing_cycle text`, `annual_discount_percent integer`, `setup_fee_centavos integer`, `setup_fee_paid_at timestamptz`?, `privacy_contact_name text`?, `privacy_contact_detail text`?, `walk_in_default_centavos integer` (owner: Settings or Walk-in > Change price), `expiring_days integer`, `qr_gcash_path text`?, `qr_maya_path text`?, `next_member_number integer`, `created_at timestamptz`, `wifi_version integer` (since 20261214000000), `repeat_tap_mode text` (since 20261223000000), `repeat_tap_minutes integer`, `text_template text`? (since 20261223010000), `is_test boolean` (since 20261223070000).
 - Values: billing_cycle = monthly / annual; repeat_tap_mode = off / flag / block; status = trial / active / suspended.
 - Unique: slug.
 - Website: select. Policies: gym_read (select).
@@ -448,7 +449,8 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 
 **payment**: Payments for memberships: amount, method, reference number, who recorded it. _(20261126000000)_
 
-- Columns: `payment_id uuid` **PK**, `gym_id uuid`, `membership_id uuid`, `amount_centavos integer`, `method text`, `reference_no text`?, `paid_at timestamptz`, `recorded_by uuid` → app_user?.
+- Columns: `payment_id uuid` **PK**, `gym_id uuid`, `membership_id uuid`, `amount_centavos integer`, `method text`, `reference_no text`?, `proof_path text`? (receipt picture, since 20261226000000), `proof_deleted_at timestamptz`?, `paid_at timestamptz`, `recorded_by uuid` → app_user?.
+- Rule (since 20261226000000): GCash/Maya need a reference number or a receipt picture (or a picture deleted after 90 days).
 - Values: method = cash / gcash / maya / other.
 - Website: select. Policies: payment_read (select).
 
@@ -523,7 +525,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 
 **walk_in**: Day passes: guest name, amount, method. _(20261126000000)_
 
-- Columns: `walkin_id uuid` **PK**, `gym_id uuid` → gym, `guest_name text`?, `amount_centavos integer`, `method text`, `reference_no text`?, `visited_at timestamptz`, `recorded_by uuid` → app_user?.
+- Columns: `walkin_id uuid` **PK**, `gym_id uuid` → gym, `guest_name text`?, `amount_centavos integer`, `method text`, `reference_no text`?, `proof_path text`?, `proof_deleted_at timestamptz`? (both since 20261226000000, same rule as payment), `visited_at timestamptz`, `recorded_by uuid` → app_user?.
 - Values: method = cash / gcash / maya / other.
 - Website: select. Policies: walk_in_read (select).
 
@@ -580,7 +582,7 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 | `cancel_link_request(request_id uuid)` | owner, staff | Cancels a waiting "tap a card to link" request. | 20261126 000000 |
 | `card_batch_step(batch card_batch, status text, note text, actor uuid)` | internal only (other functions, timers, Edge Functions) | Internal: moves a card order to a new status and writes its timeline. | 20261210 050000 |
 | `card_status_label(status text)` | internal only (other functions, timers, Edge Functions) | Internal: the display word of a card-order status. | 20261210 050000 |
-| `cash_day_report(day date, gym_id uuid)` | any signed-in user (checks inside) | Cash closing numbers for one Manila day: by method, type and staff, expected cash, payments added after closing. Staff: today and their own payments. | 20261223 100000 |
+| `cash_day_report(day date, gym_id uuid)` | any signed-in user (checks inside) | Cash closing numbers for one Manila day: by method, type and staff, expected cash, payments added after closing. Staff: today and their own payments. Each item says has_proof / proof_deleted; only the gym's own owner gets proof_path. | 20261226 000000 |
 | `cash_report_scope(day date, gym_id uuid)` | internal only (other functions, timers, Edge Functions) | Returns the gym to report on and whether the caller sees everything (owner/admin) or only their own payments today (staff). | 20261223 030000 |
 | `check_cron_secret(secret text)` | internal only (other functions, timers, Edge Functions) | For the Edge Functions (service role only). Compares hashes, so the time it takes says nothing about the secret. | 20261214 050000 |
 | `check_scanners_offline()` | internal only (other functions, timers, Edge Functions) | Timer: notifies when a scanner at a gym (firmware 1.4 or newer) has been silent for over 30 minutes, once per silence. | 20261210 040000 |
@@ -644,12 +646,15 @@ Rule: a redesign changes how things look, **never what they do** (same addresses
 | `phone_text(phone text)` | internal only (other functions, timers, Edge Functions) | "09XX XXX XXXX" -> "09XX XXX XXXX" (other text stays as it is) | 20261222 000000 |
 | `queue_chat_digest(gym_id uuid, preview text)` | internal only (other functions, timers, Edge Functions) | Chat (#37): one email per conversation at most every 10 minutes; messages arriving meanwhile are counted into the waiting email. | 20261214 030000 |
 | `queue_file_removal(bucket text, path text, reason text)` | internal only (other functions, timers, Edge Functions) | Internal: puts a picture file on the delete list (storage_cleanup). | 20261210 070000 |
-| `queue_orphan_files()` | internal only (other functions, timers, Edge Functions) | Same as 20261214040000, plus platform_setting's two paths. | 20261223 020000 |
+| `queue_orphan_files()` | internal only (other functions, timers, Edge Functions) | Same as 20261214040000, plus platform_setting's two paths and member-payment-proofs (pictures no payment or walk-in points to). | 20261226 000000 |
 | `record_reminder(member_id uuid)` | owner, staff | Records that a reminder was sent to a member (owner or staff). | 20261223 010000 |
-| `record_walk_in(guest_name text, amount_centavos integer, method text, reference_no text)` | owner, staff | The time is always filled in by the server. | 20261126 000000 |
+| `record_walk_in(guest_name text, amount_centavos integer, method text, reference_no text, proof_path text default null)` | owner, staff | The time is always filled in by the server. GCash/Maya: reference number or receipt picture (proof_or_reference_required); a picture of another gym or never uploaded is refused (bad_proof_path). | 20261226 000000 |
 | `refuse_change()` | trigger only | Logs can only grow. | 20261126 000000 |
-| `register_member(full_name text, phone text, email text, photo_path text, consent_version text, plan_id uuid, method text, reference_no text, text_consent boolean)` | owner, staff | Saves the member (with consent), their first membership starting today and the payment, together. The photo is uploaded first to member-photos/<gym_id>/. | 20261223 010000 |
-| `renew_membership(member_id uuid, plan_id uuid, amount_centavos integer, method text, reference_no text)` | owner, staff | Saves a renewal and its payment. The start date follows the renewal rule. | 20261126 000000 |
+| `register_member(full_name text, phone text, email text, photo_path text, consent_version text, plan_id uuid, method text, reference_no text, text_consent boolean, proof_path text default null)` | owner, staff | Saves the member (with consent), their first membership starting today and the payment, together. The photo is uploaded first to member-photos/<gym_id>/, the receipt picture to member-payment-proofs/<gym_id>/. | 20261226 000000 |
+| `renew_membership(member_id uuid, plan_id uuid, amount_centavos integer, method text, reference_no text, proof_path text default null)` | owner, staff | Saves a renewal and its payment. The start date follows the renewal rule. Same picture rule as record_walk_in. | 20261226 000000 |
+| `set_walk_in_price(centavos integer)` | owner | Walk-in > Change price: only the walk-in price, above zero (bad_price), gym activity log `walk_in_price_changed`. | 20261226 000000 |
+| `delete_old_payment_proofs()` | internal only (timer) | Daily: receipt pictures 90 days after the payment go on the cleanup list; the payment keeps `proof_deleted_at`. | 20261226 000000 |
+| `can_open_payment_proofs(folder text)` | storage policy | True only for the active owner of that gym (not staff, not the admin). | 20261226 000000 |
 | `renewal_start(member_id uuid, today date)` | internal only (other functions, timers, Edge Functions) | Where a renewal starts: the day after the latest active or frozen membership that has not ended (no lost days), otherwise today. | 20261126 000000 |
 | `request_access()` | any signed-in user (checks inside) | Replaces the version in 20261210010000: a staff invite from the owner now gives an account straight away. | 20261210 020000 |
 | `require_admin()` | internal only (other functions, timers, Edge Functions) | Internal: stops with not_allowed unless the caller is an active platform admin. | 20261126 000000 |
@@ -702,6 +707,7 @@ Times are UTC in the database; Manila is UTC+8. Jobs that call an Edge Function 
 | `fittap-anonymize-expired` | `30 18 * * *` | daily 02:30 | `anonymize_expired()` | 20261126000000 |
 | `fittap-daily-notifications` | `0 0 * * *` | daily 08:00 | `daily_notifications()` | 20261210030000 |
 | `fittap-scanner-offline` | `*/10 * * * *` | every 10 minutes | `check_scanners_offline()` | 20261210040000 |
+| `fittap-payment-proofs-90-days` | `45 18 * * *` | daily 02:45 | `delete_old_payment_proofs()` | 20261226000000 |
 | `fittap-storage-cleanup` | `0 19 * * *` | daily 03:00 | `run_storage_cleanup()` | 20261210070000 |
 | `fittap-support-tickets` | `*/10 * * * *` | every 10 minutes | `support_ticket_jobs()` | 20261214020000 |
 | `fittap-support-retention` | `30 19 * * *` | daily 03:30 | `support_retention()` | 20261214020000 |
@@ -715,11 +721,12 @@ All buckets are private: the website gets short-lived signed links. Files are na
 |---|---|---|---|
 | `card-designs` | 2048 KB | image/png, image/jpeg | gym logos for printed card orders |
 | `member-photos` | 200 KB | image/jpeg, image/png | member photos (`<gym>/<member>.jpg`) |
+| `member-payment-proofs` | 500 KB | image/jpeg, image/png | receipt pictures of members' GCash/Maya payments (owner and staff upload, only the owner opens; deleted after 90 days) |
 | `payment-proofs` | 2048 KB | image/png, image/jpeg | receipt pictures of card-order payments |
 | `payment-qr` | 1024 KB | image/png, image/jpeg | gym GCash/Maya QR codes; FitTap's own in `platform/` |
 | `support-attachments` | 2048 KB | image/png, image/jpeg | ticket photos |
 
-Storage policies (14, from the migrations): "FitTap files: read own gym" (select, 20261126000000); "Member photos: owner and staff upload" (insert, 20261126000000); "Member photos: owner deletes" (delete, 20261126000000); "Payment QR: owner uploads" (insert, 20261126000000); "Payment QR: owner deletes" (delete, 20261126000000); "Card designs: read own gym" (select, 20261210050000); "Card designs: owner uploads" (insert, 20261210050000); "Payment proofs: read own gym" (select, 20261210060000); "Payment proofs: owner uploads" (insert, 20261210060000); "Support photos: read own gym" (select, 20261214020000); "Support photos: gym uploads" (insert, 20261214020000); "Payment QR: owners read FitTap's codes" (select, 20261223020000); "Payment QR: admin uploads FitTap's codes" (insert, 20261223020000); "Payment QR: admin deletes FitTap's codes" (delete, 20261223020000).
+Storage policies (16, from the migrations): "Member payment proofs: owner and staff upload" (insert, 20261226000000); "Member payment proofs: only the owner opens" (select, 20261226000000); "FitTap files: read own gym" (select, 20261126000000); "Member photos: owner and staff upload" (insert, 20261126000000); "Member photos: owner deletes" (delete, 20261126000000); "Payment QR: owner uploads" (insert, 20261126000000); "Payment QR: owner deletes" (delete, 20261126000000); "Card designs: read own gym" (select, 20261210050000); "Card designs: owner uploads" (insert, 20261210050000); "Payment proofs: read own gym" (select, 20261210060000); "Payment proofs: owner uploads" (insert, 20261210060000); "Support photos: read own gym" (select, 20261214020000); "Support photos: gym uploads" (insert, 20261214020000); "Payment QR: owners read FitTap's codes" (select, 20261223020000); "Payment QR: admin uploads FitTap's codes" (insert, 20261223020000); "Payment QR: admin deletes FitTap's codes" (delete, 20261223020000).
 
 Realtime: `public.checkin` (Check-ins updates live; RLS applies). Extensions: pg_cron 1.6.4, pg_net 0.20.4, pg_stat_statements 1.11, pgcrypto 1.3, plpgsql 1.0, supabase_vault 0.3.2, uuid-ossp 1.1.
 
@@ -759,6 +766,7 @@ A migration name starts with a number in the form YYYYMMDDHHMMSS; the numbers on
 | 28 | `20261223100000_payment_index_time_ranges.sql` | Performance fix 3 (docs/perf-report.md): 1. An index on payment(membership_id): used by loaded_payments(), the member history and the cash report ("new" or "renewal"). 2. (shortened; full text in the migration) |
 | 29 | `20261224000000_move_scanner.sql` | FitTap: move a scanner between stock, a gym and repair (HANDOVER S4, FitTap-Complete.md 12.3 C8; built 2026-12-23). |
 | 30 | `20261225000000_gym_fees.sql` | FitTap: the platform admin changes a gym's fees after the gym is made (FitTap-Complete.md 12.3 C9; built 2026-12-23). |
+| 31 | `20261226000000_walkin_price_and_proof.sql` | FitTap: walk-in price button and receipt pictures for member GCash/Maya payments (#43, built 2026-12-23). |
 
 ## 7. Edge Functions
 
@@ -1316,10 +1324,14 @@ One line per decision, grouped by part.
 - 1.6.0 no token (2026-12-23): setup mode with the page only, no 5-minute limit, no early exit (else a restart loop with a new FitTap-Setup code each time). Token and Wi-Fi are saved separately; after the Wi-Fi is saved the scanner restarts only if it has a token; "Finish" restarts it.
 - 1.6.0 new token accepted (2026-12-23): forget the website Wi-Fi list (version 0) before marking it accepted, because list versions count per gym; the network set on the scanner stays.
 - 1.6.0 token box (2026-12-23): remove spaces, line breaks and invisible spaces, make capitals small, then exactly 48 characters 0-9/a-f (the server makes 24 random bytes as hex). Big OLED lines at most 10 letters ("Setup mode", "Checking"); the Wi-Fi test result shows on the OLED too.
+- Receipt pictures of member payments (#43, 2026-12-23): a separate private bucket `member-payment-proofs`, not `payment-proofs` (that one is readable by staff and the admin, and its cleanup would delete unused files after a day). Only the gym's own owner can open a picture; staff can add one but never open it, and the admin cannot open them even in View as gym, because receipts show members' names and wallet details.
+- Member GCash/Maya payments need a reference number OR a receipt picture (#43, 2026-12-23); the database rule also accepts a picture that was deleted after 90 days, so the payment row stays valid. FitTap's own billing still needs the reference number.
+- Receipt pictures are deleted 90 days after the payment (daily job 02:45 Manila, before the 03:00 storage cleanup), and with the member's data when anonymized (#43, 2026-12-23).
+- Walk-in price (#43, 2026-12-23): its own small database function (`set_walk_in_price`, owner only) so the Walk-in screen does not have to send all settings; logged in the gym activity log.
 
 ### 11.2 Roadmap items (docs/roadmap.md)
 
-Wave 1 = before the first real gym, Wave 2 = once one gym uses it, Wave 3 = later. "Decided" details (for #1, #14, #15, #22-#24, #27, #29, #34-#42) are in `docs/roadmap.md` under "Details for decided features": treat them as fixed and ask before changing. Numbers in the status column are from the time each item was built: rules-check totals such as 52, 72, 153, 180 or 194 were the totals then (today 232), and "all 57 tables matched" in #9 counts every table of the restored copy, including Supabase's own `auth` and `storage` tables (FitTap's own: 35 in `public`).
+Wave 1 = before the first real gym, Wave 2 = once one gym uses it, Wave 3 = later. "Decided" details (for #1, #14, #15, #22-#24, #27, #29, #34-#43) are in `docs/roadmap.md` under "Details for decided features": treat them as fixed and ask before changing. Numbers in the status column are from the time each item was built: rules-check totals such as 52, 72, 153, 180 or 194 were the totals then (today 232), and "all 57 tables matched" in #9 counts every table of the restored copy, including Supabase's own `auth` and `storage` tables (FitTap's own: 35 in `public`).
 
 | # | Item | Wave | Status in roadmap.md |
 |---|---|---|---|
@@ -1340,6 +1352,7 @@ Wave 1 = before the first real gym, Wave 2 = once one gym uses it, Wave 3 = late
 | 35 | Add, reorder, remove the scanner's Wi-Fi networks from the website (while online) | Wave 1 | built without hardware (2026-12-14): migration (52/52 rules checks, local copy), check-in function (curl-tested locally), Settings > Scanner Wi-Fi, firmware 1.5.0 written. Migration applied, function deployed and website pushed 2026-12-14; firmware compiles (2026-12-15), not hardware-tested |
 | 34 | Scanner Wi-Fi setup over Bluetooth from the website | Wave 1 | built without hardware (2026-12-14): website Bluetooth flow (simulated scanner on sample data) + firmware NimBLE code written; firmware compiles (2026-12-15), not hardware-tested |
 | 23 (minimal) | Anonymize member | Wave 1 | done (mock) |
+| 43 | Walk-in price + receipt pictures for member payments | Wave 1 | built 2026-12-23 on branch `walkin-price-and-proof` (0 of 306 rules checks on a local copy, browser 59/59); live 2026-12-23 |
 | 42 | Admin income dashboard + "Mark gym as lost" | Wave 1 | built 2026-12-22 on branch `redesign-and-notices` (0 of 194 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
 | 41 | Daily cash closing report | Wave 1 | built 2026-12-22 on branch `redesign-and-notices` (0 of 180 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
 | 40 | Card sharing protection | Wave 1 | built 2026-12-22 on branch `redesign-and-notices` (0 of 153 rules checks failed on a local copy, browser 30/30); database live 2026-12-22, website live after the merge |

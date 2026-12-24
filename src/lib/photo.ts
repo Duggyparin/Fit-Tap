@@ -28,6 +28,7 @@ const BUCKET_LIMIT = {
   memberPhoto: 200 * 1024,
   qr: 1024 * 1024,
   receipt: 2 * 1024 * 1024,
+  memberReceipt: 500 * 1024,
   support: 2 * 1024 * 1024,
   logo: 2 * 1024 * 1024,
 }
@@ -209,6 +210,22 @@ export function receiptFromFile(file: File): Promise<Picture> {
     const canvas = draw(p, size.width, size.height, { white: true })
     return jpeg(canvas, [0.85, 0.75, 0.65, 0.55], 1024 * 1024, BUCKET_LIMIT.receipt)
   })
+}
+
+// ---------- Member's GCash/Maya receipt: the whole picture (no crop), up to
+// 1280 px on the long side, about 120 KB, still readable ----------
+
+export function toPaymentProof(source: CanvasImageSource, width: number, height: number): string {
+  if (!width || !height) {
+    throw new PictureError('The camera gave no picture. Wait a moment and try again.', 'camera picture is 0 × 0')
+  }
+  const size = fit(width, height, 1280)
+  const canvas = draw({ source, width, height }, size.width, size.height, { white: true })
+  return jpeg(canvas, [0.8, 0.7, 0.6, 0.5, 0.4], 120 * 1024, BUCKET_LIMIT.memberReceipt)
+}
+
+export function paymentProofFromFile(file: File): Promise<Picture> {
+  return withPicture(file, (p) => toPaymentProof(p.source, p.width, p.height))
 }
 
 // ---------- Support photo: up to 1280 px, about 250 KB (decided 2026-12-14) ----------

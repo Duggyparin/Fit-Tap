@@ -3,6 +3,11 @@
 Build history. For the current status and what to do next, read
 [HANDOVER.md](HANDOVER.md) first.
 
+## Walk-in price and receipt pictures (#43, 2026-12-23, branch `walkin-price-and-proof`)
+
+- [x] Database: migration `20261226000000_walkin_price_and_proof.sql` + 35 rules checks (0 of 306 failed on a local copy; a deliberate break of the "only the owner opens" rule was caught by 4 checks).
+- [x] Website: Walk-in price line with Change price (owner), receipt picture on Register, Renew and Walk-in (upload first, nothing saved if it fails), Picture / No picture / Picture added in Cash closing (with method filter), Member profile and today's walk-ins, CSV Picture column, privacy notice draft5, drawn sample receipts. Browser test 59 of 59 at 390 px and 1280 px (camera refused, upload failed, owner and staff); check:build 84 of 84.
+
 ## Release and small fixes (2026-12-23)
 
 - [x] Release: `redesign-and-notices` and `move-scanner` merged into `main` (`--no-ff`) and live on fit-tap.vercel.app. Migration `20261224000000_move_scanner` pushed live after a backup and a dry run.

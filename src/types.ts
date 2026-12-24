@@ -119,6 +119,7 @@ export type GymAuditAction =
   | 'text_template_changed'
   | 'cash_closed'
   | 'data_exported'
+  | 'walk_in_price_changed'
 
 // ---------- Tables ----------
 
@@ -536,6 +537,11 @@ export interface Payment {
   amount_centavos: number
   method: PaymentMethod
   reference_no: string | null // for GCash / Maya
+  // Picture of the member's GCash/Maya receipt: storage path in
+  // member-payment-proofs (sample data: the picture itself). Deleted after 90
+  // days; then proof_deleted_at is set.
+  proof_path?: string | null
+  proof_deleted_at?: Timestamp | null
   paid_at: Timestamp
   recorded_by: Uuid
 }
@@ -547,6 +553,8 @@ export interface WalkIn {
   amount_centavos: number
   method: PaymentMethod
   reference_no: string | null
+  proof_path?: string | null // receipt picture, as in Payment
+  proof_deleted_at?: Timestamp | null
   visited_at: Timestamp // filled in automatically
   recorded_by: Uuid
 }

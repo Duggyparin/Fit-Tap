@@ -35,6 +35,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 | 34 | Scanner Wi-Fi setup over Bluetooth from the website | Scanner | Build step (d): Web Bluetooth (Chrome on Android and computers), phone's own pairing prompt with the OLED code. See "Scanner Wi-Fi setup" below | built without hardware (2026-12-14): website Bluetooth flow (simulated scanner on sample data) + firmware NimBLE code written; firmware compiles (2026-12-15), not hardware-tested |
 | 23 (minimal) | Anonymize member | Privacy | Owner only, with confirmation. Removes name, phone, email and photo; the name becomes "Former member #123". Payments, memberships and check-ins are kept | done (mock) |
 | 42 | Admin income dashboard + "Mark gym as lost" | Admin | See "Admin income dashboard" below | built 2026-12-22 on branch `redesign-and-notices` (0 of 194 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
+| 43 | Walk-in price on the Walk-in screen + receipt picture for member GCash/Maya payments | Payments | See "Walk-in price and receipt pictures" below | built 2026-12-23 on branch `walkin-price-and-proof` (migration `20261226000000`, 0 of 306 rules checks failed on a local copy, browser 59/59 at 390 and 1280 px); live 2026-12-23 |
 | 41 | Daily cash closing report | Payments | See "Daily cash closing" below | built 2026-12-22 on branch `redesign-and-notices` (0 of 180 rules checks failed on a local copy); database live 2026-12-22, website live after the merge |
 | 40 | Card sharing protection | Scanner | See "Card sharing protection" below. Server only, no firmware change | built 2026-12-22 on branch `redesign-and-notices` (0 of 153 rules checks failed on a local copy, browser 30/30); database live 2026-12-22, website live after the merge |
 
@@ -88,7 +89,7 @@ Learning the hardware side from zero: [iot-learning-guide.md](iot-learning-guide
 - In Settings, the owner uploads a picture of their GCash and/or Maya QR code.
 - On Register member, Renew and Walk-in, choosing GCash or Maya shows that QR code large on screen with the amount to pay. Never on the admin payment form.
 - The member scans it with their phone and pays. The money goes straight to the gym owner's own account; FitTap never handles money.
-- Staff confirm the payment on the owner's phone and type the reference number (required for GCash/Maya, as now).
+- Staff confirm the payment on the owner's phone, then take a picture of the receipt or type the reference number (one of the two for GCash/Maya; changed by #43 on 2026-12-23).
 - Only the owner can change the QR code, and every change is written to the gym's activity log, a gym-level audit log for owner and staff actions (a swapped QR code is a fraud risk).
 - Phase 1 works with mock data (image kept in memory). Real storage comes with Supabase (private storage bucket).
 
@@ -392,6 +393,15 @@ These numbers are estimates until measured on the real board:
 7. **Setup button**: outside button on GPIO 4 (pull-up, active low), hold 5 s.
 8. **Scanner token** stays in `secrets.h`; revisit with OTA updates or
    after about 20 scanners.
+
+### Walk-in price and receipt pictures (#43): DECIDED 2026-12-23
+- Walk-in screen: "Price: ₱100"; the owner (only) has **Change price** (a small window, the new price shows at once; database function `set_walk_in_price`, above zero, gym activity log). Staff see the price without the button. The amount can still be changed for one guest; the price also stays in Settings.
+- Register member, Renew and Walk-in, GCash/Maya only: under the QR code, **Picture of the receipt** (Take picture / Choose from photos, then Retake / Remove) and **Reference number (optional)**. At least one of the two; cash needs neither. The whole picture is kept (no square), back camera first, long side up to 1280 px, about 120 KB.
+- The picture is uploaded first; if that fails nothing is saved, the form stays filled in, and the screen says "The picture could not be uploaded. Try again, or type the reference number."
+- Private bucket `member-payment-proofs` (folder = gym id, JPEG/PNG, 500 KB). Owner and staff upload; **only the gym's owner opens** (not staff, other gyms, the admin, nor View as gym). The link is made only when the owner taps **Picture**.
+- Owner sees it in Cash closing > Every payment (filter All, Cash, GCash, Maya), Member profile > Payments and today's walk-ins; grey "No picture" on GCash/Maya without one. Staff only see "Picture added". CSV export: last column "Picture" (yes/no).
+- Deleted 90 days after the payment (daily job); the payment stays and shows "Picture deleted after 90 days". Anonymizing a member deletes their pictures too. Privacy notice draft5.
+- FitTap's own billing (card orders, admin gym payments) is unchanged: the reference number stays required there.
 
 ### Support chat, repair tickets, email (#37, #38, #39): DECIDED (2026-12-14)
 

@@ -20,6 +20,7 @@ export interface PaymentExportRow {
   method: PaymentMethod
   reference: string | null
   recorded_by: string | null
+  picture?: 'yes' | 'no' // a receipt picture is saved (never the picture itself)
 }
 
 export interface CheckinExportRow {
@@ -81,7 +82,7 @@ const num = (n: number | null) => (n === null || n === undefined ? '' : String(n
 export function exportTable(result: ExportResult): string[][] {
   if (result.kind === 'payments') {
     return [
-      ['Date', 'Time', 'Type', 'Name', 'Member #', 'Plan', 'Amount (PHP)', 'Method', 'Reference', 'Recorded by'],
+      ['Date', 'Time', 'Type', 'Name', 'Member #', 'Plan', 'Amount (PHP)', 'Method', 'Reference', 'Recorded by', 'Picture'],
       ...(result.rows as PaymentExportRow[]).map((r) => [
         dayOf(r.at),
         formatTime(r.at),
@@ -93,6 +94,7 @@ export function exportTable(result: ExportResult): string[][] {
         METHOD_LABEL[r.method],
         r.reference ?? '',
         r.recorded_by ?? '',
+        r.picture ?? 'no',
       ]),
     ]
   }
