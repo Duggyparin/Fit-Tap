@@ -1008,7 +1008,7 @@ Words used below. **Laptop** = the platform admin's PC with Arduino IDE and the 
 | 15 | Scanner | The member taps the same card again (wait 3 seconds: the scanner ignores the same card for 3 s) | **Green light, 1 beep, "Hi <name>" / "N days left"**: done | Red light: read the second line ("Unknown card" = not linked; "Membership expired" = no running plan) |
 | 16 | Owner phone, owner account | Optional: Settings > **Scanner Wi-Fi**: add the hotspot of the front-desk phone as a backup network | The scanner gets the list at its next heartbeat | - |
 
-**With firmware 1.6.0** (branch `one-program-many-scanners`, not hardware-tested): the same program goes on every scanner, so steps 5 and 6 are done once at home, and the token is pasted at the gym:
+**With firmware 1.6.0** (in `main` since 2026-12-24, built but not tested on real hardware): the same program goes on every scanner, so steps 5 and 6 are done once at home, and the token is pasted at the gym:
 
 | # | Device and account | What to do | What you should see |
 |---|---|---|---|
